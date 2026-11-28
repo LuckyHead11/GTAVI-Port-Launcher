@@ -1,4 +1,4 @@
-# GTAVI Port Launcher
+# ViceLauncher
 
 > **This project contains no GTA VI files, executables or assets.**
 > It is only a launcher. It starts copies of the game and of third-party projects that
@@ -104,7 +104,7 @@ it. It installs per user (no administrator prompt) to
 an uninstaller in Apps & features.
 
 **Portable** — the release also ships a zip of the same build; extract it anywhere and run
-`VIPorts.exe`.
+`ViceLauncher.exe`.
 
 **Requirements**
 
@@ -154,14 +154,14 @@ Settings are saved as you change them; there is no Save button to forget.
 
 | Path | What |
 | --- | --- |
-| `%LOCALAPPDATA%\VIPorts\settings.json` | folder, theme, checks, notifications, known ports, selected port |
-| `%LOCALAPPDATA%\VIPorts\cache\tracker.json` | the last tracker download |
-| `%LOCALAPPDATA%\VIPorts\selftest.log` | the result of `--selftest` |
-| `<game volume>\VIPorts\ports\<id>\game` | hardlinks of your game tree, plus the port exe when it must sit beside the game exe |
-| `<game volume>\VIPorts\ports\<id>\app` | the project's own files, or its source checkout |
-| `<game volume>\VIPorts\ports\<id>\archive` | the downloaded release, kept so a reinstall survives a takedown |
-| `<game volume>\VIPorts\ports\<id>\logs` | launch output |
-| `<game volume>\VIPorts\ports\<id>\state.json` | phase, executable, game-folder snapshot |
+| `%LOCALAPPDATA%\ViceLauncher\settings.json` | folder, theme, checks, notifications, known ports, selected port |
+| `%LOCALAPPDATA%\ViceLauncher\cache\tracker.json` | the last tracker download |
+| `%LOCALAPPDATA%\ViceLauncher\selftest.log` | the result of `--selftest` |
+| `<game volume>\ViceLauncher\ports\<id>\game` | hardlinks of your game tree, plus the port exe when it must sit beside the game exe |
+| `<game volume>\ViceLauncher\ports\<id>\app` | the project's own files, or its source checkout |
+| `<game volume>\ViceLauncher\ports\<id>\archive` | the downloaded release, kept so a reinstall survives a takedown |
+| `<game volume>\ViceLauncher\ports\<id>\logs` | launch output |
+| `<game volume>\ViceLauncher\ports\<id>\state.json` | phase, executable, game-folder snapshot |
 
 The workspace sits on the game's volume because hardlinks cannot cross volumes. If you
 point the launcher at a folder on another drive, existing installs are marked
@@ -245,10 +245,10 @@ No telemetry, no analytics, no account, no upload.
 ## Build from source
 
 ```
-git clone https://github.com/LuckyHead11/GTAVI-Port-Launcher
-cd GTAVI-Port-Launcher
+git clone https://github.com/LuckyHead11/ViceLauncher
+cd ViceLauncher
 dotnet build -c Release
-bin/Release/net6.0-windows/VIPorts.exe
+bin/Release/net6.0-windows/ViceLauncher.exe
 ```
 
 Self-contained publish (what the installer ships):
@@ -263,10 +263,10 @@ installs to `%LOCALAPPDATA%\Programs\PortWatchVI`).
 ## Self-test
 
 ```
-VIPorts.exe --selftest
+ViceLauncher.exe --selftest
 ```
 
-Runs without a window and writes `%LOCALAPPDATA%\VIPorts\selftest.log`. It covers tracker
+Runs without a window and writes `%LOCALAPPDATA%\ViceLauncher\selftest.log`. It covers tracker
 parsing and filtering, the scoring model, rig fit, glob matching, hardlinking and
 write-through detection, README flag scanning, argv construction, and that every shipped
 recipe loads. Exit code 0 means everything passed.
@@ -310,7 +310,7 @@ The launcher does the recovery itself, and logs what it did:
 - The launcher never writes inside your game folder. Hardlinks share the file record, so a
   project that rewrites an existing game file would reach the original; the app detects and
   names any file that changed and re-baselines after reporting it once.
-- Everything the app stores lives under `%LOCALAPPDATA%\VIPorts` and the workspace folder.
+- Everything the app stores lives under `%LOCALAPPDATA%\ViceLauncher` and the workspace folder.
   Deleting those two folders resets it completely.
 - The ports themselves are third-party projects with their own licences. This repository
   contains only the launcher.

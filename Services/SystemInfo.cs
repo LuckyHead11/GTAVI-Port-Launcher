@@ -3,9 +3,9 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public static class SystemInfo
 {

@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
-using VIPorts.Services;
+using ViceLauncher.Services;
 
-namespace VIPorts;
+namespace ViceLauncher;
 
 public partial class App : Application
 {

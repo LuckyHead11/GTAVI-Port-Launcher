@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public static class SelfTest
 {

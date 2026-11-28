@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 /// <summary>What a source build needs before it can work at all, and how to get it.</summary>
 public static class Toolchain

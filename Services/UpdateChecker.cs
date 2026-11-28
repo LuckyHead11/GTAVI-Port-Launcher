@@ -4,9 +4,9 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public sealed record UpdateStatus(bool Available, string? InstalledRef, string? LatestRef, string Url);
 
@@ -18,7 +18,7 @@ public static class UpdateChecker
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("GTAVIPortLauncher/1.4");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.4");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }

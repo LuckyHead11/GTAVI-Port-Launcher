@@ -5,9 +5,9 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public sealed record LaunchSpec(string Exe, string WorkDir, string Args, Dictionary<string, string> Env);
 

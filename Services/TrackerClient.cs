@@ -6,9 +6,9 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public sealed record TrackerResult(List<Effort> Top, DateTime? FetchedAt, bool Offline, string? Error);
 
@@ -36,7 +36,7 @@ public static class TrackerClient
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, Url);
-            req.Headers.UserAgent.ParseAdd("VIPorts/1.0 (+desktop launcher)");
+            req.Headers.UserAgent.ParseAdd("ViceLauncher/1.5 (+desktop launcher)");
             using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
             res.EnsureSuccessStatusCode();
             var text = await res.Content.ReadAsStringAsync(ct);

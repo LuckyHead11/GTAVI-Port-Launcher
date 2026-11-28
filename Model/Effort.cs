@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 
-namespace VIPorts.Model;
+namespace ViceLauncher.Model;
 
 public sealed class GroundworkInfo
 {

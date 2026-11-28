@@ -3,11 +3,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
-using VIPorts.Model;
-using VIPorts.Services;
+using ViceLauncher.Model;
+using ViceLauncher.Services;
 using Forms = System.Windows.Forms;
 
-namespace VIPorts;
+namespace ViceLauncher;
 
 public partial class SettingsWindow : Window
 {
@@ -39,7 +39,7 @@ public partial class SettingsWindow : Window
         HourlyCheck.IsChecked = settings.AutoCheckHourly;
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
         RigText.Text = rig.Summary;
-        VersionText.Text = "GTAVI Port Launcher " + AppUpdater.Current.ToString(3) + " · " + AppContext.BaseDirectory;
+        VersionText.Text = "ViceLauncher " + AppUpdater.Current.ToString(3) + " · " + AppContext.BaseDirectory;
         UpdateScanText();
         UpdateLastCheck();
 

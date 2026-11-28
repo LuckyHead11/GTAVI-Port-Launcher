@@ -3,7 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 /// <summary>A tray icon whose balloons are the desktop notification: no extra dependency, no toast package.</summary>
 public sealed class Notifier : IDisposable
@@ -14,7 +14,7 @@ public sealed class Notifier : IDisposable
     {
         _icon = new NotifyIcon
         {
-            Text = "GTAVI Port Launcher",
+            Text = "ViceLauncher",
             Visible = true,
             Icon = LoadIcon()
         };

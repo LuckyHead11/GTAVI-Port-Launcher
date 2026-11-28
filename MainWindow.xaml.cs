@@ -13,10 +13,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-using VIPorts.Model;
-using VIPorts.Services;
+using ViceLauncher.Model;
+using ViceLauncher.Services;
 
-namespace VIPorts;
+namespace ViceLauncher;
 
 public partial class MainWindow : Window
 {
@@ -250,6 +250,8 @@ public partial class MainWindow : Window
             _recipe = RecipeStore.Load(_effort.Id);
             if (string.IsNullOrWhiteSpace(_recipe.Repo)) _recipe.Repo = _effort.Repo;
 
+            RefreshStatePaths(_effort, _recipe, _state);
+
             LoadFlags();
             BuildDetail();
         }
@@ -257,6 +259,24 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "Could not open " + row.Name + ": " + ex.Message;
         }
+    }
+
+    /// <summary>
+    /// The recipe decides where a port lives. A workspace rename (or a new version) leaves the
+    /// stored absolute path stale, which would hide the Launch button even though the port is there.
+    /// </summary>
+    private void RefreshStatePaths(Effort effort, Recipe recipe, PortState state)
+    {
+        var exe = InstallEngine.ResolvePath(_settings, effort.Id, recipe.Run.Exe);
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return;
+
+        var work = InstallEngine.ResolvePath(_settings, effort.Id, recipe.Run.WorkingDir) ?? state.WorkDir;
+        var changed = !string.Equals(state.Exe, exe, StringComparison.OrdinalIgnoreCase)
+                      || !string.Equals(state.WorkDir, work, StringComparison.OrdinalIgnoreCase);
+
+        state.Exe = exe;
+        state.WorkDir = work;
+        if (changed) PortStore.SaveState(_settings, effort.Id, state);
     }
 
     private void LoadFlags()
@@ -1055,7 +1075,7 @@ public partial class MainWindow : Window
             {
                 AppUpdateButton.Content = "Update · " + release.Tag;
                 AppUpdateButton.Visibility = Visibility.Visible;
-                StatusText.Text = "GTAVI Port Launcher " + release.Tag + " is available.";
+                StatusText.Text = "ViceLauncher " + release.Tag + " is available.";
             });
         }
         catch
@@ -1126,7 +1146,7 @@ public partial class MainWindow : Window
 
         var answer = MessageBox.Show(this,
             $"Remove {_effort.Name} from this PC?\n\nThis deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
-            "GTAVI Port Launcher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK) return;
 
         try
@@ -1144,7 +1164,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Could not remove it: " + ex.Message, "GTAVI Port Launcher",
+            MessageBox.Show(this, "Could not remove it: " + ex.Message, "ViceLauncher",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1655,7 +1675,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this,
                 "Pick the folder that holds the game files, not the drive itself — the workspace would end up inside it.",
-                "GTAVI Port Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 

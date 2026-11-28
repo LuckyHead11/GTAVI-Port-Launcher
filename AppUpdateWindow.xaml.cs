@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
 using System.Windows;
-using VIPorts.Services;
+using ViceLauncher.Services;
 
-namespace VIPorts;
+namespace ViceLauncher;
 
 public partial class AppUpdateWindow : Window
 {
@@ -16,7 +16,7 @@ public partial class AppUpdateWindow : Window
         InitializeComponent();
         _release = release;
 
-        TitleText.Text = "GTAVI Port Launcher " + release.Tag + " is available";
+        TitleText.Text = "ViceLauncher " + release.Tag + " is available";
         VersionText.Text = "You have " + AppUpdater.Current.ToString(3) + " · "
                            + (release.Name.Length > 0 ? release.Name : release.Tag);
         NotesBox.Text = string.IsNullOrWhiteSpace(release.Notes) ? "No release notes were published." : release.Notes;

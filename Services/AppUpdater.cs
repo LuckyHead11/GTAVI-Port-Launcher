@@ -8,7 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public sealed record AppRelease(
     string Tag, string Name, string Notes,
@@ -21,7 +21,7 @@ public sealed record AppRelease(
 /// <summary>Checks this repository's releases and applies an update the way the installer would.</summary>
 public static class AppUpdater
 {
-    public const string Repo = "LuckyHead11/GTAVI-Port-Launcher";
+    public const string Repo = "LuckyHead11/ViceLauncher";
 
     public static Version Current =>
         typeof(AppUpdater).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
@@ -70,7 +70,7 @@ public static class AppUpdater
 
     public static async Task<string> DownloadAsync(AppRelease release, IProgress<double>? progress, CancellationToken ct)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "GTAVIPortLauncher-update");
+        var dir = Path.Combine(Path.GetTempPath(), "ViceLauncher-update");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, release.AssetName);
 
@@ -118,8 +118,8 @@ public static class AppUpdater
     {
         var installDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Programs", "GTAVI Port Launcher");
-        var exe = Path.Combine(installDir, "GTAVIPortLauncher.exe");
+            "Programs", "ViceLauncher");
+        var exe = Path.Combine(installDir, "ViceLauncher.exe");
 
         var script = Path.Combine(Path.GetDirectoryName(setupPath)!, "apply-update.cmd");
         File.WriteAllLines(script, new[]
@@ -141,7 +141,7 @@ public static class AppUpdater
     private static HttpClient Client(bool json = true)
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("GTAVIPortLauncher/" + Current.ToString(3));
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/" + Current.ToString(3));
         if (json) client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }

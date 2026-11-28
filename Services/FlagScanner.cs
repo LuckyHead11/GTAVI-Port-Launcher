@@ -7,9 +7,9 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public static class FlagScanner
 {
@@ -112,7 +112,7 @@ public static class FlagScanner
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("VIPorts/1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
             var text = await http.GetStringAsync(url, ct);
             return text.Length > 200_000 ? text[..200_000] : text;
         }

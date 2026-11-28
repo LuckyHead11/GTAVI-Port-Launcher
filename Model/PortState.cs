@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace VIPorts.Model;
+namespace ViceLauncher.Model;
 
 public sealed class Settings
 {

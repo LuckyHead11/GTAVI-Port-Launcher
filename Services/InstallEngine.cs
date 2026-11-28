@@ -8,9 +8,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public enum Phase
 {
@@ -283,7 +283,7 @@ public sealed class InstallEngine
     private async Task DownloadAsync(string url, string file, long expected, IProgress<InstallProgress> progress, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("VIPorts/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
         using var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         res.EnsureSuccessStatusCode();
 
@@ -386,7 +386,7 @@ public sealed class InstallEngine
     private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("VIPorts/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
         using var response = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);

@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 // The tracker's own scoring model (assets/js/scoring.js), reimplemented so the launcher shows the
 // same percentage the site does, plus a rig-fit score that is ours.

@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using VIPorts.Model;
+using ViceLauncher.Model;
 
-namespace VIPorts.Services;
+namespace ViceLauncher.Services;
 
 public static class PathService
 {
-    private const string ProductFolder = "GTAVI Port Launcher";
-    private const string LegacyFolder = "VIPorts";
+    private const string ProductFolder = "ViceLauncher";
+    private static readonly string[] LegacyFolders = { "GTAVI Port Launcher", "VIPorts" };
     private static readonly HashSet<string> MigratedVolumes = new(StringComparer.OrdinalIgnoreCase);
 
     public static string LocalRoot =>
@@ -17,14 +17,18 @@ public static class PathService
     /// <summary>Renames the old data folder once, so an existing install keeps its settings and ports.</summary>
     public static void MigrateLocal()
     {
-        try
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach (var legacy in LegacyFolders)
         {
-            var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LegacyFolder);
-            if (Directory.Exists(old) && !Directory.Exists(LocalRoot)) Directory.Move(old, LocalRoot);
-        }
-        catch
-        {
-            // if it cannot move, a fresh folder is created and the old one is left alone
+            try
+            {
+                var old = Path.Combine(local, legacy);
+                if (Directory.Exists(old) && !Directory.Exists(LocalRoot)) Directory.Move(old, LocalRoot);
+            }
+            catch
+            {
+                // if it cannot move, a fresh folder is created and the old one is left alone
+            }
         }
     }
 
@@ -47,14 +51,18 @@ public static class PathService
     private static void MigrateWorkspace(string volumeRoot, string productRoot)
     {
         if (!MigratedVolumes.Add(volumeRoot)) return;
-        try
+
+        foreach (var legacy in LegacyFolders)
         {
-            var old = Path.Combine(volumeRoot, LegacyFolder);
-            if (Directory.Exists(old) && !Directory.Exists(productRoot)) Directory.Move(old, productRoot);
-        }
-        catch
-        {
-            // a failed rename leaves the old workspace in place; installs re-link when they run
+            try
+            {
+                var old = Path.Combine(volumeRoot, legacy);
+                if (Directory.Exists(old) && !Directory.Exists(productRoot)) Directory.Move(old, productRoot);
+            }
+            catch
+            {
+                // a failed rename leaves the old workspace in place; installs re-link when they run
+            }
         }
     }
 

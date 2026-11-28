@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,14 +7,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <LangVersion>10</LangVersion>
-    <AssemblyName>GTAVIPortLauncher</AssemblyName>
-    <RootNamespace>VIPorts</RootNamespace>
+    <AssemblyName>ViceLauncher</AssemblyName>
+    <RootNamespace>ViceLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.4.1</Version>
-    <Product>GTAVI Port Launcher</Product>
-    <AssemblyTitle>GTAVI Port Launcher</AssemblyTitle>
-    <Company>GTAVI Port Launcher</Company>
+    <Version>1.5.0</Version>
+    <Product>ViceLauncher</Product>
+    <AssemblyTitle>ViceLauncher</AssemblyTitle>
+    <Company>ViceLauncher</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 

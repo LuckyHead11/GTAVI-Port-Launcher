@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace VIPorts.Model;
+namespace ViceLauncher.Model;
 
 public enum FlagKind
 {
