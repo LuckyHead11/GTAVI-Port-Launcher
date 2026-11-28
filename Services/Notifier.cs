@@ -14,7 +14,7 @@ public sealed class Notifier : IDisposable
     {
         _icon = new NotifyIcon
         {
-            Text = "Port Watch VI Launcher",
+            Text = "GTAVI Port Launcher",
             Visible = true,
             Icon = LoadIcon()
         };

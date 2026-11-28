@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using VIPorts.Model;
 
@@ -6,8 +7,26 @@ namespace VIPorts.Services;
 
 public static class PathService
 {
+    private const string ProductFolder = "GTAVI Port Launcher";
+    private const string LegacyFolder = "VIPorts";
+    private static readonly HashSet<string> MigratedVolumes = new(StringComparer.OrdinalIgnoreCase);
+
     public static string LocalRoot =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VIPorts");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductFolder);
+
+    /// <summary>Renames the old data folder once, so an existing install keeps its settings and ports.</summary>
+    public static void MigrateLocal()
+    {
+        try
+        {
+            var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LegacyFolder);
+            if (Directory.Exists(old) && !Directory.Exists(LocalRoot)) Directory.Move(old, LocalRoot);
+        }
+        catch
+        {
+            // if it cannot move, a fresh folder is created and the old one is left alone
+        }
+    }
 
     public static string TrackerCache => Path.Combine(LocalRoot, "cache", "tracker.json");
     public static string SettingsFile => Path.Combine(LocalRoot, "settings.json");
@@ -18,9 +37,25 @@ public static class PathService
     {
         if (!string.IsNullOrWhiteSpace(s.WorkspaceRoot)) return s.WorkspaceRoot!;
         var root = GameVolume(s.GameFolder);
-        return root is null
-            ? Path.Combine(LocalRoot, "ports")
-            : Path.Combine(root, "VIPorts", "ports");
+        if (root is null) return Path.Combine(LocalRoot, "ports");
+
+        var productRoot = Path.Combine(root, ProductFolder);
+        MigrateWorkspace(root, productRoot);
+        return Path.Combine(productRoot, "ports");
+    }
+
+    private static void MigrateWorkspace(string volumeRoot, string productRoot)
+    {
+        if (!MigratedVolumes.Add(volumeRoot)) return;
+        try
+        {
+            var old = Path.Combine(volumeRoot, LegacyFolder);
+            if (Directory.Exists(old) && !Directory.Exists(productRoot)) Directory.Move(old, productRoot);
+        }
+        catch
+        {
+            // a failed rename leaves the old workspace in place; installs re-link when they run
+        }
     }
 
     public static string? GameVolume(string? gameFolder)

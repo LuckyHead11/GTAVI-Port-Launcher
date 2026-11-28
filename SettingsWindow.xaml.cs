@@ -39,7 +39,7 @@ public partial class SettingsWindow : Window
         HourlyCheck.IsChecked = settings.AutoCheckHourly;
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
         RigText.Text = rig.Summary;
-        VersionText.Text = "Port Watch VI Launcher 1.3 · " + AppContext.BaseDirectory;
+        VersionText.Text = "GTAVI Port Launcher " + AppUpdater.Current.ToString(3) + " · " + AppContext.BaseDirectory;
         UpdateScanText();
         UpdateLastCheck();
 

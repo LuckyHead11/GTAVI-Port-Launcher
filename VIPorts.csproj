@@ -7,14 +7,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <LangVersion>10</LangVersion>
-    <AssemblyName>VIPorts</AssemblyName>
+    <AssemblyName>GTAVIPortLauncher</AssemblyName>
     <RootNamespace>VIPorts</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.3.1</Version>
-    <Product>Port Watch VI Launcher</Product>
-    <AssemblyTitle>Port Watch VI Launcher</AssemblyTitle>
-    <Company>Port Watch VI</Company>
+    <Version>1.4.0</Version>
+    <Product>GTAVI Port Launcher</Product>
+    <AssemblyTitle>GTAVI Port Launcher</AssemblyTitle>
+    <Company>GTAVI Port Launcher</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 

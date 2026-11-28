@@ -79,6 +79,32 @@ public sealed class Runner
         }
     }
 
+    public static string? RunCapture(string exe, string workdir, string args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(exe, args)
+            {
+                WorkingDirectory = workdir,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true
+            };
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            try { p.StandardInput.Close(); } catch { }
+            var text = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd()).Trim();
+            p.WaitForExit(15000);
+            return p.HasExited && p.ExitCode == 0 ? text : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static string Quote(string value)
     {
         if (!value.Contains(' ') && !value.Contains('"') && !value.EndsWith("\\")) return value;

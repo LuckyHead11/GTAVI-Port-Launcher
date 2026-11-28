@@ -37,6 +37,11 @@ public sealed class PortState
     public string? GameRoot { get; set; }
     public string? Exe { get; set; }
     public string? WorkDir { get; set; }
+
+    /// <summary>What was installed: a git commit sha, or a release tag.</summary>
+    public string? InstalledRef { get; set; }
+    public string RefKind { get; set; } = "";
+
     public List<FileStamp> Snapshot { get; set; } = new();
 
     public bool IsReady => Phase is "Ready" or "Running" or "Stopped";

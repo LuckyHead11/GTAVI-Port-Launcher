@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private Rig _rig = Rig.Unknown;
     private GameFolderScan? _scan;
     private Notifier? _notifier;
+    private AppRelease? _appRelease;
 
     private Dictionary<string, string> _options = new();
     private Effort? _effort;
@@ -134,6 +135,9 @@ public partial class MainWindow : Window
             var pick = _rows.FirstOrDefault(r => r.Effort.Id == selectedId) ?? _rows.FirstOrDefault();
             if (pick is not null) PortList.SelectedItem = pick;
             else BuildDetail();
+
+            _ = CheckPortUpdatesAsync();
+            _ = CheckAppUpdateAsync();
 
             if (notify) NotifyNewPorts(fresh);
         }
@@ -540,6 +544,61 @@ public partial class MainWindow : Window
             path.Margin = new Thickness(0, 0, 0, 12);
         }
 
+        if (_row is { NeedsUpdate: true })
+        {
+            var box = new Border
+            {
+                Background = Brush("PanelBrush"),
+                BorderBrush = Brush("WarnBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 2, 0, 12),
+                MaxWidth = 660,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = "Update available",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = "installed "
+                       + (string.IsNullOrWhiteSpace(_state.InstalledRef) ? "an older release" : UpdateChecker.Short(_state.InstalledRef))
+                       + " · latest " + UpdateChecker.Short(_row.LatestRef),
+                Style = (Style)FindResource("Meta"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 3, 0, 8)
+            });
+
+            var updateButtons = new StackPanel { Orientation = Orientation.Horizontal };
+            var openRelease = new Button
+            {
+                Style = (Style)FindResource("Secondary"),
+                Content = "Open release",
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            openRelease.Click += (_, _) => OpenPath(_row?.UpdateUrl ?? "https://github.com/" + _effort?.Repo);
+            updateButtons.Children.Add(openRelease);
+
+            var go = new Button
+            {
+                Style = (Style)FindResource("Primary"),
+                Content = "Update now",
+                Padding = new Thickness(16, 6, 16, 6)
+            };
+            go.Click += UpdateNow_Click;
+            updateButtons.Children.Add(go);
+
+            stack.Children.Add(updateButtons);
+            box.Child = stack;
+            DetailPanel.Children.Add(box);
+        }
+
         var toolchain = _recipe is not null && _recipe.Prep.Type is "cargo" or "setup-cmd"
             ? Toolchain.MissingReason(true)
             : null;
@@ -891,6 +950,8 @@ public partial class MainWindow : Window
                 UpdateProgress(new InstallProgress(Phase.Ready, 100, "Installed · " + Ago(state.InstalledAt ?? DateTime.UtcNow)));
                 StatusText.Text = effort.Name + " is installed.";
                 if (_uninstall is not null) _uninstall.Visibility = Visibility.Visible;
+                row?.SetUpdate(false, null, null);
+                _ = CheckPortUpdatesAsync();
             }
             else
             {
@@ -937,6 +998,90 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task CheckPortUpdatesAsync()
+    {
+        using var gate = new System.Threading.SemaphoreSlim(3);
+        var rows = _rows.ToList();
+
+        var checks = rows.Select(async row =>
+        {
+            await gate.WaitAsync();
+            try
+            {
+                var state = PortStore.LoadState(_settings, row.Effort.Id);
+                if (!state.IsReady)
+                {
+                    await Dispatcher.InvokeAsync(() => row.SetUpdate(false, null, null));
+                    return;
+                }
+
+                var recipe = RecipeStore.Load(row.Effort.Id);
+                if (string.IsNullOrWhiteSpace(recipe.Repo)) return;
+
+                var status = await UpdateChecker.CheckAsync(row.Effort, recipe, state,
+                    PathService.PortDir(_settings, row.Effort.Id), CancellationToken.None);
+                if (status is null) return;
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    row.SetUpdate(status.Available, status.Url, status.LatestRef);
+                    if (ReferenceEquals(_effort, row.Effort)) BuildDetail();
+                });
+            }
+            catch
+            {
+                // an update check is allowed to fail quietly
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(checks);
+    }
+
+    private async Task CheckAppUpdateAsync()
+    {
+        if (_appRelease is not null) return;
+
+        try
+        {
+            var release = await AppUpdater.LatestAsync(CancellationToken.None);
+            if (release is null) return;
+
+            _appRelease = release;
+            Dispatcher.Invoke(() =>
+            {
+                AppUpdateButton.Content = "Update · " + release.Tag;
+                AppUpdateButton.Visibility = Visibility.Visible;
+                StatusText.Text = "GTAVI Port Launcher " + release.Tag + " is available.";
+            });
+        }
+        catch
+        {
+            // no update feed reachable: the app still works
+        }
+    }
+
+    private void AppUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_appRelease is null) return;
+
+        var dialog = new AppUpdateWindow(_appRelease) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.Updated)
+        {
+            AppendLog("Updating to " + _appRelease.Tag + " and restarting…");
+            Application.Current.Shutdown();
+        }
+    }
+
+    private async void UpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        await InstallAsync();
+    }
+
     private void SaveInstallLog(Effort effort)
     {
         try
@@ -981,7 +1126,7 @@ public partial class MainWindow : Window
 
         var answer = MessageBox.Show(this,
             $"Remove {_effort.Name} from this PC?\n\nThis deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
-            "Port Watch VI Launcher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            "GTAVI Port Launcher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK) return;
 
         try
@@ -999,7 +1144,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Could not remove it: " + ex.Message, "Port Watch VI Launcher",
+            MessageBox.Show(this, "Could not remove it: " + ex.Message, "GTAVI Port Launcher",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1510,7 +1655,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this,
                 "Pick the folder that holds the game files, not the drive itself — the workspace would end up inside it.",
-                "Port Watch VI Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+                "GTAVI Port Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1689,6 +1834,7 @@ public partial class MainWindow : Window
 public sealed class PortRow : INotifyPropertyChanged
 {
     private string _phase;
+    private bool _needsUpdate;
 
     public PortRow(Effort effort, PortState state, bool isBest)
     {
@@ -1699,6 +1845,9 @@ public sealed class PortRow : INotifyPropertyChanged
 
     public Effort Effort { get; }
     public bool IsBest { get; }
+    public bool NeedsUpdate => _needsUpdate;
+    public string? UpdateUrl { get; private set; }
+    public string? LatestRef { get; private set; }
     public string Rank => Effort.Rank.ToString("00");
     public string Name => Effort.Name;
 
@@ -1712,12 +1861,23 @@ public sealed class PortRow : INotifyPropertyChanged
         }
     }
 
-    public Brush DotBrush => _phase switch
+    public Brush DotBrush => _needsUpdate
+        ? (Brush)Application.Current.FindResource("WarnBrush")
+        : _phase switch
+        {
+            "Ready" or "Running" or "Stopped" => (Brush)Application.Current.FindResource("SuccessBrush"),
+            "Failed" or "Cancelled" => (Brush)Application.Current.FindResource("DangerBrush"),
+            _ => Brushes.Transparent
+        };
+
+    public void SetUpdate(bool needsUpdate, string? url, string? latest)
     {
-        "Ready" or "Running" or "Stopped" => (Brush)Application.Current.FindResource("SuccessBrush"),
-        "Failed" or "Cancelled" => (Brush)Application.Current.FindResource("DangerBrush"),
-        _ => Brushes.Transparent
-    };
+        _needsUpdate = needsUpdate;
+        UpdateUrl = url;
+        LatestRef = latest;
+        OnPropertyChanged(nameof(NeedsUpdate));
+        OnPropertyChanged(nameof(DotBrush));
+    }
 
     public void SetPhase(string phase)
     {

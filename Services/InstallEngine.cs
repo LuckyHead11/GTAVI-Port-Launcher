@@ -93,10 +93,13 @@ public sealed class InstallEngine
         switch (_recipe.Source.Type)
         {
             case "release":
-                await InstallReleaseAsync(progress, log, ct);
+                state.RefKind = "release";
+                state.InstalledRef = await InstallReleaseAsync(progress, log, ct);
                 break;
             case "git":
                 await InstallGitAsync(progress, log, ct);
+                state.RefKind = "git";
+                state.InstalledRef = Runner.RunCapture("git", PathService.AppDir(_settings, id), "rev-parse HEAD");
                 break;
             case "manual":
                 throw new InvalidOperationException("This port has no automatic install; open its repository.");
@@ -121,7 +124,7 @@ public sealed class InstallEngine
         return state;
     }
 
-    private async Task InstallReleaseAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
+    private async Task<string?> InstallReleaseAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
     {
         var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset, ct);
         log($"Release asset: {asset.Name} ({Megabytes(asset.Size)})");
@@ -151,6 +154,8 @@ public sealed class InstallEngine
             progress.Report(new InstallProgress(Phase.Extracting, null, "Placing " + asset.Name));
             File.Copy(file, Path.Combine(dest, Path.GetFileName(asset.Name)), true);
         }
+
+        return asset.Tag;
     }
 
     private async Task InstallGitAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
@@ -376,7 +381,7 @@ public sealed class InstallEngine
         return Hardlinker.Verify(state.GameRoot!, state.Snapshot);
     }
 
-    private sealed record ReleaseAsset(string Name, string Url, long Size);
+    private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag);
 
     private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, CancellationToken ct)
     {
@@ -394,11 +399,14 @@ public sealed class InstallEngine
         if (!doc.RootElement.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("This release has no downloadable files.");
 
+        var tag = doc.RootElement.TryGetProperty("tag_name", out var tn) ? tn.GetString() ?? "" : "";
+
         var candidates = assets.EnumerateArray()
             .Select(a => new ReleaseAsset(
                 a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
                 a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "",
-                a.TryGetProperty("size", out var s) ? s.GetInt64() : 0))
+                a.TryGetProperty("size", out var s) ? s.GetInt64() : 0,
+                tag))
             .Where(a => a.Name.Length > 0 && a.Url.Length > 0)
             .ToList();
 

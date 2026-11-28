@@ -1,4 +1,4 @@
-# Port Watch VI Launcher
+# GTAVI Port Launcher
 
 > **This project contains no GTA VI files, executables or assets.**
 > It is only a launcher. It starts copies of the game and of third-party projects that
@@ -61,6 +61,12 @@ Windows 10/11 x64 · WPF on .NET 6 · no third-party libraries.
   records the size and timestamp of every game file and reports any that changed.
 - **Starts the game.** Launch runs the port with the options you ticked, writes the output
   to a log, and stops the whole process tree when you press Stop.
+- **Tells you when a port is out of date.** Every check compares each installed port with its
+  own repository: an **UPDATE** tag appears on the row, the dot turns amber, and the card
+  offers **Open release** and **Update now** (a git pull and rebuild, or a fresh release).
+- **Updates itself.** On start and on every check it looks at this repository's latest
+  release; when there is a newer one, a button appears in the header, the release notes are
+  shown, and **Update and restart** downloads the installer, applies it and relaunches.
 - **Uninstalls cleanly.** One button removes the workspace, the downloaded release and the
   port's saves. Your GTA VI folder is never part of that.
 
@@ -215,9 +221,7 @@ the shape is in `Model/Recipe.cs`.
 
 Anything without a recipe falls back to the generic one: clone it and open the folder.
 
-## Automatic checks and notifications
-
-- The tracker is checked **on every start** and **every hour** while the window is open.
+## Automatic checks and notifications- The tracker is checked **on every start** and **every hour** while the window is open.
   The header shows a progress bar while a check runs and `checked 12 min ago` after it.
 - The last good response is cached, so an offline start still shows the board, marked
   `offline`.
