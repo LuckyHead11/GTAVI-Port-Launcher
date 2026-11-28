@@ -1,0 +1,11 @@
+{
+  "id": "_generic",
+  "repo": "",
+  "branch": "main",
+  "source": { "type": "git", "dest": "app" },
+  "prep": { "type": "none" },
+  "run": { "exe": "", "args": "", "workingDir": "" },
+  "flags": [],
+  "writable": [ "*.log", "Saves/**", "cache/**", "state/**" ],
+  "notes": "No recipe for this port yet: the source is cloned and the folder is opened for you."
+}

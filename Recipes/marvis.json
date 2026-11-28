@@ -1,0 +1,26 @@
+{
+  "id": "marvis",
+  "repo": "Marvisak/VIctory",
+  "branch": "main",
+  "source": { "type": "git", "dest": "app" },
+  "prep": { "type": "cargo", "args": "" },
+  "run": { "exe": "app\\target\\release\\victory.exe", "args": "run \"{gameExe}\" --execute", "workingDir": "app" },
+  "flags": [
+    {
+      "key": "--set VICTORY_BVH_BUILDER={value}",
+      "label": "GPU BVH builder",
+      "desc": "Builds the ray-tracing structure on the GPU. 0 uses the light estimate.",
+      "kind": "Value",
+      "default": "1"
+    },
+    {
+      "key": "--set VICTORY_DYNAMIC_WAIT={value}",
+      "label": "Dynamic wait",
+      "desc": "GPU wait on dynamic geometry. 0 turns it off.",
+      "kind": "Value",
+      "default": "1"
+    }
+  ],
+  "writable": [ "Saves/**", "*.log", "*.cfg" ],
+  "notes": "The original VIctory layer the other builds fork. Builds from source with Rust."
+}

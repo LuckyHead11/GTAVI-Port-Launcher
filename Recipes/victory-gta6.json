@@ -1,0 +1,26 @@
+{
+  "id": "victory-gta6",
+  "repo": "fxceless/victory-fork",
+  "branch": "main",
+  "source": { "type": "git", "dest": "app" },
+  "prep": { "type": "cargo", "args": "" },
+  "run": { "exe": "app\\target\\release\\victory.exe", "args": "play \"{gameExe}\"", "workingDir": "app" },
+  "flags": [
+    {
+      "key": "--set VICTORY_BVH_BUILDER={value}",
+      "label": "GPU BVH builder",
+      "desc": "Builds the ray-tracing structure on the GPU. 0 uses the light estimate ('play --set VICTORY_BVH_BUILDER=0').",
+      "kind": "Value",
+      "default": "1"
+    },
+    {
+      "key": "--set VICTORY_DYNAMIC_WAIT={value}",
+      "label": "Dynamic wait",
+      "desc": "GPU wait on dynamic geometry. 0 turns it off.",
+      "kind": "Value",
+      "default": "1"
+    }
+  ],
+  "writable": [ "Saves/**", "*.log", "*.cfg" ],
+  "notes": "Source build of the fork most other builds are based on. It needs the game executable as an argument unless it sits beside the game."
+}

@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using VIPorts.Model;
+
+namespace VIPorts.Services;
+
+public static class SelfTest
+{
+    public static int Run()
+    {
+        var lines = new List<string>();
+        var failures = 0;
+
+        void Check(string name, bool ok, string detail = "")
+        {
+            lines.Add((ok ? "PASS  " : "FAIL  ") + name + (detail.Length > 0 ? "  :: " + detail : ""));
+            if (!ok) failures++;
+        }
+
+        // tracker: repo-less, missing and watchlist efforts are dropped
+        const string fixture =
+            "{\"efforts\":[" +
+            "{\"id\":\"a\",\"name\":\"A\",\"repo\":\"x/a\",\"tier\":\"tracked\",\"stats\":{\"stars\":1,\"missing\":false},\"gta\":{\"fps\":9}}," +
+            "{\"id\":\"b\",\"name\":\"B\",\"repo\":\"\",\"tier\":\"tracked\",\"stats\":{\"stars\":1,\"missing\":false}}," +
+            "{\"id\":\"c\",\"name\":\"C\",\"repo\":\"x/c\",\"tier\":\"tracked\",\"stats\":{\"stars\":1,\"missing\":true}}," +
+            "{\"id\":\"d\",\"name\":\"D\",\"repo\":\"x/d\",\"tier\":\"watchlist\",\"stats\":{\"stars\":1,\"missing\":false}}" +
+            "]}";
+        var top = TrackerClient.Parse(fixture);
+        Check("tracker keeps tracked and watchlist repos, drops empty ones", top.Count == 2, $"count={top.Count}");
+        Check("tracker ranks from one", top.Count == 2 && top[0].Rank == 1);
+        Check("tracker reads fps", top.Any(t => Math.Abs(t.Fps - 9) < 0.01));
+
+        // tracker: a payload with no stats block, a null one and an unsafe id must not empty the list
+        const string noStats =
+            "{\"efforts\":[" +
+            "{\"id\":\"a\",\"name\":\"A\",\"repo\":\"x/a\",\"tier\":\"tracked\",\"gta\":{\"fps\":4}}," +
+            "{\"id\":\"b\",\"name\":\"B\",\"repo\":\"x/b\",\"tier\":\"tracked\",\"stats\":null}," +
+            "{\"id\":\"../evil\",\"name\":\"E\",\"repo\":\"x/e\",\"tier\":\"tracked\",\"stats\":{}}," +
+            "{\"id\":\"c\",\"name\":\"C\",\"repo\":\"x/c\",\"tier\":\"tracked\",\"stats\":{\"missing\":false}}" +
+            "]}";
+        var tolerant = TrackerClient.Parse(noStats);
+        Check("tracker survives a missing or null stats block", tolerant.Count == 3, $"count={tolerant.Count}");
+        Check("tracker drops an id that is not a folder name", tolerant.All(t => t.Id != "../evil"));
+
+        // globs
+        Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));
+        Check("glob: *.log matches at the root", Hardlinker.GlobMatch("victory.log", "*.log"));
+        Check("glob: *.log does not match .rpf", !Hardlinker.GlobMatch("levels.rpf", "*.log"));
+
+        // hardlinks + snapshot
+        var root = Path.Combine(PathService.LocalRoot, "selftest");
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+        var src = Path.Combine(root, "game");
+        var dst = Path.Combine(root, "work");
+        Directory.CreateDirectory(src);
+        Directory.CreateDirectory(dst);
+        File.WriteAllText(Path.Combine(src, "big.rpf"), new string('x', 4096));
+        File.WriteAllText(Path.Combine(src, "note.txt"), "hello");
+        File.WriteAllText(Path.Combine(src, "victory.log"), "log");
+
+        var result = Hardlinker.Link(src, dst, new[] { "*.log" }, null, default);
+        Check("link copies only declared writable files", result.Linked == 2 && result.Copied == 1,
+            $"linked={result.Linked} copied={result.Copied}");
+
+        File.AppendAllText(Path.Combine(dst, "victory.log"), " more");
+        Check("writable copy does not touch the source",
+            File.ReadAllText(Path.Combine(src, "victory.log")) == "log");
+
+        var snapshot = Hardlinker.Snapshot(src);
+        Check("snapshot covers every source file", snapshot.Count == 3, $"count={snapshot.Count}");
+        Check("verify is clean before any write", Hardlinker.Verify(src, snapshot).Count == 0);
+
+        // a hardlink shares the file record: this is the write-through case we must report
+        File.AppendAllText(Path.Combine(dst, "big.rpf"), "!");
+        var changed = Hardlinker.Verify(src, snapshot);
+        Check("verify reports a write through the link", changed.Count == 1 && changed[0] == "big.rpf",
+            string.Join(",", changed));
+
+        // readme scan
+        const string readme =
+            "Usage:\n" +
+            "--rt                 enable ray tracing\n" +
+            "--no-rt              disable ray tracing on NVIDIA\n" +
+            "--fsr-quality        tested upscaler profile\n" +
+            "--console <profile>  series-x or another profile\n" +
+            "Build with `cargo build --release --features diagnostics`.";
+        var scanned = FlagScanner.FromReadme(readme);
+        var keys = scanned.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Check("readme scan finds --rt", keys.Contains("--rt"));
+        Check("readme scan finds --no-rt", keys.Contains("--no-rt"));
+        Check("readme scan finds --fsr-quality", keys.Contains("--fsr-quality"));
+        Check("readme scan marks a value flag", scanned.Any(f => f.Key == "--console" && f.Kind == FlagKind.Value));
+        Check("readme scan skips build flags", !keys.Contains("--release") && !keys.Contains("--features"));
+        Check("readme scan keeps the text after the flag as description",
+            scanned.Any(f => f.Key == "--rt" && f.Desc.Contains("ray tracing", StringComparison.OrdinalIgnoreCase)));
+
+        // argv
+        var recipe = new Recipe
+        {
+            Run = new RunSpec { Args = "run \"{gameExe}\" --execute" }
+        };
+        var flags = new List<FlagOption>
+        {
+            new() { Key = "--rt", Kind = FlagKind.Switch, IsChecked = false },
+            new() { Key = "--validate", Kind = FlagKind.Switch, IsChecked = true },
+            new() { Key = "--console", Kind = FlagKind.Value, IsChecked = true, Value = "series-x" },
+            new() { Key = "VICTORY_BVH", Kind = FlagKind.Env, IsChecked = true, Value = "0" }
+        };
+        var args = Runner.BuildArgs(recipe, flags, @"C:\Games\GTA VI", @"C:\Games\GTA VI\game.exe");
+        Check("argv keeps the template order", args.StartsWith("run \"C:\\Games\\GTA VI\\game.exe\" --execute", StringComparison.Ordinal), args);
+        Check("argv appends only checked switches", args.Contains("--validate") && !args.Contains("--rt "), args);
+        Check("argv quotes a value flag", args.Contains("--console series-x"), args);
+        var env = Runner.BuildEnv(flags);
+        Check("env flags become environment variables", env.TryGetValue("VICTORY_BVH", out var v) && v == "0");
+
+        var setFlag = new FlagOption
+        {
+            Key = "--set VICTORY_BVH_BUILDER={value}",
+            Kind = FlagKind.Value,
+            IsChecked = true,
+            Value = "0"
+        };
+        var setArgs = Runner.BuildArgs(new Recipe { Run = new RunSpec { Args = "play" } }, new[] { setFlag }, "g", null);
+        Check("value-in-key flags substitute {value}", setArgs.Contains("--set VICTORY_BVH_BUILDER=0"), setArgs);
+
+        var quoted = Runner.Quote(@"C:\Games\GTA VI\");
+        Check("quote doubles a trailing backslash", quoted == "\"C:\\Games\\GTA VI\\\\\"", quoted);
+
+        // scoring and rig fit
+        var rig = new Rig { GpuVendor = "NVIDIA", GpuName = "test card", VramGb = 12 };
+        var nvidia = new Effort { Fps = 20, Stability = 0.8, Gpu = new[] { "NVIDIA" }, Playable = 1 };
+        var amd = new Effort { Fps = 20, Stability = 0.8, Gpu = new[] { "AMD" }, Playable = 1 };
+        Check("fit rewards the matching GPU vendor",
+            Score.Fit(nvidia, rig) > Score.Fit(amd, rig) + 20,
+            $"{Score.Fit(nvidia, rig)} vs {Score.Fit(amd, rig)}");
+        Check("fit is zero for a build that does not run", Score.Fit(new Effort { Fps = 0 }, rig) == 0);
+
+        var kelv = new Effort
+        {
+            Loads = 1, Boots = 1, Menu = 1, World = 1, Playable = 1,
+            Story = 0.25, Render = 0.25, Fps = 10, Stability = 0.8
+        };
+        Check("percent follows the tracker's ladder", Math.Abs(Score.Percent(kelv) - 68.8) < 0.3,
+            Score.Percent(kelv).ToString("0.0"));
+
+        const string nukedJson =
+            "{\"efforts\":[" +
+            "{\"id\":\"a\",\"name\":\"A\",\"repo\":\"x/a\",\"tier\":\"tracked\",\"stats\":{},\"gta\":{}}," +
+            "{\"id\":\"n\",\"name\":\"N\",\"repo\":\"x/n\",\"tier\":\"tracked\",\"stats\":{},\"nuked\":{\"keepScore\":false}}" +
+            "]}";
+        Check("tracker drops nuked entries", TrackerClient.Parse(nukedJson).Count == 1);
+
+        // recipes ship with the build
+        foreach (var id in new[] { "kelvaroq", "victory-nvidia", "dexnom", "vitoriabr", "victory-gta6" })
+        {
+            var r = RecipeStore.Load(id);
+            Check($"recipe {id}", r.Id == id && r.Repo.Length > 0, r.Repo);
+        }
+
+        var vn = RecipeStore.Load("victory-nvidia");
+        var vnArgs = Runner.BuildArgs(vn, vn.Flags, @"C:\g", @"C:\g\game.exe");
+        Check("victory-nvidia passes --set pairs, not env vars", vnArgs.Contains("--set VICTORY_BVH_BUILDER=1"), vnArgs);
+
+        Directory.Delete(root, true);
+
+        lines.Add("");
+        lines.Add(failures == 0 ? "ALL PASS" : failures + " FAILED");
+        Directory.CreateDirectory(PathService.LocalRoot);
+        File.WriteAllLines(PathService.SelfTestLog, lines);
+        return failures;
+    }
+}

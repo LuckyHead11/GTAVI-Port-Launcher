@@ -1,0 +1,26 @@
+{
+  "id": "victory-nvidia",
+  "repo": "trustno1-coder/VIctory-NVIDIA",
+  "branch": "main",
+  "source": { "type": "release", "asset": "victory.exe", "dest": "game" },
+  "prep": { "type": "none" },
+  "run": { "exe": "game\\victory.exe", "args": "play", "workingDir": "game" },
+  "flags": [
+    {
+      "key": "--set VICTORY_BVH_BUILDER={value}",
+      "label": "GPU BVH builder",
+      "desc": "Builds the ray-tracing structure on the GPU. 0 uses the light estimate instead ('play --set VICTORY_BVH_BUILDER=0').",
+      "kind": "Value",
+      "default": "1"
+    },
+    {
+      "key": "--set VICTORY_DYNAMIC_WAIT={value}",
+      "label": "Dynamic wait",
+      "desc": "GPU wait on dynamic geometry. 0 turns it off.",
+      "kind": "Value",
+      "default": "1"
+    }
+  ],
+  "writable": [ "Saves/**", "*.log", "*.cfg" ],
+  "notes": "A single victory.exe that must sit beside game_scarlett_master.exe. Write paths stay in the workspace."
+}

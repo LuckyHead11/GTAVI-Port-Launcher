@@ -1,0 +1,424 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using VIPorts.Model;
+
+namespace VIPorts.Services;
+
+public enum Phase
+{
+    NotInstalled,
+    Fetching,
+    Extracting,
+    Linking,
+    Building,
+    Ready,
+    Running,
+    Failed,
+    Cancelled
+}
+
+public sealed record InstallProgress(Phase Phase, double? Percent, string Detail);
+
+public sealed class InstallEngine
+{
+    private readonly Settings _settings;
+    private readonly Effort _effort;
+    private readonly Recipe _recipe;
+
+    public InstallEngine(Settings settings, Effort effort, Recipe recipe)
+    {
+        _settings = settings;
+        _effort = effort;
+        _recipe = recipe;
+    }
+
+    public string PortDir => PathService.PortDir(_settings, _effort.Id);
+
+    /// <summary>Resolves a recipe path ("app\x.exe") against a port's folder; null when the recipe leaves it empty.</summary>
+    public static string? ResolvePath(Settings settings, string id, string relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative)) return null;
+        var port = PathService.PortDir(settings, id);
+        var replaced = relative
+            .Replace("{port}", port)
+            .Replace("{app}", PathService.AppDir(settings, id));
+        return Path.IsPathRooted(replaced) ? replaced : Path.Combine(port, replaced);
+    }
+
+    public async Task<PortState> InstallAsync(PortState state, IProgress<InstallProgress> progress,
+                                              Action<string> log, CancellationToken ct)
+    {
+        var id = _effort.Id;
+        var gameRoot = _settings.GameFolder;
+        if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
+            throw new InvalidOperationException("No GTA VI folder selected.");
+
+        PathService.EnsurePortDirs(_settings, id);
+        var gameDir = PathService.GameDir(_settings, id);
+
+        // 1. the game tree, hardlinked into the workspace
+        var empty = state.Snapshot.Count == 0
+                    || !Directory.Exists(gameDir)
+                    || !Directory.EnumerateFileSystemEntries(gameDir).Any();
+        if (empty || !string.Equals(state.GameRoot, gameRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            progress.Report(new InstallProgress(Phase.Linking, null, "Linking game files"));
+            state.GameRoot = gameRoot;
+            state.Snapshot.Clear();
+            if (Directory.Exists(gameDir))
+            {
+                foreach (var entry in Directory.GetFileSystemEntries(gameDir))
+                    DeleteEntry(entry);
+            }
+            Directory.CreateDirectory(gameDir);
+
+            var counter = new CallbackProgress(n => progress.Report(
+                new InstallProgress(Phase.Linking, null, $"Linking game files · {n}")));
+            var result = Hardlinker.Link(gameRoot!, gameDir, _recipe.Writable, counter, ct);
+            log($"Linked {result.Linked} files, copied {result.Copied} of {result.Total}.");
+            if (result.Copied > 0)
+                log($"Copied {result.Copied} file(s) instead of linking — that uses real disk space.");
+            state.Snapshot = Hardlinker.Snapshot(gameRoot!);
+        }
+
+        // 2. the port itself
+        switch (_recipe.Source.Type)
+        {
+            case "release":
+                await InstallReleaseAsync(progress, log, ct);
+                break;
+            case "git":
+                await InstallGitAsync(progress, log, ct);
+                break;
+            case "manual":
+                throw new InvalidOperationException("This port has no automatic install; open its repository.");
+        }
+
+        // 3. whatever the project needs before it runs
+        await PrepAsync(progress, log, ct);
+
+        // A port that rewrote one of the linked game files did so through the link: report it once, here.
+        var changed = VerifyGameFolder(state);
+        if (changed.Count > 0)
+            throw new InvalidOperationException(
+                $"The installer changed {changed.Count} of your game files: {string.Join(", ", changed.Take(3))}.");
+
+        state.Exe = ResolveExe(_recipe.Run.Exe);
+        state.WorkDir = ResolveExe(_recipe.Run.WorkingDir);
+        state.InstalledAt = DateTime.UtcNow;
+        state.LastError = null;
+        state.Phase = nameof(Phase.Ready);
+        progress.Report(new InstallProgress(Phase.Ready, 100, "Ready"));
+        log("Install finished.");
+        return state;
+    }
+
+    private async Task InstallReleaseAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
+    {
+        var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset, ct);
+        log($"Release asset: {asset.Name} ({Megabytes(asset.Size)})");
+
+        var archive = PathService.ArchiveDir(_settings, _effort.Id);
+        Directory.CreateDirectory(archive);
+        var file = Path.Combine(archive, asset.Name);
+
+        if (!File.Exists(file) || new FileInfo(file).Length != asset.Size)
+            await DownloadAsync(asset.Url, file, asset.Size, progress, ct);
+        else
+            log("Using the archived copy.");
+
+        var isZip = file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+        var dest = string.Equals(_recipe.Source.Dest, "game", StringComparison.OrdinalIgnoreCase)
+            ? PathService.GameDir(_settings, _effort.Id)
+            : PathService.AppDir(_settings, _effort.Id);
+        Directory.CreateDirectory(dest);
+
+        if (isZip)
+        {
+            progress.Report(new InstallProgress(Phase.Extracting, null, "Extracting " + asset.Name));
+            ExtractFlat(file, dest, log);
+        }
+        else
+        {
+            progress.Report(new InstallProgress(Phase.Extracting, null, "Placing " + asset.Name));
+            File.Copy(file, Path.Combine(dest, Path.GetFileName(asset.Name)), true);
+        }
+    }
+
+    private async Task InstallGitAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
+    {
+        var app = PathService.AppDir(_settings, _effort.Id);
+        Directory.CreateDirectory(app);
+        var url = $"https://github.com/{_recipe.Repo}.git";
+        var hasGit = Directory.Exists(Path.Combine(app, ".git"));
+
+        progress.Report(new InstallProgress(Phase.Fetching, null,
+            hasGit ? "Updating source" : "Cloning " + _recipe.Repo));
+
+        var args = hasGit
+            ? $"pull --ff-only"
+            : $"clone --depth 1 --branch {_recipe.Branch} {url} \"{app}\"";
+
+        if (!hasGit)
+            foreach (var entry in Directory.EnumerateFileSystemEntries(app).ToList()) DeleteEntry(entry);
+
+        var code = await Runner.RunAsync("git", app, args,
+            new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" },
+            log, ct);
+
+        if (code != 0)
+        {
+            // A half-finished clone leaves a .git that makes every later "pull" fail: start clean next time.
+            try
+            {
+                foreach (var entry in Directory.GetFileSystemEntries(app)) DeleteEntry(entry);
+            }
+            catch (Exception clearError)
+            {
+                log("Could not clear the checkout: " + clearError.Message);
+            }
+            throw new InvalidOperationException($"git exited with {code}. The checkout was cleared; Retry starts clean.");
+        }
+    }
+
+    private async Task PrepAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
+    {
+        var app = PathService.AppDir(_settings, _effort.Id);
+        var gameDir = PathService.GameDir(_settings, _effort.Id);
+        var gameExe = FindGameExe(gameDir);
+
+        if (_recipe.Prep.Type is "cargo" or "setup-cmd")
+        {
+            Toolchain.Refresh();
+            var missing = Toolchain.MissingReason(true);
+            if (missing is not null)
+                throw new InvalidOperationException(missing + " Install it, then press Retry install.");
+        }
+
+        var buildEnv = new Dictionary<string, string>();
+        if (_recipe.Prep.Type is "cargo" or "setup-cmd" && Toolchain.UsesGnu)
+        {
+            var (env, ok) = await Toolchain.PrepareGnuAsync(log, ct);
+            if (!ok)
+                throw new InvalidOperationException(
+                    "No C++ linker was found and MinGW could not be installed. Install Visual Studio's C++ workload, then press Retry install.");
+            buildEnv = env;
+
+            // A setup script that pins the MSVC target cannot use the GNU toolchain: patch our copy.
+            if (_recipe.Prep.Type == "setup-cmd")
+            {
+                foreach (var script in Directory.EnumerateFiles(app, "*.ps1", SearchOption.TopDirectoryOnly)
+                             .Concat(Directory.EnumerateFiles(app, "*.cmd", SearchOption.TopDirectoryOnly)))
+                {
+                    try
+                    {
+                        var text = File.ReadAllText(script);
+                        if (!text.Contains("x86_64-pc-windows-msvc", StringComparison.Ordinal)) continue;
+                        File.WriteAllText(script, text.Replace("x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"));
+                        log("Auto-fix: " + Path.GetFileName(script) + " pinned the MSVC target; switched to the GNU target for this PC.");
+                    }
+                    catch (Exception ex)
+                    {
+                        log("Could not patch " + Path.GetFileName(script) + ": " + ex.Message);
+                    }
+                }
+            }
+        }
+
+        switch (_recipe.Prep.Type)
+        {
+            case "cargo":
+            {
+                var cargoArgs = string.IsNullOrWhiteSpace(_recipe.Prep.Args)
+                    ? "build --release"
+                    : "build --release " + _recipe.Prep.Args;
+                progress.Report(new InstallProgress(Phase.Building, null, "Checking Rust"));
+                await Runner.CheckAsync("cargo", "--version", ct);
+                progress.Report(new InstallProgress(Phase.Building, null, "Building with cargo"));
+                log("cargo " + cargoArgs);
+                var code = await Runner.RunAsync("cargo", app, cargoArgs, buildEnv.Count > 0 ? buildEnv : null, line =>
+                {
+                    log(line);
+                    var shortLine = line.Length > 90 ? line[..90] : line;
+                    progress.Report(new InstallProgress(Phase.Building, null, shortLine));
+                }, ct);
+                if (code != 0) throw new InvalidOperationException($"cargo exited with {code}. See the log.");
+                break;
+            }
+            case "setup-cmd":
+            {
+                var setup = Path.Combine(app, "Setup.cmd");
+                if (!File.Exists(setup)) throw new FileNotFoundException("Setup.cmd missing from the source.", setup);
+                var args = _recipe.Prep.Args
+                    .Replace("{game}", gameDir)
+                    .Replace("{gameExe}", gameExe ?? "")
+                    .Replace("{port}", PortDir);
+
+                progress.Report(new InstallProgress(Phase.Building, null, "Running Setup.cmd"));
+                log("Setup.cmd " + args);
+                // These scripts end with `pause` on failure: close stdin so a failed setup cannot hang the install.
+                var code = await Runner.RunAsync("cmd.exe", app, $"/c \"Setup.cmd {args} < NUL\"", buildEnv.Count > 0 ? buildEnv : null, _ => { }, ct);
+                if (code != 0) throw new InvalidOperationException($"Setup.cmd exited with {code}. See the log.");
+                break;
+            }
+            case "none":
+            default:
+                break;
+        }
+    }
+
+    private async Task DownloadAsync(string url, string file, long expected, IProgress<InstallProgress> progress, CancellationToken ct)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("VIPorts/1.0");
+        using var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        res.EnsureSuccessStatusCode();
+
+        var total = res.Content.Headers.ContentLength ?? expected;
+        progress.Report(new InstallProgress(Phase.Fetching, 0, "Downloading " + Path.GetFileName(file)));
+
+        await using var src = await res.Content.ReadAsStreamAsync(ct);
+        await using var dst = File.Create(file);
+        var buffer = new byte[81920];
+        long read = 0;
+        double lastPct = -5;
+
+        while (true)
+        {
+            var n = await src.ReadAsync(buffer, ct);
+            if (n == 0) break;
+            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+            read += n;
+
+            var pct = total > 0 ? read * 100.0 / total : 0;
+            if (pct - lastPct >= 1)
+            {
+                lastPct = pct;
+                progress.Report(new InstallProgress(Phase.Fetching, pct,
+                    $"Downloading · {Megabytes(read)} of {Megabytes(total)}"));
+            }
+        }
+    }
+
+    private static void ExtractFlat(string zip, string dest, Action<string> log)
+    {
+        var temp = dest.TrimEnd('\\') + ".extract";
+        try
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            ZipFile.ExtractToDirectory(zip, temp, true);
+
+            // A zip that wraps everything in one folder gets flattened, so exe paths in recipes stay true.
+            var entries = Directory.GetFileSystemEntries(temp);
+            var source = entries.Length == 1 && Directory.Exists(entries[0]) ? entries[0] : temp;
+            if (!string.Equals(source, temp, StringComparison.OrdinalIgnoreCase))
+                log("Flattening " + Path.GetFileName(source) + " into the port folder.");
+
+            foreach (var entry in Directory.GetFileSystemEntries(source))
+            {
+                var target = Path.Combine(dest, Path.GetFileName(entry));
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                else if (File.Exists(target)) File.Delete(target);
+
+                if (Directory.Exists(entry)) Directory.Move(entry, target);
+                else File.Move(entry, target);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+        }
+    }
+
+    private static void DeleteEntry(string path)
+    {
+        if (Directory.Exists(path)) Directory.Delete(path, true);
+        else if (File.Exists(path)) File.Delete(path);
+    }
+
+    public string? ResolveExe(string relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative)) return null;
+        var replaced = relative.Replace("{port}", PortDir).Replace("{app}", PathService.AppDir(_settings, _effort.Id));
+        return Path.IsPathRooted(replaced) ? replaced : Path.Combine(PortDir, replaced);
+    }
+
+    public static string? FindGameExe(string gameDir)
+    {
+        if (!Directory.Exists(gameDir)) return null;
+
+        var known = new[] { "game_scarlett_master.exe", "GTA6.exe", "Default.exe" };
+        foreach (var name in known)
+        {
+            var hit = Directory.EnumerateFiles(gameDir, name, SearchOption.AllDirectories).FirstOrDefault();
+            if (hit is not null) return hit;
+        }
+
+        var exe = Directory.EnumerateFiles(gameDir, "*.exe", SearchOption.AllDirectories)
+            .Select(f => new FileInfo(f))
+            .OrderByDescending(f => f.Length)
+            .FirstOrDefault();
+
+        return exe?.FullName;
+    }
+
+    public static List<string> VerifyGameFolder(PortState state)
+    {
+        if (string.IsNullOrWhiteSpace(state.GameRoot) || state.Snapshot.Count == 0) return new List<string>();
+        return Hardlinker.Verify(state.GameRoot!, state.Snapshot);
+    }
+
+    private sealed record ReleaseAsset(string Name, string Url, long Size);
+
+    private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, CancellationToken ct)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("VIPorts/1.0");
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+        using var response = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            throw new InvalidOperationException("This project or its latest release is gone — repositories like these get taken down. Nothing was installed.");
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(ct);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("This release has no downloadable files.");
+
+        var candidates = assets.EnumerateArray()
+            .Select(a => new ReleaseAsset(
+                a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
+                a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "",
+                a.TryGetProperty("size", out var s) ? s.GetInt64() : 0))
+            .Where(a => a.Name.Length > 0 && a.Url.Length > 0)
+            .ToList();
+
+        if (candidates.Count == 0) throw new InvalidOperationException("This release has no downloadable files.");
+
+        var match = candidates.FirstOrDefault(a => Hardlinker.GlobMatch(a.Name, glob))
+                    ?? candidates.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    ?? candidates[0];
+        return match;
+    }
+
+    private static string Megabytes(long bytes) =>
+        bytes >= 1024L * 1024 * 1024
+            ? $"{bytes / 1024.0 / 1024 / 1024:0.0} GB"
+            : $"{bytes / 1024.0 / 1024:0.0} MB";
+
+    private sealed class CallbackProgress : IProgress<int>
+    {
+        private readonly Action<int> _action;
+        public CallbackProgress(Action<int> action) => _action = action;
+        public void Report(int value) => _action(value);
+    }
+}

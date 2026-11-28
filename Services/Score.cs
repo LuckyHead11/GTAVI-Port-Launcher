@@ -1,0 +1,141 @@
+using System;
+using System.Linq;
+using VIPorts.Model;
+
+namespace VIPorts.Services;
+
+// The tracker's own scoring model (assets/js/scoring.js), reimplemented so the launcher shows the
+// same percentage the site does, plus a rig-fit score that is ours.
+public static class Score
+{
+    private static readonly (string Key, int At)[] Ladder =
+    {
+        ("loads", 10), ("boots", 20), ("menu", 30), ("world", 40), ("playable", 50)
+    };
+
+    public static double Percent(Effort e)
+    {
+        if (e.ManualScore is not null) return Clamp(e.ManualScore.Value, 0, 100);
+
+        // groundwork is worth at most the first 10%. Most public entries report it as null.
+        var gw = e.Groundwork is null ? 0 :
+            0.2 * Clamp(e.Groundwork.Loader, 0, 1) +
+            0.28 * Clamp(e.Groundwork.Shaders, 0, 1) +
+            0.32 * Clamp(e.Groundwork.Graphics, 0, 1) +
+            0.2 * Clamp(e.Groundwork.Proven, 0, 1);
+
+        var score = 10 * gw;
+        var prev = score;
+        var reached = "groundwork";
+
+        foreach (var (key, at) in Ladder)
+        {
+            var v = key switch
+            {
+                "loads" => e.Loads,
+                "boots" => e.Boots,
+                "menu" => e.Menu,
+                "world" => e.World,
+                "playable" => e.Playable,
+                _ => 0
+            };
+            v = Clamp(v, 0, 1);
+
+            if (v >= 1)
+            {
+                score = at;
+                prev = score;
+                reached = key;
+                continue;
+            }
+            if (v > 0) score = Math.Max(score, prev + v * (at - prev));
+            break;
+        }
+
+        var quality =
+            0.35 * Clamp(e.Story, 0, 1) +
+            0.25 * Clamp(e.Render, 0, 1) +
+            0.2 * Clamp(e.Fps / 30.0, 0, 1) +
+            0.2 * Clamp(e.Stability, 0, 1);
+
+        if (reached == "playable") score = 50 + quality * 50;
+
+        return Math.Round(score * 10) / 10;
+    }
+
+    public static string RenderLabel(double v) => v switch
+    {
+        >= 0.99 => "Matches the console",
+        >= 0.75 => "Close to the console",
+        >= 0.5 => "Lit, major effects missing",
+        >= 0.25 => "Shapes drawn, mostly unlit",
+        _ => "Black or broken"
+    };
+
+    public static string StoryLabel(double v) => v switch
+    {
+        >= 0.99 => "100% completion",
+        >= 0.85 => "Main story to the credits",
+        >= 0.6 => "Half the story",
+        >= 0.4 => "First act",
+        >= 0.25 => "First missions",
+        >= 0.1 => "Prologue cleared",
+        _ => "Stuck in the opening"
+    };
+
+    public static string StabilityLabel(double v) => v switch
+    {
+        >= 0.99 => "Stable",
+        >= 0.75 => "Rarely crashes",
+        >= 0.5 => "Crashes sometimes",
+        >= 0.2 => "Crashes often",
+        _ => "Crashes constantly"
+    };
+
+    // 0-100: how well this build is likely to behave on the machine we are running on.
+    public static int Fit(Effort e, Rig rig)
+    {
+        // A build that does not run cannot be "fitting": report zero rather than a flattering guess.
+        if (e.Fps <= 0 && e.Playable < 1) return 0;
+
+        var gpu = 60;
+        if (e.Gpu.Length > 0)
+            gpu = e.Gpu.Any(g => g.Contains(rig.GpuVendor, StringComparison.OrdinalIgnoreCase)) ? 100 : 25;
+
+        var fps = Clamp(e.Fps / 30.0, 0, 1) * 100;
+        var stability = Clamp(e.Stability, 0, 1) * 100;
+        var story = Clamp(e.Story, 0, 1) * 100;
+
+        var fit = 0.45 * gpu + 0.30 * fps + 0.15 * stability + 0.10 * story;
+        return (int)Math.Round(fit);
+    }
+
+    public static string FitLabel(int fit) => fit switch
+    {
+        >= 75 => "Strong match",
+        >= 55 => "Should run",
+        >= 35 => "Borderline",
+        >= 1 => "Poor match",
+        _ => "Not running yet"
+    };
+
+    public static string FitReason(Effort e, Rig rig, int fit)
+    {
+        if (e.Fps <= 0) return "No playable build yet, so there is nothing to rate.";
+
+        var vendor = e.Gpu.Length == 0
+            ? "no GPU target listed"
+            : e.Gpu.Any(g => g.Contains(rig.GpuVendor, StringComparison.OrdinalIgnoreCase))
+                ? $"built for {string.Join("/", e.Gpu)}"
+                : $"{string.Join("/", e.Gpu)}-only build on your {rig.GpuVendor} card";
+
+        var pace = e.Fps >= 25 ? $"{e.Fps:0} fps, close to the console's 30"
+            : e.Fps >= 12 ? $"{e.Fps:0} fps, playable but slow"
+            : $"{e.Fps:0} fps, far from playable speed";
+
+        return $"{vendor} · {pace}";
+    }
+
+    private static double Clamp(double v, double min, double max) =>
+        double.IsFinite(v) ? Math.Min(max, Math.Max(min, v)) : min;
+}

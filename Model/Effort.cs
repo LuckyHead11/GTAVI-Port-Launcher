@@ -1,0 +1,72 @@
+using System;
+using System.Linq;
+
+namespace VIPorts.Model;
+
+public sealed class GroundworkInfo
+{
+    public double Loader { get; set; }
+    public double Shaders { get; set; }
+    public double Graphics { get; set; }
+    public double Proven { get; set; }
+}
+
+public sealed class Effort
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Repo { get; set; } = "";
+    public string Approach { get; set; } = "";
+    public string Target { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string[] Gpu { get; set; } = Array.Empty<string>();
+    public string[] Highlights { get; set; } = Array.Empty<string>();
+    public string[] Blockers { get; set; } = Array.Empty<string>();
+    public string[] BasedOn { get; set; } = Array.Empty<string>();
+
+    public double Fps { get; set; }
+    public double Story { get; set; }
+    public double Render { get; set; }
+    public double Stability { get; set; }
+
+    public double Loads { get; set; }
+    public double Boots { get; set; }
+    public double Menu { get; set; }
+    public double World { get; set; }
+    public double Playable { get; set; }
+
+    public GroundworkInfo? Groundwork { get; set; }
+    public double? ManualScore { get; set; }
+    public bool Nuked { get; set; }
+
+    public int Stars { get; set; }
+    public bool Missing { get; set; }
+    public string ProofUrl { get; set; } = "";
+    public int Rank { get; set; }
+
+    /// <summary>Filled by TrackerClient: the tracker's own 0-100 score.</summary>
+    public double Percent { get; set; }
+
+    /// <summary>Filled by the window once the machine is detected: 0-100 fit for this rig.</summary>
+    public int Fit { get; set; }
+
+    public string Meta
+    {
+        get
+        {
+            var gpu = Gpu.Length > 0 ? string.Join("/", Gpu) : "any GPU";
+            var fps = Fps > 0 ? $"{Fps:0} fps" : "not running";
+            return $"{gpu} · {fps} · {Percent:0.#}%";
+        }
+    }
+
+    public string StatusLine
+    {
+        get
+        {
+            if (Fps <= 0) return "No playable build yet";
+            var reach = Story >= 0.5 ? "plays into the story" : Story > 0 ? "reaches the opening" : "no story progress";
+            return $"Runs at about {Fps:0} fps, {reach}";
+        }
+    }
+}

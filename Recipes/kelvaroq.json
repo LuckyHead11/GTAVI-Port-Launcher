@@ -1,0 +1,30 @@
+{
+  "id": "kelvaroq",
+  "repo": "stellarr-studio/kelvaroq",
+  "branch": "main",
+  "source": { "type": "release", "asset": "Kelvaroq-*-windows-x64.zip", "dest": "app" },
+  "prep": { "type": "none" },
+  "run": {
+    "exe": "app\\native\\kelvaroq-engine.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [
+    {
+      "key": "--console",
+      "label": "Console model",
+      "desc": "Device type and memory the title sees. series-x is the full profile.",
+      "kind": "Value",
+      "default": "series-x"
+    },
+    {
+      "key": "--unimplemented",
+      "label": "Unimplemented imports",
+      "desc": "What unimplemented imports do when called: trap (stop) or zero (return 0).",
+      "kind": "Value",
+      "default": "trap"
+    }
+  ],
+  "writable": [ "*.log", "logs/**" ],
+  "notes": "Runs the bundled engine directly. Kelvaroq.exe is the desktop workspace, which only opens its own window."
+}

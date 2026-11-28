@@ -1,0 +1,60 @@
+{
+  "id": "dexnom",
+  "repo": "DexNom/VIctory",
+  "branch": "main",
+  "source": { "type": "git", "dest": "app" },
+  "prep": {
+    "type": "setup-cmd",
+    "args": "-GamePath \"{gameExe}\" -InstallDir \"{port}\\runtime\""
+  },
+  "run": { "exe": "runtime\\victory-play.exe", "args": "", "workingDir": "runtime" },
+  "flags": [
+    {
+      "key": "--rt",
+      "label": "Ray tracing",
+      "desc": "The tested AMD path: builds and traverses the game's acceleration structures. Very slow, needs a big card.",
+      "kind": "Switch"
+    },
+    {
+      "key": "--no-rt",
+      "label": "Ray tracing off",
+      "desc": "Skips the RT builder, traversal and lighting resolve; uses a diffuse ambient fill. The README's NVIDIA starting point.",
+      "kind": "Switch"
+    },
+    {
+      "key": "--rt-static-bvh",
+      "label": "Static BVH only",
+      "desc": "Traces through the prebuilt world structure and skips moving geometry. Keep FSR off with this.",
+      "kind": "Switch"
+    },
+    {
+      "key": "--fsr-quality",
+      "label": "FSR quality",
+      "desc": "The tested Series X profile: 1440p render, 4K output, FSR 4.1.2.",
+      "kind": "Switch"
+    },
+    {
+      "key": "--console",
+      "label": "Console profile",
+      "desc": "Which console profile the runtime emulates.",
+      "kind": "Value",
+      "default": "series-x"
+    },
+    {
+      "key": "--local-gpu-memory",
+      "label": "Local GPU memory",
+      "desc": "Keeps resources in local VRAM (part of the tested baseline).",
+      "kind": "Switch",
+      "default": "1"
+    },
+    {
+      "key": "--sparse-textures",
+      "label": "Sparse textures",
+      "desc": "Streams textures sparsely to keep VRAM down (part of the tested baseline).",
+      "kind": "Switch",
+      "default": "1"
+    }
+  ],
+  "writable": [ "*.log", "state/**", "cache/**", "logs/**" ],
+  "notes": "Setup.cmd compiles the runtime with Rust and installs it into the port folder, not into your game folder."
+}

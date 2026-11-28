@@ -1,0 +1,86 @@
+<Window x:Class="VIPorts.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Icon="app.ico"
+        Width="560" Height="680" MinWidth="520" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        UseLayoutRounding="True">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="24,20,24,20">
+
+        <TextBlock Text="APPEARANCE" Style="{StaticResource H2}"/>
+        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
+                Padding="2" HorizontalAlignment="Left" Margin="0,0,0,20">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="DarkRadio" Style="{StaticResource Segment}" Content="Dark"
+                         GroupName="theme" Checked="Theme_Checked" Padding="14,5"/>
+            <RadioButton x:Name="LightRadio" Style="{StaticResource Segment}" Content="Light"
+                         GroupName="theme" Checked="Theme_Checked" Padding="14,5"/>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="GAME FOLDER" Style="{StaticResource H2}"/>
+        <TextBlock x:Name="GameFolderText" Style="{StaticResource Mono}" FontSize="11.5"
+                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+        <TextBlock x:Name="ScanText" Style="{StaticResource Meta}" Margin="0,0,0,8"/>
+        <Button x:Name="ChangeFolderButton" Style="{StaticResource Secondary}" Content="Change folder"
+                HorizontalAlignment="Left" Click="ChangeFolder_Click" Margin="0,0,0,22"/>
+
+        <TextBlock Text="WORKSPACE" Style="{StaticResource H2}"/>
+        <TextBlock x:Name="WorkspaceText" Style="{StaticResource Mono}" FontSize="11.5"
+                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,22">
+          <Button x:Name="OpenWorkspaceButton" Style="{StaticResource Secondary}" Content="Open folder"
+                  Click="OpenWorkspace_Click"/>
+          <TextBlock Text="Ports live here, beside your game files. Your game folder is only ever read."
+                     Style="{StaticResource Meta}" FontSize="11" Margin="12,0,0,0"
+                     VerticalAlignment="Center" MaxWidth="300"/>
+        </StackPanel>
+
+        <TextBlock Text="UPDATES" Style="{StaticResource H2}"/>
+        <CheckBox x:Name="HourlyCheck" Style="{StaticResource Check}"
+                  Content="Check the tracker every hour" Margin="0,0,0,8" Checked="Hourly_Changed" Unchecked="Hourly_Changed"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,22">
+          <Button x:Name="CheckNowButton" Style="{StaticResource Secondary}" Content="Check now"
+                  Click="CheckNow_Click"/>
+          <TextBlock x:Name="LastCheckText" Style="{StaticResource Meta}" FontSize="11"
+                     Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <TextBlock Text="NOTIFICATIONS" Style="{StaticResource H2}"/>
+        <CheckBox x:Name="NotifyCheck" Style="{StaticResource Check}"
+                  Content="Desktop notification when a new port looks strong on this PC"
+                  Checked="Notify_Changed" Unchecked="Notify_Changed" Margin="0,0,0,4"/>
+        <TextBlock Text="Only for ports that fit your graphics card and run at a usable frame rate."
+                   Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,22" MaxWidth="440"/>
+
+        <TextBlock Text="THIS PC" Style="{StaticResource H2}"/>
+        <TextBlock x:Name="RigText" Style="{StaticResource Meta}" FontSize="11.5"
+                   TextWrapping="Wrap" Margin="0,0,0,6"/>
+        <TextBlock Text="The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate."
+                   Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,20" MaxWidth="440"/>
+
+        <TextBlock x:Name="VersionText" Style="{StaticResource Meta}" FontSize="10.5"
+                   Foreground="{DynamicResource MutedBrush}"/>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <Grid Margin="24,12">
+        <Button x:Name="DoneButton" Style="{StaticResource Primary}" Content="Done"
+                HorizontalAlignment="Right" Click="Done_Click" MinWidth="110"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
