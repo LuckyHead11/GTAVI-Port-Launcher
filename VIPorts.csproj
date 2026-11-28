@@ -11,7 +11,7 @@
     <RootNamespace>VIPorts</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <Product>GTAVI Port Launcher</Product>
     <AssemblyTitle>GTAVI Port Launcher</AssemblyTitle>
     <Company>GTAVI Port Launcher</Company>
@@ -36,4 +36,5 @@
   </ItemGroup>
 
 </Project>
+
 
