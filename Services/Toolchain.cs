@@ -23,7 +23,20 @@ public static class Toolchain
     {
         get
         {
-            if (_hasCargo is null) _hasCargo = Runs("cargo", "--version");
+            if (_hasCargo is null)
+            {
+                if (!Runs("cargo", "--version"))
+                {
+                    // rustup writes its bin folder into the user PATH; a process started before
+                    // that cannot see it, so add it by hand.
+                    var cargo = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cargo", "bin");
+                    if (File.Exists(Path.Combine(cargo, "cargo.exe"))) PrependPath(cargo);
+                }
+
+                _hasCargo = Runs("cargo", "--version");
+            }
+
             return _hasCargo.Value;
         }
     }
@@ -212,18 +225,108 @@ public static class Toolchain
     /// <summary>git is needed before a source checkout exists; install it instead of asking.</summary>
     public static async Task EnsureGitAsync(Action<string> log, CancellationToken ct)
     {
-        if (Runs("git", "--version")) return;
+        if (FindGit(log)) return;
 
         log("git is missing — installing it with winget…");
         await WingetAsync("--id Git.Git -e", log, ct);
-        if (Runs("git", "--version"))
+
+        if (FindGit(log))
         {
             log("git is installed.");
             return;
         }
 
         throw new InvalidOperationException(
-            "git could not be installed automatically. Install Git for Windows, then press Retry install.");
+            "git is installed on this PC but Windows does not expose it to programs. " +
+            "Install Git for Windows from git-scm.com, keep the option \"Git from the command line\", then press Retry install.");
+    }
+
+    /// <summary>
+    /// git is often installed without being on this process's PATH — winget installs it after the
+    /// app started, or the PATH entry is missing. Look in the usual places and use it directly.
+    /// </summary>
+    public static bool FindGit(Action<string>? log = null)
+    {
+        if (Runs("git", "--version")) return true;
+
+        RefreshPath();
+        if (Runs("git", "--version")) return true;
+
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(local, "Programs"),
+            Path.Combine(local, "Microsoft", "WinGet", "Links")
+        };
+
+        foreach (var root in roots)
+        {
+            if (string.IsNullOrWhiteSpace(root)) continue;
+
+            foreach (var dir in new[] { Path.Combine(root, "Git", "cmd"), Path.Combine(root, "Git", "bin"), root })
+            {
+                var exe = Path.Combine(dir, "git.exe");
+                if (!File.Exists(exe)) continue;
+
+                PrependPath(dir);
+                if (!Runs("git", "--version")) continue;
+
+                log?.Invoke("git found at " + exe + ".");
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Adds a folder to this process's PATH so a tool installed mid-session is found.</summary>
+    private static void PrependPath(string dir)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return;
+
+            var clean = dir.TrimEnd('\\');
+            var current = Environment.GetEnvironmentVariable("PATH") ?? "";
+            var known = current.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                               .Any(p => string.Equals(p.TrimEnd('\\'), clean, StringComparison.OrdinalIgnoreCase));
+            if (known) return;
+
+            Environment.SetEnvironmentVariable("PATH", clean + ";" + current);
+        }
+        catch
+        {
+            // a PATH we cannot edit is not fatal: the caller falls back to its error message
+        }
+    }
+
+    /// <summary>Re-reads the machine and user PATH; installers update it, running processes do not.</summary>
+    private static void RefreshPath()
+    {
+        try
+        {
+            const string machine = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+            var values = new[]
+            {
+                Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Environment", "Path", null) as string,
+                Microsoft.Win32.Registry.GetValue(machine, "Path", null) as string
+            };
+
+            foreach (var raw in values)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+
+                foreach (var entry in Environment.ExpandEnvironmentVariables(raw)
+                                               .Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    PrependPath(entry);
+            }
+        }
+        catch
+        {
+            // keep the PATH we have
+        }
     }
 
     /// <summary>Rust is needed for source builds; install rustup instead of asking.</summary>
@@ -271,15 +374,34 @@ public static class Toolchain
     private static async Task WingetAsync(string installArgs, Action<string> log, CancellationToken ct)
     {
         var args = $"install {installArgs} --accept-package-agreements --accept-source-agreements --disable-interactivity";
+        var alreadyInstalled = false;
+
+        // winget exits non-zero when the package is already installed and has no upgrade; asking
+        // for elevation in that case only produces a pointless UAC prompt.
+        Action<string> watch = line =>
+        {
+            if (line.Contains("already installed", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("No newer package versions", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("No applicable upgrade", StringComparison.OrdinalIgnoreCase))
+                alreadyInstalled = true;
+
+            log(line);
+        };
 
         try
         {
-            var code = await Runner.RunAsync("winget", Path.GetTempPath(), args, null, log, ct);
+            var code = await Runner.RunAsync("winget", Path.GetTempPath(), args, null, watch, ct);
             if (code == 0) return;
         }
         catch (Exception ex)
         {
             log("winget failed: " + ex.Message);
+        }
+
+        if (alreadyInstalled)
+        {
+            // The package is there; the caller looks for the tool itself.
+            return;
         }
 
         // Some installers are per-machine: retry once with the Windows elevation prompt.
@@ -366,6 +488,7 @@ public static class Toolchain
 
     public static void Refresh()
     {
+        RefreshPath();
         _hasCargo = null;
         _hasLinker = null;
     }

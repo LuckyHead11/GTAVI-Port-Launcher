@@ -2124,7 +2124,7 @@ public partial class MainWindow : Window
 
         _primary.Content = _state.Phase is "Failed" or "Cancelled"
             ? "Retry install"
-            : RecipeStore.HasRecipe(_effort.Id) ? "Install" : "Install anyway";
+            : _effort is not null && RecipeStore.HasRecipe(_effort.Id) ? "Install" : "Install anyway";
     }
 
     private void UpdateProgress(InstallProgress? p)
