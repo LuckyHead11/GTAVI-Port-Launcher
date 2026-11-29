@@ -36,6 +36,24 @@ public static class FailureClassifier
         var code = unchecked((uint)exitCode);
         var text = Strip(output);
 
+        // "memory allocation of N bytes failed" is the Rust allocator giving up: the process hit the
+        // system's commit limit, not a bug in a single allocation. These ports map tens of GB.
+        if (code != 0 && text.Contains("memory allocation of", StringComparison.OrdinalIgnoreCase) &&
+            text.Contains("bytes failed", StringComparison.OrdinalIgnoreCase))
+        {
+            var asked = Regex.Match(text, @"memory allocation of (\d+) bytes failed");
+            var amount = asked.Success ? $"{long.Parse(asked.Groups[1].Value) / 1024 / 1024} MB" : "a block";
+            return Port("the port ran out of memory",
+                $"The port's allocator asked for {amount} and Windows had no commit left to give it, so the " +
+                "runtime aborted. These ports map tens of gigabytes of title memory, and on a machine whose " +
+                "graphics share the system RAM, or one with little free commit, a small request is what fails " +
+                "first. The game was already running for a while, so this is pressure building up, not a " +
+                "startup problem.",
+                "Close browsers, overlays and other games, keep the Windows page file system-managed (and " +
+                "large), and lower the in-game resolution and settings. On 16 GB or an integrated GPU, another " +
+                "port with a smaller memory footprint is the realistic answer.");
+        }
+
         // A Rust panic is the port explaining itself; Windows then reports fail-fast (0xC0000409),
         // which reads like a security error but is just how an aborted Rust process ends.
         if (code != 0 &&

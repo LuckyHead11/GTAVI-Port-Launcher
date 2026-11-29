@@ -223,6 +223,12 @@ public static class SelfTest
             archives.Kind == FailureKind.Port && archives.Reason.Contains("archives") &&
             archives.Advice.Contains("Repair install"), archives.Reason);
 
+        var outOfMemory = FailureClassifier.Classify(unchecked((int)0xC0000409),
+            "memory allocation of 7154020 bytes failed\nnote: run with `RUST_BACKTRACE=1`");
+        Check("a failed allocation is named as memory pressure",
+            outOfMemory.Kind == FailureKind.Port && outOfMemory.Reason.Contains("memory") &&
+            outOfMemory.Explanation.Contains("6 MB"), outOfMemory.Reason);
+
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 

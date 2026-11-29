@@ -507,6 +507,9 @@ def run() -> int:
         dll = c(1, "err:module:import_dll Library VCRUNTIME140.dll (which is needed by L\"Z:\\\\x.exe\") not found")
         check("classify Wine missing DLL as environment", dll.kind == "Environment")
         check("classify small exit code as the port stopping itself", c(3).kind == "Port")
+        oom = c(-1073740791, "memory allocation of 7154020 bytes failed\nnote: RUST_BACKTRACE=1")
+        check("classify a failed allocation as memory pressure",
+              oom.kind == "Port" and "memory" in oom.reason and "6 MB" in oom.explanation, oom.reason)
         arch = c(1, "Error: 2 of the game's archives are not beside C:\\p\\game: levels.rpf; shaders.rpf. "
                     "The title stops without them.")
         check("classify a missing archive as the port's file problem",

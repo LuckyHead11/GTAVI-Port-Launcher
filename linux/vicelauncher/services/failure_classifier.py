@@ -167,6 +167,18 @@ _CONTAINER = re.compile(r"pressure-vessel.*(error|failed)|bwrap: |_v2-entry-poin
 def classify(exit_code: int, output: str) -> FailureInfo:
     text = strip(output)
 
+    # The Rust allocator giving up: the process hit the system's commit limit, not a bug.
+    if exit_code != 0 and "memory allocation of" in text.lower() and "bytes failed" in text.lower():
+        m = re.search(r"memory allocation of (\d+) bytes failed", text)
+        amount = f"{int(m.group(1)) // 1024 // 1024} MB" if m else "a block"
+        return _port(
+            "the port ran out of memory",
+            f"The port's allocator asked for {amount} and the system had no commit left, so the runtime "
+            "aborted. These ports map tens of gigabytes of title memory; on a machine with little free "
+            "commit, or graphics that share the RAM, a small request is what fails first.",
+            "Close browsers, overlays and other games, keep swap on, and lower the in-game resolution and "
+            "settings. On 16 GB, another port with a smaller memory footprint is the realistic answer.")
+
     # A Rust panic is the port explaining itself; Windows then reports fail-fast (0xC0000409).
     if exit_code != 0 and ("panicked at" in text.lower() or "rust_backtrace=1" in text.lower()):
         return _port(
