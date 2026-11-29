@@ -31,6 +31,9 @@ public sealed class Settings
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;
 
+    /// <summary>The disk-space note shown before the first run was read.</summary>
+    public bool SeenHardlinkNotice { get; set; }
+
     /// <summary>Ids seen at the last check, so a "new port" really is new.</summary>
     public System.Collections.Generic.List<string> KnownPorts { get; set; } = new();
 

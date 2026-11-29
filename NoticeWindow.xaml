@@ -1,0 +1,50 @@
+<Window x:Class="ViceLauncher.NoticeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Before you start"
+        Width="600" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Icon="app.ico" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+  <StackPanel Margin="28,22,28,24">
+
+    <Grid Margin="0,0,0,14">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <Grid Width="26" Height="24" Margin="0,1,14,0" VerticalAlignment="Top">
+        <Path Data="M13,0 L26,24 L0,24 Z" Fill="{DynamicResource WarnBrush}" Stretch="Fill"/>
+        <TextBlock Text="!" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource WindowBrush}"
+                   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+      </Grid>
+
+      <TextBlock Grid.Column="1" Text="About the space this uses" FontSize="19" FontWeight="SemiBold"
+                 VerticalAlignment="Center" TextWrapping="Wrap"/>
+    </Grid>
+
+    <TextBlock TextWrapping="Wrap" LineHeight="20" FontSize="12.5">
+      Each port is installed into its own folder beside your game. Windows will report that folder as
+      taking as much space as the game itself — a few hundred gigabytes, sometimes close to a terabyte.
+      <LineBreak/><LineBreak/>
+      That number is not real. The port's game files are <Bold>links</Bold> to the files your GTA VI
+      install already has, so the same data is counted twice but stored once. Your drive does not lose
+      that space, and deleting the port's folder does not free it either, because the game still owns it.
+      <LineBreak/><LineBreak/>
+      Only the port's own files are new — usually a few hundred megabytes. The <Bold>SIZE</Bold> column
+      in the port list shows that real figure for every installed port.
+    </TextBlock>
+
+    <TextBlock x:Name="CountdownText" Style="{StaticResource Meta}" FontSize="11.5"
+               Margin="0,16,0,0"/>
+
+    <Button x:Name="AcceptButton" Style="{StaticResource Primary}" HorizontalAlignment="Right"
+            MinWidth="170" Margin="0,10,0,0" Click="Accept_Click"/>
+
+  </StackPanel>
+</Window>

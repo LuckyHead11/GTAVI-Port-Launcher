@@ -98,6 +98,19 @@ public partial class App : Application
         // First launch: ask for the two folders before anything else.
         var settings = PortStore.LoadSettings();
         DebugLog.Start(settings, e.Args);
+
+        if (!settings.SeenHardlinkNotice)
+        {
+            // The first window shown becomes Application.MainWindow; without this its close would
+            // end the app before the real window exists.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            new NoticeWindow().ShowDialog();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+
+            settings.SeenHardlinkNotice = true;
+            PortStore.SaveSettings(settings);
+        }
+
         if (string.IsNullOrWhiteSpace(settings.GameFolder))
         {
             // The first window shown becomes Application.MainWindow; with the default shutdown mode

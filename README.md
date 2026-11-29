@@ -1,6 +1,6 @@
 # ViceLauncher
 
-<img src="logo.png" alt="ViceLauncher" width="120">
+<p align="center"><img src="logo.png" alt="ViceLauncher" width="120"></p>
 
 > **This project contains no GTA VI files, executables or assets.** It is only a launcher: it
 > starts copies of the game and third-party projects that you already have on your own PC.
