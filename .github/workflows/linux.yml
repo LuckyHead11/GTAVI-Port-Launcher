@@ -152,7 +152,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER="${{ needs.build-and-test.outputs.version }}"
+          # The publish job has no checkout, so gh needs the repository named explicitly.
           gh release upload "${{ github.event.release.tag_name }}" \
+            -R "${{ github.repository }}" \
             "dist/ViceLauncher-${VER}-linux-x86_64.AppImage" \
             "dist/ViceLauncher-${VER}-linux-x86_64.tar.gz" \
             "dist/ViceLauncher-${VER}-linux-x86_64-SHA256SUMS.txt" \
