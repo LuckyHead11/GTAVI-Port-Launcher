@@ -56,6 +56,55 @@ def free_gb(path: str) -> float:
         return -1.0
 
 
+def fs_type(path: str) -> str:
+    """The filesystem type holding path ("ext4", "btrfs", "ntfs3", "fuseblk"), or "" if unknown.
+
+    NTFS-3G, exFAT and network mounts do not carry the permissions, ownership and atomic rename a
+    Rust build cache needs, so a failing build has to say which one it is on.
+    """
+    probe = path
+    while probe and not os.path.exists(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    if not probe:
+        return ""
+    try:
+        real = os.path.realpath(probe)
+    except OSError:
+        real = probe
+    best, kind = "", ""
+    try:
+        with open("/proc/mounts", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                mount = parts[1].replace("\\040", " ")
+                if (real == mount or real.startswith(mount.rstrip("/") + "/")) and len(mount) >= len(best):
+                    best, kind = mount, parts[2]
+    except OSError:
+        return ""
+    return kind
+
+
+# Filesystems a Rust build cache must not live on: no owners, no modes, no atomic rename, or a
+# network in the way. A truncated .rmeta that cargo then calls "unknown rustc version" is one way
+# this shows up.
+UNSAFE_FS = ("ntfs", "ntfs3", "fuseblk", "vfat", "msdos", "exfat", "exfat-fuse", "cifs", "smb3",
+             "nfs", "nfs4", "9p", "overlay", "squashfs", "fuse", "fuse.sshfs", "afs")
+
+
+def fs_warning(kind: str) -> str:
+    """A sentence for a filesystem that breaks a build, or "" for one that is fine."""
+    if not kind or not any(kind == bad or kind.startswith(bad + ".") for bad in UNSAFE_FS):
+        return ""
+    return (f"The ports folder is on {kind}, which does not keep file permissions or atomic renames "
+            "the way a build cache needs. Move the ports folder to a normal Linux filesystem in "
+            "Settings; on this one a build can write half a file that every later attempt trips over.")
+
+
 def sha256_file(path: str) -> str:
     """Hex SHA-256 of a file, read in chunks so a large archive does not land in memory."""
     digest = hashlib.sha256()

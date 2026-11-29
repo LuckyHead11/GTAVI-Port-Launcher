@@ -5,6 +5,7 @@ from __future__ import annotations
 import glob as _glob
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -445,9 +446,17 @@ class InstallEngine:
             env = toolchain.prepare_windows_target(log, cancel, app)
         env = toolchain.clean_build_env(env, log)
         target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
-        log("Build toolchain: " + toolchain.build_env_note(cargo, app))
+        toolchain.log_build_environment(log, cargo, app,
+                                        toolchain.active_toolchain(app) if windows else None)
         self._clear_if_toolchain_changed(app, cargo, log)
         target_root = os.path.join(app, "target")
+        fs_kind = fs_util.fs_type(target_root)
+        fs_free = fs_util.free_gb(target_root)
+        log(f"Build folder: {target_root} ({fs_kind or 'filesystem unknown'}"
+            + (f", {fs_free:.1f} GB free)" if fs_free >= 0 else ")"))
+        fs_problem = fs_util.fs_warning(fs_kind)
+        if fs_problem:
+            log("Warning: " + fs_problem)
 
         last_lines: List[str] = []
 
@@ -474,6 +483,13 @@ class InstallEngine:
                 cause = ("the cache is unreadable, which a build that ran out of space leaves behind"
                          if corrupt else "its artifacts are from another compiler")
                 log(f"Cargo will not reuse this build cache: {cause}. Clearing it and trying once more.")
+                crate = ""
+                for line in last_lines:
+                    named = re.search(r"found crate `([^`]+)`", line)
+                    if named:
+                        crate = named.group(1)
+                        break
+                toolchain.log_artifact_evidence(log, target_root, crate)
                 fs_util.delete_tree(target_root)
 
                 free = fs_util.free_gb(self.port_dir)

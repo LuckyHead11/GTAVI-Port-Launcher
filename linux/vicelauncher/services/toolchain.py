@@ -12,6 +12,7 @@ import re
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .cancel import CancelToken
+from . import fs_util
 from .launcher import run, run_capture, tool_path, which
 
 WINDOWS_TARGET = "x86_64-pc-windows-gnu"
@@ -197,10 +198,134 @@ def cargo_config_rustc_lines(workdir: str = "") -> List[str]:
 def rustc_on_path_all() -> List[str]:
     found: List[str] = []
     for folder in tool_path().split(os.pathsep):
-        candidate = os.path.join(folder, "rustc")
-        if os.path.isfile(candidate) and candidate not in found:
-            found.append(candidate)
+        for name in ("rustc", "rustc.exe"):
+            candidate = os.path.join(folder, name)
+            if os.path.isfile(candidate) and candidate not in found:
+                found.append(candidate)
     return found
+
+
+def rustc_beside(cargo: str) -> str:
+    """The compiler that belongs to this cargo: the one installed next to it."""
+    folder = os.path.dirname(cargo) if cargo else ""
+    for name in ("rustc", "rustc.exe"):
+        candidate = os.path.join(folder, name) if folder else ""
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return "rustc"
+
+
+def log_build_environment(log: Callable[[str], None], cargo: str, workdir: str = "",
+                          toolchain_name: Optional[str] = None) -> None:
+    """One short line per fact a Rust build depends on, so a report never needs a follow-up.
+
+    The window truncates a log line at 400 characters and keeps the last 200 KB, so this is many
+    short lines rather than one long one.
+    """
+    rustc = rustc_beside(cargo)
+    log("Rust environment:")
+    log("  cargo: " + (run_capture([cargo, "--version"], timeout=10) or "no version") + "  at " + cargo)
+    log("  rustc: " + (run_capture([rustc, "-V"], timeout=10) or "no version") + "  at " + rustc)
+
+    verbose = (run_capture([rustc, "-vV"], timeout=10) or "").splitlines()
+    facts = {}
+    for line in verbose:
+        if ":" in line:
+            key, value = line.split(":", 1)
+            facts[key.strip()] = value.strip()
+    release = facts.get("release", "")
+    log("  rustc host: {host}  channel: {channel}  commit: {commit}".format(
+        host=facts.get("host", "?"),
+        channel=release.split("-", 1)[1] if "-" in release else "stable",
+        commit=(facts.get("commit-hash", "?") or "?")[:12]))
+
+    rustup = find_rustup()
+    log("  rustup: " + (("yes  toolchain: " + toolchain_name) if rustup and toolchain_name
+                        else ("yes, no toolchain resolved" if rustup else "no (distribution Rust)")))
+    for name in ("RUSTUP_HOME", "CARGO_HOME"):
+        if os.environ.get(name):
+            log(f"  {name}={os.environ[name]}")
+
+    found = rustc_on_path_all()
+    log("  rustc on PATH: " + (", ".join(found) if found else "none"))
+    for line in cargo_config_rustc_lines(workdir):
+        log("  cargo config: " + line)
+
+    # rustc is killed by the kernel when memory runs out, and what it leaves behind is a truncated
+    # artifact — the same broken state a full disk produces.
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            mem = {}
+            for line in f:
+                key, _, rest = line.partition(":")
+                mem[key] = rest.strip()
+        available = mem.get("MemAvailable", "").split()[0] if mem.get("MemAvailable") else ""
+        total = mem.get("MemTotal", "").split()[0] if mem.get("MemTotal") else ""
+        swap = mem.get("SwapFree", "").split()[0] if mem.get("SwapFree") else ""
+        if available and total:
+            log(f"  memory: {int(available) / 1048576:.1f} GB available of {int(total) / 1048576:.1f} GB"
+                + (f", {int(swap) / 1048576:.1f} GB swap free" if swap else ""))
+    except (OSError, ValueError, IndexError):
+        pass
+
+    pin = os.path.join(workdir, "rust-toolchain.toml") if workdir else ""
+    if pin and os.path.isfile(pin):
+        try:
+            with open(pin, encoding="utf-8", errors="replace") as f:
+                body = " ".join(part for part in f.read().splitlines() if part.strip())
+            log("  the port pins: " + body[:300])
+        except OSError:
+            pass
+    elif pin:
+        legacy = os.path.join(workdir, "rust-toolchain")
+        if os.path.isfile(legacy):
+            try:
+                with open(legacy, encoding="utf-8", errors="replace") as f:
+                    log("  the port pins: " + f.read().strip()[:300])
+            except OSError:
+                pass
+
+
+def log_artifact_evidence(log: Callable[[str], None], target_root: str, crate: str) -> None:
+    """What the artifact cargo refused actually looks like: its size, its age, whether it is a link.
+
+    This is what separates "the build was interrupted" from "two compilers are in play": a truncated
+    or missing file is the first, a healthy file written by this very run is the second.
+    """
+    import glob
+    import time
+
+    log("Build cache evidence:")
+    if not crate:
+        log("  the failing crate was not named in the output")
+        return
+    pattern = os.path.join(target_root, "**", "deps", "lib" + crate.replace("-", "_") + "-*")
+    try:
+        hits = glob.glob(pattern, recursive=True)[:4]
+    except OSError:
+        hits = []
+    if not hits:
+        log(f"  no lib{crate.replace('-', '_')}-* artifact is left under {target_root}")
+        log("  so nothing from the failed attempt survives to be read: the cache is not the reason")
+    for path in hits:
+        try:
+            st = os.lstat(path)
+        except OSError:
+            continue
+        when = time.strftime("%H:%M:%S", time.localtime(st.st_mtime))
+        kind = " (a symlink)" if os.path.islink(path) else ""
+        log(f"  {os.path.basename(path)}: {st.st_size} bytes, written {when}{kind}")
+    if any(os.path.getsize(path) == 0 for path in hits if os.path.exists(path)):
+        log("  a zero-byte artifact is a write that never finished: a full disk, or the kernel "
+            "killing rustc for running out of memory, leaves exactly this behind.")
+    kind = fs_util.fs_type(target_root)
+    free = fs_util.free_gb(target_root)
+    log(f"  target folder: {target_root} ({kind or 'filesystem unknown'}, {free:.1f} GB free)"
+        if free >= 0 else f"  target folder: {target_root} ({kind or 'filesystem unknown'})")
+    warning = fs_util.fs_warning(kind)
+    if warning:
+        log("  " + warning)
+
 
 
 def build_env_note(cargo: str, workdir: str = "") -> str:
@@ -350,6 +475,10 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
         "CXX_x86_64_pc_windows_gnu": gcc.replace("-gcc", "-g++"),
         "AR_x86_64_pc_windows_gnu": gcc.replace("-gcc", "-ar"),
     }
+    if toolchain_name:
+        # Every rustup proxy in the build (cargo, rustc, rustdoc) then answers with this toolchain,
+        # whatever ~/.cargo/bin would otherwise pick for the folder.
+        env["RUSTUP_TOOLCHAIN"] = toolchain_name
     log(f"Cross-compiling for {WINDOWS_TARGET} with {os.path.basename(gcc)}.")
     return env
 

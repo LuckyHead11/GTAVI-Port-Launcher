@@ -617,6 +617,37 @@ def run() -> int:
 
     guard("stale build cache", stale_build_cache)
 
+    def build_evidence():
+        import tempfile
+        from . import fs_util, toolchain
+
+        # A file that broke off mid-write is what "unknown rustc version" usually means, so the log
+        # has to show the size rather than the guess.
+        root = tempfile.mkdtemp(prefix="vl-evidence-")
+        deps = os.path.join(root, "x86_64-pc-windows-gnu", "release", "deps")
+        os.makedirs(deps)
+        open(os.path.join(deps, "libzlib_rs-1a2b.rmeta"), "wb").close()
+        with open(os.path.join(deps, "libzlib_rs-1a2b.rlib"), "wb") as f:
+            f.write(b"x" * 512)
+
+        lines = []
+        toolchain.log_artifact_evidence(lines.append, root, "zlib_rs")
+        text = "\n".join(lines)
+        check("a truncated artifact is reported by size", "rmeta: 0 bytes" in text, text)
+        check("a healthy one is reported as a size", "rlib: 512 bytes" in text, text)
+
+        lines.clear()
+        toolchain.log_artifact_evidence(lines.append, tempfile.mkdtemp(prefix="vl-empty-"), "zlib_rs")
+        check("a missing artifact is called out as the cache not being the reason",
+              any("the cache is not the reason" in line for line in lines), lines)
+
+        check("ntfs is called out as a bad place for a build",
+              bool(fs_util.fs_warning("ntfs3")) and "Move the ports folder" in fs_util.fs_warning("ntfs3"))
+        check("ext4 is not", fs_util.fs_warning("ext4") == "")
+        check("and neither is an unknown filesystem", fs_util.fs_warning("") == "")
+
+    guard("build cache evidence", build_evidence)
+
     def game_asset_rule():
         from .install_engine import is_game_asset
         check("a game archive counts as damage", is_game_asset("pack/story000.rpf"))
