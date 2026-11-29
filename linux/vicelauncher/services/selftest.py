@@ -591,6 +591,14 @@ def run() -> int:
 
     guard("stale build cache", stale_build_cache)
 
+    def game_asset_rule():
+        from .install_engine import is_game_asset
+        check("a game archive counts as damage", is_game_asset("pack/story000.rpf"))
+        check("a game executable counts as damage", is_game_asset("game_scarlett_master.exe"))
+        check("a mod's state file does not", not is_game_asset("RTXMFG-Universal.status.json"))
+
+    guard("game asset rule", game_asset_rule)
+
     def reporter():
         home = os.path.expanduser("~")
         user = os.path.basename(home)

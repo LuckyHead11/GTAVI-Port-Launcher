@@ -95,6 +95,12 @@ def find_game_exe(game_dir: str, exclude: Optional[str] = None) -> Optional[str]
     return max(exes)[1] if exes else None
 
 
+def is_game_asset(relative: str) -> bool:
+    """A file whose change could be the port writing through a hardlink: the game's data or code."""
+    name = relative.replace("/", "\\").lower()
+    return name.endswith(".rpf") or name.endswith(".exe")
+
+
 def verify_game_folder(state: PortState) -> List[str]:
     if not state.game_root or not state.snapshot:
         return []
@@ -211,9 +217,17 @@ class InstallEngine:
         self._prep(progress, log, cancel)
 
         # A port that rewrote one of the linked game files did so through the link: report it once, here.
+        # Other programs write to the game folder too (mods keep .ini and .json state beside the game),
+        # so only a game archive or executable counts as damage.
         changed = verify_game_folder(state)
+        damaged = [rel for rel in changed if is_game_asset(rel)]
+        if damaged:
+            raise RuntimeError(f"The installer changed {len(damaged)} of your game files: "
+                               f"{', '.join(damaged[:3])}.")
         if changed:
-            raise RuntimeError(f"The installer changed {len(changed)} of your game files: {', '.join(changed[:3])}.")
+            log(f"Note: {len(changed)} other file(s) in the game folder changed while installing "
+                f"({', '.join(changed[:3])}). None is a game archive or executable, so this is another "
+                "program writing there, usually a mod.")
 
         state.exe = self.resolve_exe(self.recipe.run.exe)
         state.work_dir = self.resolve_exe(self.recipe.run.working_dir)

@@ -111,10 +111,18 @@ public sealed class InstallEngine
         await PrepAsync(progress, log, ct);
 
         // A port that rewrote one of the linked game files did so through the link: report it once, here.
+        // Other programs write to the game folder too — a frame-generation mod keeps .ini and .json
+        // state next to the game — so only a game archive or executable counts as damage.
         var changed = VerifyGameFolder(state);
-        if (changed.Count > 0)
+        var damaged = changed.Where(IsGameAsset).ToList();
+        if (damaged.Count > 0)
             throw new InvalidOperationException(
-                $"The installer changed {changed.Count} of your game files: {string.Join(", ", changed.Take(3))}.");
+                $"The installer changed {damaged.Count} of your game files: {string.Join(", ", damaged.Take(3))}.");
+
+        if (changed.Count > 0)
+            log($"Note: {changed.Count} other file(s) in the game folder changed while installing " +
+                $"({string.Join(", ", changed.Take(3))}). None is a game archive or executable, so this is " +
+                "another program writing there, usually a mod.");
 
         state.Exe = ResolveExe(_recipe.Run.Exe);
         state.WorkDir = ResolveExe(_recipe.Run.WorkingDir);
@@ -433,6 +441,13 @@ public sealed class InstallEngine
             .FirstOrDefault()?.FullName;
     }
 
+    /// <summary>A file whose change could be the port writing through a hardlink: the game's data or code.</summary>
+    internal static bool IsGameAsset(string relative)
+    {
+        var name = relative.Replace('/', '\\');
+        return name.EndsWith(".rpf", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+    }
     public static List<string> VerifyGameFolder(PortState state)
     {
         if (string.IsNullOrWhiteSpace(state.GameRoot) || state.Snapshot.Count == 0) return new List<string>();

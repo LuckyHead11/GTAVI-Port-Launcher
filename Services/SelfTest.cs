@@ -229,6 +229,10 @@ public static class SelfTest
             outOfMemory.Kind == FailureKind.Port && outOfMemory.Reason.Contains("memory") &&
             outOfMemory.Explanation.Contains("6 MB"), outOfMemory.Reason);
 
+        Check("a game archive counts as damage", InstallEngine.IsGameAsset("pack\\story000\\story000.rpf"));
+        Check("a game executable counts as damage", InstallEngine.IsGameAsset("game_scarlett_master.exe"));
+        Check("a mod's state file does not", !InstallEngine.IsGameAsset("RTXMFG-Universal.status.json"));
+
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 
