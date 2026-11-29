@@ -599,6 +599,15 @@ def run() -> int:
 
     guard("game asset rule", game_asset_rule)
 
+    def prep_files():
+        recipe = recipe_store.load("dexnom")
+        files = recipe.prep.files
+        check("dexnom carries its BCPack format table", bool(files) and
+              files[0].path.endswith("bcpack-tables.bin"), [f.path for f in files])
+        check("the format table has a checksum", bool(files) and len(files[0].sha256) == 64)
+
+    guard("prep files", prep_files)
+
     def reporter():
         home = os.path.expanduser("~")
         user = os.path.basename(home)

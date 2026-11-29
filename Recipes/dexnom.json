@@ -5,7 +5,14 @@
   "source": { "type": "git", "dest": "app" },
   "prep": {
     "type": "setup-cmd",
-    "args": "-GamePath \"{gameExe}\" -InstallDir \"{port}\\runtime\""
+    "args": "-GamePath \"{gameExe}\" -InstallDir \"{port}\\runtime\"",
+    "files": [
+      {
+        "path": "crates/victory-formats/src/bcpack-tables.bin",
+        "url": "https://raw.githubusercontent.com/Marvisak/VIctory/2849477415a46f5a079c85cf3e64a3dff32f713c/crates/victory-formats/src/bcpack-tables.bin",
+        "sha256": "1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b"
+      }
+    ]
   },
   "run": { "exe": "runtime\\victory-play.exe", "args": "", "workingDir": "runtime" },
   "flags": [

@@ -257,6 +257,8 @@ public sealed class InstallEngine
         var gameDir = PathService.GameDir(_settings, _effort.Id);
         var gameExe = FindGameExe(gameDir);
 
+        await FetchPrepFilesAsync(app, progress, log, ct);
+
         if (_recipe.Prep.Type is "cargo" or "setup-cmd")
         {
             Toolchain.Refresh();
@@ -346,6 +348,43 @@ public sealed class InstallEngine
             case "none":
             default:
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Downloads the files a port needs at build time but does not ship: some projects keep a
+    /// separately licensed table out of the repository and ask a script to fetch it. The checksum
+    /// is the point, so a mismatch deletes the file and stops the install.
+    /// </summary>
+    private async Task FetchPrepFilesAsync(string app, IProgress<InstallProgress> progress, Action<string> log,
+                                           CancellationToken ct)
+    {
+        foreach (var file in _recipe.Prep.Files)
+        {
+            if (string.IsNullOrWhiteSpace(file.Path) || string.IsNullOrWhiteSpace(file.Url)) continue;
+
+            var target = Path.Combine(app, file.Path.Replace('/', '\\'));
+            var digest = string.IsNullOrWhiteSpace(file.Sha256) ? "" : "sha256:" + file.Sha256.Trim();
+            var name = Path.GetFileName(target);
+
+            if (digest.Length > 0 && Checksums.Matches(target, digest))
+            {
+                log(name + " is already there and matches its checksum.");
+                continue;
+            }
+
+            progress.Report(new InstallProgress(Phase.Fetching, null, "Fetching " + name));
+            log("Fetching " + name + ", which this port supplies separately from its source.");
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await DownloadAsync(file.Url, target, 0, progress, ct);
+
+            if (digest.Length > 0 && !Checksums.Matches(target, digest))
+            {
+                try { File.Delete(target); } catch { }
+                throw new InvalidOperationException(
+                    name + " did not match the checksum this port publishes for it. The file was deleted.");
+            }
+            log("SHA-256 matches the published digest.");
         }
     }
 

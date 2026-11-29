@@ -199,9 +199,19 @@ class SourceSpec(JsonModel):
 
 
 @dataclass
+class PrepFile(JsonModel):
+    """A file the port needs at build time but does not ship (its asset policy forbids it)."""
+    path: str = ""
+    url: str = ""
+    sha256: str = ""
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
 class PrepSpec(JsonModel):
     type: str = "none"
     args: str = ""
+    files: list = field(default_factory=list)
     _extra: dict = field(default_factory=dict, repr=False)
 
 
@@ -291,6 +301,7 @@ _ITEM_TYPES = {
     ("PortState", "snapshot"): FileStamp,
     ("Recipe", "flags"): FlagOption,
     ("Recipe", "presets"): LaunchPreset,
+    ("PrepSpec", "files"): PrepFile,
     ("PortPrefs", "presets"): LaunchPreset,
 }
 _ITEM_TYPES = {k: v for k, v in _ITEM_TYPES.items() if v is not None}

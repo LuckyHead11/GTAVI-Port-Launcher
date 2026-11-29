@@ -28,10 +28,21 @@ public sealed class SourceSpec
     public string Dest { get; set; } = "app";
 }
 
+/// <summary>A file the port needs at build time but does not ship (its asset policy forbids it).</summary>
+public sealed class PrepFile
+{
+    /// <summary>Where it goes, relative to the port's app folder.</summary>
+    public string Path { get; set; } = "";
+    public string Url { get; set; } = "";
+    /// <summary>Expected SHA-256, lower-case hex. A download that does not match is deleted.</summary>
+    public string Sha256 { get; set; } = "";
+}
+
 public sealed class PrepSpec
 {
     public string Type { get; set; } = "none";
     public string Args { get; set; } = "";
+    public System.Collections.Generic.List<PrepFile> Files { get; set; } = new();
 }
 
 /// <summary>Optional "warm the shader cache" command, run before the first play.</summary>

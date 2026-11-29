@@ -378,9 +378,39 @@ class InstallEngine:
         except OSError:
             pass
 
+    def _fetch_prep_files(self, app: str, progress, log, cancel) -> None:
+        """Files a port needs at build time but does not ship (some keep a separately licensed table out).
+
+        The checksum is the point: a download that does not match is deleted and the install stops.
+        """
+        for spec in self.recipe.prep.files:
+            rel = paths.normalize_rel(spec.path)
+            if not rel or os.path.isabs(rel) or not spec.url:
+                continue
+            target = os.path.normpath(os.path.join(app, rel))
+            if not paths.is_inside(target, app):
+                continue
+            name = os.path.basename(target)
+            want = (spec.sha256 or "").strip().lower()
+            if want and os.path.isfile(target) and fs_util.sha256_file(target) == want:
+                log(name + " is already there and matches its checksum.")
+                continue
+            progress(InstallProgress("Fetching", None, "Fetching " + name))
+            log("Fetching " + name + ", which this port supplies separately from its source.")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            http.download(spec.url, target, 0, None, cancel, timeout=60)
+            if want and fs_util.sha256_file(target) != want:
+                fs_util.delete_tree(target)
+                raise RuntimeError(name + " did not match the checksum this port publishes for it. "
+                                   "The file was deleted.")
+            log("SHA-256 matches the published digest.")
+
     def _prep(self, progress, log, cancel) -> None:
         app = paths.app_dir(self.settings, self.effort.id)
         game_dir = paths.game_dir(self.settings, self.effort.id)
+
+        self._fetch_prep_files(app, progress, log, cancel)
+
         kind = self.recipe.prep.type
         if kind not in ("cargo", "setup-cmd"):
             return
