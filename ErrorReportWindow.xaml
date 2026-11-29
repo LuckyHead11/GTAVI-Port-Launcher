@@ -17,14 +17,15 @@
     </Grid.RowDefinitions>
 
     <StackPanel Margin="24,20,24,0">
-      <TextBlock Text="Something went wrong" FontSize="19" FontWeight="SemiBold"/>
+      <TextBlock x:Name="HeaderText" Text="Something went wrong" FontSize="19" FontWeight="SemiBold"
+                 TextWrapping="Wrap"/>
       <TextBlock x:Name="SubtitleText" Style="{StaticResource Meta}" Margin="0,6,0,0"
                  TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left"/>
     </StackPanel>
 
     <DockPanel Grid.Row="1" Margin="24,16,24,0">
-      <TextBlock DockPanel.Dock="Top" Text="WHAT WOULD BE SENT" Style="{StaticResource H2}" Margin="0,0,0,6"/>
-      <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Meta}" FontSize="11"
+      <TextBlock x:Name="DetailsLabel" DockPanel.Dock="Top" Text="WHAT WOULD BE SENT" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+      <TextBlock x:Name="ExportNote" DockPanel.Dock="Bottom" Style="{StaticResource Meta}" FontSize="11"
                  Margin="0,8,0,0" TextWrapping="Wrap"
                  Text="Your user name, game folder and ports folder are replaced with placeholders. GitHub opens in your browser so you can read and edit it before submitting."/>
       <TextBox x:Name="DetailsBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"

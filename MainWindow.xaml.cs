@@ -1810,14 +1810,28 @@ public partial class MainWindow : Window
             }
             else
             {
-                SetLaunchStatus($"Exited after {attempt.Elapsed.TotalSeconds:0}s (code {attempt.ExitCode})");
+                var failure = FailureClassifier.Classify(attempt.ExitCode, attempt.Output);
+                var reason = failure.Reason.Length > 1
+                    ? char.ToUpperInvariant(failure.Reason[0]) + failure.Reason[1..]
+                    : failure.Reason;
+
+                SetLaunchStatus(failure.OfferIssue
+                    ? $"Exited after {attempt.Elapsed.TotalSeconds:0}s (code {attempt.ExitCode})"
+                    : reason);
                 ExplainFailure(attempt.Output);
 
-                var lastLine = attempt.Output
-                    .Split('\n')
-                    .Select(l => l.Trim())
-                    .LastOrDefault(l => l.Length > 0) ?? "no output";
-                OfferIssue("Launch failed", effort, $"Exit code {attempt.ExitCode}: {lastLine}");
+                if (failure.OfferIssue)
+                {
+                    var lastLine = FailureClassifier.Strip(attempt.Output)
+                        .Split('\n')
+                        .Select(l => l.Trim())
+                        .LastOrDefault(l => l.Length > 0) ?? "no output";
+                    OfferIssue("Launch failed", effort, $"Exit code {attempt.ExitCode}: {lastLine}");
+                }
+                else
+                {
+                    ShowPortFailure(effort, attempt, failure);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -2010,6 +2024,41 @@ public partial class MainWindow : Window
         if (text.Contains("storage", StringComparison.OrdinalIgnoreCase) &&
             text.Contains("denied", StringComparison.OrdinalIgnoreCase))
             AppendLog("Fix: a port could not write its cache. Check that " + PathService.LocalRoot + " is writable.");
+    }
+
+    /// <summary>A crash inside the port: say so plainly and do not point the user at our tracker.</summary>
+    private void ShowPortFailure(Effort effort, LaunchAttempt attempt, FailureInfo failure)
+    {
+        var code = unchecked((uint)attempt.ExitCode);
+        var body =
+            $"Launch failed for {effort.Name} ({effort.Repo}).\n" +
+            $"Exit code {attempt.ExitCode} (0x{code:X8}) — {failure.Reason}.\n" +
+            $"Ran for {attempt.Elapsed.TotalSeconds:0} seconds.\n\n" +
+            failure.Explanation + "\n\n" +
+            failure.Advice + "\n\n" +
+            "Last output, colour codes removed:\n" +
+            FailureClassifier.Tail(attempt.Output) + "\n";
+
+        try
+        {
+            new ErrorReportWindow(
+                $"Launch failed for {effort.Name}",
+                body,
+                failure.Explanation + " " + failure.Advice,
+                offerIssue: false,
+                externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : "https://github.com/" + effort.Repo,
+                header: failure.Kind == FailureKind.Port
+                    ? "This is the port, not the launcher"
+                    : "A dependency is missing, not a launcher bug")
+            {
+                Owner = this
+            }.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = failure.Reason + ".";
+            AppendLog("Could not show the failure details: " + ex.Message);
+        }
     }
 
     private void OfferIssue(string stage, Effort effort, string error)

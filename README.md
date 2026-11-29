@@ -109,6 +109,9 @@ take it unchanged and present it as your own work.
 An install or launch that fails opens a dialog that can file a GitHub issue for you, with local
 paths replaced by placeholders — nothing is sent until you press submit.
 
+A crash inside a port is recognised as that port's problem: the dialog says so, explains the exit
+code, shows the last output and offers the port's own page, not a launcher issue.
+
 For anything else, run the app, reproduce it, then open the newest file in **Settings → Debug logs
 → Open**. It records the version, your hardware, the tracker result, every update check, the
 install output and the port's console, one file per launch.
