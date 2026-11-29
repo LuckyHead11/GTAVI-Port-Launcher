@@ -546,7 +546,7 @@ def run() -> int:
             toolchain.find_cargo = lambda: "/usr/bin/cargo"
             toolchain.find_rustup = lambda: None
             toolchain.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
-            toolchain.windows_std_present = lambda cargo: False
+            toolchain.windows_std_present = lambda cargo, workdir="": False
             message = ""
             try:
                 toolchain.prepare_windows_target(lambda _line: None, None, "")
