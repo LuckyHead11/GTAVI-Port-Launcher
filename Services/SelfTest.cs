@@ -244,9 +244,14 @@ public static class SelfTest
         // The Suggest button opens GitHub's issue form with a title, a body and the suggestion label.
         var suggest = Suggestions.Url("Add a thing", "It should do X & Y", "1.1.0", "Windows 11");
         Check("suggestion opens the prefilled issue form",
-            suggest.StartsWith("https://github.com/LuckyHead11/ViceLauncher/issues/new?labels=suggestion&title=",
+            suggest.StartsWith("https://github.com/LuckyHead11/ViceLauncher/issues/new?labels=enhancement&title=",
                 StringComparison.Ordinal), suggest);
-        Check("suggestion title is encoded", suggest.Contains("Add%20a%20thing"));
+        Check("suggestion is labelled an enhancement", suggest.Contains("labels=enhancement"));
+        Check("suggestion title starts with its marker",
+            suggest.Contains("title=%5BSuggestion%5D%20Add%20a%20thing"), suggest);
+        Check("a title that already has the marker is not marked twice",
+            Suggestions.Url("[Suggestion] Two", "b", "1", "w").Contains("title=%5BSuggestion%5D%20Two") &&
+            !Suggestions.Url("[Suggestion] Two", "b", "1", "w").Contains("%5BSuggestion%5D%20%5BSuggestion%5D"));
         Check("suggestion body is encoded", suggest.Contains("X%20%26%20Y"));
         Check("suggestion names the app and version", suggest.Contains("ViceLauncher%201.1.0"));
         var longSuggestion = Suggestions.Url("t", new string('x', 5000), "1.1.1", "Windows");
