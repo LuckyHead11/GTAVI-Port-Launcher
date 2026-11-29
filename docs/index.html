@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ViceLauncher — a launcher for the GTA VI PC ports</title>
+<meta name="description" content="ViceLauncher installs the public GTA VI PC port projects tracked at portwatch-vi.xyz into a workspace on your game's drive, links your own copy of the game into it, and launches it. Windows and Linux. Contains no game files.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#111316">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+<script src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hdr">
+  <div class="wrap hdr-in">
+    <a class="mark" href="#top">
+      <img src="logo.png" alt="" width="24" height="24">
+      <span class="mark-a">VICE</span>
+      <span class="mark-b">LAUNCHER</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#ports">Ports</a>
+      <a href="#downloads">Downloads</a>
+      <a href="#linux">Linux</a>
+      <a href="#about">About</a>
+    </nav>
+    <div class="hdr-r">
+      <span class="ver mono">1.1.3</span>
+      <button id="theme" class="ghost" type="button">Light</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero" id="top">
+    <div class="wrap">
+      <div class="hero-copy">
+        <h1 class="wordmark"><span class="wm-a">VICE</span><span class="wm-b">LAUNCHER</span></h1>
+        <p class="lede">A launcher for the public GTA VI PC port projects tracked at <a href="https://portwatch-vi.xyz">portwatch-vi.xyz</a>, which installs the port you pick into a workspace on the game's drive, links your own copy of the game into it, and launches it.</p>
+        <p class="sub">Windows 10/11 x64 and Linux. No game files are downloaded, copied or shipped.</p>
+        <ul class="chips">
+          <li class="chip">Windows 10/11 · x64</li>
+          <li class="chip">Linux · GTK 4</li>
+        </ul>
+        <div class="cta">
+          <a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/download/v1.1.3/ViceLauncher-Setup-1.1.3.exe">
+            <span class="btn-in">
+              <span class="btn-label">Download for Windows</span>
+              <span class="btn-sub mono">installs for you · 42.6 MB</span>
+            </span>
+          </a>
+          <p class="cta-meta">v1.1.3, 29 November 2026 · <a href="#downloads">all files and checksums</a></p>
+        </div>
+      </div>
+
+      <div class="band">
+        <div class="cell">
+          <p class="label">Ports on the board</p>
+          <p class="val">7</p>
+          <p class="note">tracked at portwatch-vi.xyz</p>
+        </div>
+        <div class="cell">
+          <p class="label">Best fit</p>
+          <p class="val">88</p>
+          <p class="note">VIctory-NVIDIA, NVIDIA card</p>
+        </div>
+        <div class="cell">
+          <p class="label">Fastest</p>
+          <p class="val">21 fps</p>
+          <p class="note">Vice-Tay, the author's playtest</p>
+        </div>
+        <div class="cell">
+          <p class="label">Release</p>
+          <p class="val">1.1.3</p>
+          <p class="note">Windows and Linux, same day</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ports" aria-labelledby="ports-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="ports-h">All ports</h2>
+        <p class="sec-meta mono">figures from the tracker · 29 Nov 2026</p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="board" id="board">
+          <caption class="sr-only">GTA VI ports ViceLauncher can install, with GPU target, fit for an NVIDIA card, measured speed, render completeness, tracker progress, and install type and size.</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="c-port" aria-sort="none"><button type="button" data-key="name">Port</button></th>
+              <th scope="col" class="c-gpu">GPU</th>
+              <th scope="col" class="c-num" aria-sort="descending"><button type="button" data-key="fit">Fit</button></th>
+              <th scope="col" class="c-num" aria-sort="none"><button type="button" data-key="speed">Speed</button></th>
+              <th scope="col" class="c-num" aria-sort="none"><button type="button" data-key="graphics">Graphics</button></th>
+              <th scope="col" class="c-num" aria-sort="none"><button type="button" data-key="progress">Progress</button></th>
+              <th scope="col" class="c-inst">Install</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-name="victory-nvidia" data-fit="88" data-speed="20" data-graphics="75" data-progress="90">
+              <td class="port">
+                <span class="pname">VIctory-NVIDIA <span class="chip chip-on">Recommended</span></span>
+                <span class="prepo mono">trustno1-coder/VIctory-NVIDIA</span>
+                <span class="pdesc">Verified by PortWatch: 20 fps without frame generation, no crashes, DLSS and frame generation from an in-game menu. The release exe is unsigned.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-nv">NVIDIA</span></td>
+              <td class="num" data-label="Fit"><span class="mono">88</span></td>
+              <td class="num" data-label="Speed"><span class="mono">20 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">75%</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">90%</span><span class="bar" style="--v:90%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">release asset</span><span class="isize mono">11 MB</span></td>
+            </tr>
+            <tr data-name="vice-tay" data-fit="78" data-speed="21" data-graphics="60" data-progress="74.9">
+              <td class="port">
+                <span class="pname">Vice-Tay</span>
+                <span class="prepo mono">TaynanGT/Vice-Tay</span>
+                <span class="pdesc">Tuned on an RTX 4090 for 30 fps on the Series S profile; its 30-minute playtest averaged 21 fps. Development is paused.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-nv">NVIDIA</span></td>
+              <td class="num" data-label="Fit"><span class="mono">78</span></td>
+              <td class="num" data-label="Speed"><span class="mono">21 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">60%</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">74.9%</span><span class="bar" style="--v:74.9%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">source build</span><span class="isize">Proton on Linux</span></td>
+            </tr>
+            <tr data-name="kelvaroq" data-fit="70" data-speed="10" data-graphics="25" data-progress="68.8">
+              <td class="port">
+                <span class="pname">Kelvaroq</span>
+                <span class="prepo mono">stellarr-studio/kelvaroq</span>
+                <span class="pdesc">Rust runtime built on VIctory and victory-fork. The prologue and first mission run at about 10 fps, 7–8 fps in heavier views.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-nv">NVIDIA</span></td>
+              <td class="num" data-label="Fit"><span class="mono">70</span></td>
+              <td class="num" data-label="Speed"><span class="mono">10 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">25%</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">68.8%</span><span class="bar" style="--v:68.8%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">release asset</span><span class="isize mono">94 MB</span></td>
+            </tr>
+            <tr data-name="uilian" data-fit="56" data-speed="4" data-graphics="20" data-progress="59.6">
+              <td class="port">
+                <span class="pname">Uilian</span>
+                <span class="prepo mono">uiliannn/VItoriaBr</span>
+                <span class="pdesc">Built on hyphennn's fork with NVIDIA work of its own, streamed live. Reaches the first mission at up to 4 fps with poor rendering.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-nv">NVIDIA</span></td>
+              <td class="num" data-label="Fit"><span class="mono">56</span></td>
+              <td class="num" data-label="Speed"><span class="mono">4 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">20%</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">59.6%</span><span class="bar" style="--v:59.6%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">source build</span><span class="isize mono">458 MB</span></td>
+            </tr>
+            <tr data-name="hyphennn" data-fit="48" data-speed="3" data-graphics="70" data-progress="59.8">
+              <td class="port">
+                <span class="pname">hyphennn</span>
+                <span class="prepo mono">fxceless/victory-fork</span>
+                <span class="pdesc">Rendering and speed fixes. The prologue plays with ray-traced lighting at about 3 fps; shadows are still black.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-nv">NVIDIA</span></td>
+              <td class="num" data-label="Fit"><span class="mono">48</span></td>
+              <td class="num" data-label="Speed"><span class="mono">3 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">70%</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">59.8%</span><span class="bar" style="--v:59.8%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">source build</span><span class="isize mono">693 MB</span></td>
+            </tr>
+            <tr data-name="dexnom" data-fit="30" data-speed="3" data-graphics="85" data-progress="77.4">
+              <td class="port">
+                <span class="pname">DexNom</span>
+                <span class="prepo mono">DexNom/VIctory</span>
+                <span class="pdesc">The best-rendered build on the board, with ray tracing working on AMD. Plays missions at 3–4 fps, about 1 fps with ray tracing on.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-amd">AMD</span></td>
+              <td class="num" data-label="Fit"><span class="mono">30</span></td>
+              <td class="num" data-label="Speed"><span class="mono">3 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">85%</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">77.4%</span><span class="bar" style="--v:77.4%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">source build</span><span class="isize mono">612 MB</span></td>
+            </tr>
+            <tr data-name="victory" data-fit="12" data-speed="1" data-graphics="0" data-progress="50.3">
+              <td class="port">
+                <span class="pname">VIctory</span>
+                <span class="prepo mono">Marvisak/VIctory</span>
+                <span class="pdesc">The original the forks build on. Gameplay is reachable at about 1 fps and still unstable; its README calls it unplayable.</span>
+              </td>
+              <td class="gpu"><span class="chip chip-amd">AMD</span></td>
+              <td class="num" data-label="Fit"><span class="mono">12</span></td>
+              <td class="num" data-label="Speed"><span class="mono">1 fps</span></td>
+              <td class="num" data-label="Graphics"><span class="mono">—</span></td>
+              <td class="num prog" data-label="Progress"><span class="mono">50.3%</span><span class="bar" style="--v:50.3%" aria-hidden="true"></span></td>
+              <td class="inst" data-label="Install"><span class="itype">source build</span><span class="isize mono">73 MB</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <dl class="legend">
+        <div>
+          <dt>Fit</dt>
+          <dd>0–100 from the GPU against the port's target, its measured fps, stability and story progress. Shown here for an NVIDIA card; the app scores your own.</dd>
+        </div>
+        <div>
+          <dt>Graphics</dt>
+          <dd>Render completeness: how much of the game's look actually draws.</dd>
+        </div>
+        <div>
+          <dt>Progress</dt>
+          <dd>The tracker's own 0–100 for the build.</dd>
+        </div>
+        <div>
+          <dt>Install</dt>
+          <dd>Release asset, or cloned and built with Rust on your machine. The size is the space the port adds; game files are hardlinked and share your game folder.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="downloads" aria-labelledby="dl-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="dl-h">Downloads</h2>
+        <p class="sec-meta mono">v1.1.3 · 29 November 2026</p>
+      </div>
+
+      <p class="lead">Four files and their digests. The installer is per user and asks for no administrator rights. The portable zip runs from any folder.</p>
+
+      <ul class="assets">
+        <li>
+          <a class="asset" href="https://github.com/LuckyHead11/ViceLauncher/releases/download/v1.1.3/ViceLauncher-Setup-1.1.3.exe">
+            <span class="aname mono">ViceLauncher-Setup-1.1.3.exe</span>
+            <span class="anote">Windows installer, x64. Per user, with an uninstall entry and an optional delete of your settings and ports.</span>
+            <span class="asize mono">42.6 MB</span>
+          </a>
+        </li>
+        <li>
+          <a class="asset" href="https://github.com/LuckyHead11/ViceLauncher/releases/download/v1.1.3/ViceLauncher-1.1.3-win-x64-portable.zip">
+            <span class="aname mono">ViceLauncher-1.1.3-win-x64-portable.zip</span>
+            <span class="anote">The same build as a folder. Unzip it anywhere and run it; a <span class="mono">portable.txt</span> beside the exe keeps settings and logs there.</span>
+            <span class="asize mono">55.8 MB</span>
+          </a>
+        </li>
+        <li>
+          <a class="asset" href="https://github.com/LuckyHead11/ViceLauncher/releases/download/v1.1.3/ViceLauncher-1.1.3-linux-x86_64.AppImage">
+            <span class="aname mono">ViceLauncher-1.1.3-linux-x86_64.AppImage</span>
+            <span class="anote">Linux, x86_64, one file. Make it executable and run it.</span>
+            <span class="asize mono">1.04 MB</span>
+          </a>
+        </li>
+        <li>
+          <a class="asset" href="https://github.com/LuckyHead11/ViceLauncher/releases/download/v1.1.3/ViceLauncher-1.1.3-linux-x86_64.tar.gz">
+            <span class="aname mono">ViceLauncher-1.1.3-linux-x86_64.tar.gz</span>
+            <span class="anote">The same Linux build unpacked, for a system that will not run an AppImage.</span>
+            <span class="asize mono">0.14 MB</span>
+          </a>
+        </li>
+        <li>
+          <a class="asset" href="https://github.com/LuckyHead11/ViceLauncher/releases/download/v1.1.3/ViceLauncher-1.1.3-linux-x86_64-SHA256SUMS.txt">
+            <span class="aname mono">ViceLauncher-1.1.3-linux-x86_64-SHA256SUMS.txt</span>
+            <span class="anote">SHA-256 for the two Linux packages, in the order above.</span>
+            <span class="asize mono">212 B</span>
+          </a>
+        </li>
+      </ul>
+
+      <p class="fine">The launcher checks every asset it downloads against the SHA-256 GitHub publishes for it before it unpacks anything. <a href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">All releases on GitHub</a>.</p>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="how-h">How it works</h2>
+        <p class="sec-meta mono">five steps</p>
+      </div>
+
+      <ol class="steps">
+        <li>
+          <span class="n" aria-hidden="true">01</span>
+          <h3>Pick a port</h3>
+          <p>The board lists what the tracker carries, with the best fit for your card marked. Nothing downloads until you press Install.</p>
+        </li>
+        <li>
+          <span class="n" aria-hidden="true">02</span>
+          <h3>It installs into a workspace</h3>
+          <p>The port arrives as a release asset, or is cloned and built with Rust, into a folder on the game's drive. Each port gets its own folder, its archive and its logs.</p>
+        </li>
+        <li>
+          <span class="n" aria-hidden="true">03</span>
+          <h3>Your game files are linked, not copied</h3>
+          <p>The folder holding <span class="mono">game_scarlett_master.exe</span> is hardlinked into the port's folder, which is why the workspace has to sit on the same drive. Your copy is read, never moved.</p>
+        </li>
+        <li>
+          <span class="n" aria-hidden="true">04</span>
+          <h3>It launches with the port's own flags</h3>
+          <p>The executable runs with the arguments and environment that port's README documents. Per-port presets and extra arguments can be layered on top.</p>
+        </li>
+        <li>
+          <span class="n" aria-hidden="true">05</span>
+          <h3>Stop ends the process tree</h3>
+          <p>Stop terminates the whole tree, and on Linux the port's <span class="mono">wineserver</span> too. Every run writes a report: exit code, duration, the exact command and the last 300 lines.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="checks" aria-labelledby="checks-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="checks-h">What it checks</h2>
+        <p class="sec-meta mono">before and after install</p>
+      </div>
+
+      <div class="checks">
+        <article class="check">
+          <h3>SHA-256, before unpacking</h3>
+          <p>Every release asset is compared with the size and digest GitHub publishes for it before anything is extracted. A stale cached copy is downloaded once more; a file that still does not match is deleted and the install stops. Ports built from source are cloned with git, which verifies every object it fetches.</p>
+        </article>
+        <article class="check">
+          <h3>Windows Defender, after install</h3>
+          <p>A finished install is handed to Defender when it is present, and the card says per file what was checked: the launch exe, the binaries beside it, anything placed in the game folder. A reported threat tells you to uninstall.</p>
+        </article>
+        <article class="check">
+          <h3>Write-through on the game folder</h3>
+          <p>A hardlink is the file, so a port that writes through one reaches your original. The launcher records every game file's size and timestamp at install and names any that changed on the next launch.</p>
+        </article>
+        <article class="check">
+          <h3>Linux: no malware scan</h3>
+          <p>There is no scan on Linux. Defender does not exist there, and the launcher does not pretend ClamAV is a substitute. Every download is still checked against its SHA-256.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="linux" aria-labelledby="linux-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="linux-h">Linux</h2>
+        <p class="sec-meta mono">GTK 4 · Proton</p>
+      </div>
+
+      <div class="split">
+        <div class="col">
+          <h3>Proton, found rather than asked for</h3>
+          <p>Every Steam library is searched, plus <span class="mono">compatibilitytools.d</span> for GE-Proton and the system tool folders. Steam from Flatpak, Snap or a custom <span class="mono">XDG_DATA_HOME</span> is covered. A folder only counts if it holds a <span class="mono">proton</span> script with a tool manifest or bundled Wine, and each build's Steam Linux Runtime is used as its container.</p>
+
+          <h3>A prefix per port</h3>
+          <p>The executable decides how it runs: a Windows binary goes through Proton, an ELF or script runs natively, and Options can force either. Each port gets its own prefix under <span class="mono">compatdata</span>, and arguments that point at the game are passed as <span class="mono">Z:\</span> paths.</p>
+
+          <h3>Source ports need rustup</h3>
+          <p>A port is a Windows program, so it is cross-compiled and then run under Wine. Rust has to come from rustup with the Windows target added. A distribution <span class="mono">rust</span> package alone cannot build for Windows.</p>
+        </div>
+
+        <aside class="col side">
+          <div class="code">
+            <p class="code-label">Terminal</p>
+            <pre><code>rustup target add x86_64-pc-windows-gnu</code></pre>
+          </div>
+          <p class="fine">Ports that ship a release <span class="mono">.exe</span> need no toolchain at all. The AppImage and the tarball both need Python 3 with GTK 4.10; the AppImage carries its own.</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section id="about" aria-labelledby="about-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="about-h">About</h2>
+        <p class="sec-meta mono">Apache-2.0</p>
+      </div>
+
+      <div class="about">
+        <div class="col">
+          <p class="lead">ViceLauncher keeps one board of the projects tracked at <a href="https://portwatch-vi.xyz">portwatch-vi.xyz</a>, scores each against your GPU, installs only the ones you pick, and runs them with the flags their READMEs document. Projects the tracker does not carry can be added as runners, from the shipped catalogue or by hand.</p>
+          <p>It contains no game files, no analytics and no account. Nothing is sent anywhere by itself: a crash or a failed install is prepared as text on your PC and opened in your browser for you to read, edit and submit.</p>
+          <p>The Linux front end was designed and written by <strong>lasselian</strong> — the GTK 4 port, the Proton discovery, the AppImage and tarball packaging and the Linux CI — and contributed as <a href="https://github.com/LuckyHead11/ViceLauncher/pull/12">PR #12</a>. It is maintained here and kept in step with the Windows build.</p>
+          <p>ViceLauncher is licensed under <a href="https://github.com/LuckyHead11/ViceLauncher/blob/main/LICENSE">Apache 2.0</a>. You can use it, change it and publish your own version, as long as you keep the copyright and licence notices and state what you changed.</p>
+        </div>
+
+        <aside class="col side">
+          <p class="label">Elsewhere</p>
+          <ul class="links">
+            <li><a class="mono" href="https://github.com/LuckyHead11/ViceLauncher">github.com/LuckyHead11/ViceLauncher</a><span>Source, issues and the Linux front end</span></li>
+            <li><a class="mono" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">releases/latest</a><span>Every version, with its notes</span></li>
+            <li><a class="mono" href="https://portwatch-vi.xyz">portwatch-vi.xyz</a><span>The tracker the board reads</span></li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>ViceLauncher 1.1.3 · Apache-2.0 · Contains no game files.</p>
+    <p class="mono">Last updated 29 November 2026</p>
+  </div>
+</footer>
+
+</body>
+</html>
