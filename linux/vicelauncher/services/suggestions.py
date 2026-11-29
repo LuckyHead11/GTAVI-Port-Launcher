@@ -7,9 +7,14 @@ import urllib.parse
 REPO = "LuckyHead11/ViceLauncher"
 LABEL = "suggestion"
 
+# Browsers and GitHub both get unhappy with very long query strings.
+BODY_LIMIT = 4000
+
 
 def url(title: str, body: str, version: str, os_name: str) -> str:
     text = (body or "").strip()
+    if len(text) > BODY_LIMIT:
+        text = text[:BODY_LIMIT].rstrip() + "..."
     footer = f"\n\n---\nViceLauncher {version} on {os_name}"
     return (f"https://github.com/{REPO}/issues/new?labels={LABEL}"
             "&title=" + urllib.parse.quote((title or "").strip(), safe="")

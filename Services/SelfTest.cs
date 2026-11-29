@@ -191,6 +191,8 @@ public static class SelfTest
         Check("suggestion title is encoded", suggest.Contains("Add%20a%20thing"));
         Check("suggestion body is encoded", suggest.Contains("X%20%26%20Y"));
         Check("suggestion names the app and version", suggest.Contains("ViceLauncher%201.1.0"));
+        var longSuggestion = Suggestions.Url("t", new string('x', 5000), "1.1.1", "Windows");
+        Check("a very long suggestion is capped", longSuggestion.Length < 9000, longSuggestion.Length + " chars");
 
         Directory.Delete(root, true);
 

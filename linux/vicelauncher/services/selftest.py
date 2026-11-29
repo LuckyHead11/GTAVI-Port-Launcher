@@ -530,6 +530,7 @@ def run() -> int:
         check("suggestion title is encoded", "Add%20a%20thing" in u)
         check("suggestion body is encoded", "X%20%26%20Y" in u)
         check("suggestion names the app and version", "ViceLauncher%201.1.0" in u)
+        check("a very long suggestion is capped", len(suggestions.url("t", "x" * 5000, "1.1.1", "Linux")) < 9000)
 
     guard("suggestions", suggestions_check)
 

@@ -11,9 +11,13 @@ public static class Suggestions
     public const string Repo = "LuckyHead11/ViceLauncher";
     public const string Label = "suggestion";
 
+    /// <summary>Browsers and GitHub both get unhappy with very long query strings.</summary>
+    public const int BodyLimit = 4000;
+
     public static string Url(string title, string body, string version, string os)
     {
         var text = (body ?? "").Trim();
+        if (text.Length > BodyLimit) text = text[..BodyLimit].TrimEnd() + "...";
         var footer = $"\n\n---\nViceLauncher {version} on {os}";
         return $"https://github.com/{Repo}/issues/new?labels={Label}" +
                "&title=" + Uri.EscapeDataString((title ?? "").Trim()) +
