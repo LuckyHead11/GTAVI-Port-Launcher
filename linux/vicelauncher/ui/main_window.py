@@ -33,7 +33,8 @@ from .runner_window import RunnerWindow
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .widgets import (Bar, PrimaryButton, background, box, button, confirm, copy_text, divider, field_label,
-                      inform, label, logo, margins, open_uri, scrolled, segmented, style_window, text_view, ui)
+                      fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
+                      text_view, ui)
 
 RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
 QUESTION_RX = re.compile(r"\[[Yy]/[Nn]\]|\([yYnN]/[yYnN]\)|press any key|continue\?", re.I)
@@ -58,8 +59,8 @@ class MainWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application) -> None:
         super().__init__(application=app, title="ViceLauncher")
         style_window(self)
-        self.set_default_size(1240, 800)
-        self.set_size_request(980, 640)
+        fit_to_screen(self, 1240, 800)
+        self.set_size_request(860, 500)
 
         self.settings = port_store.load_settings()
         self.rows: List[PortRow] = []

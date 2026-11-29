@@ -12,7 +12,7 @@ from gi.repository import Gtk
 
 from ..model import Recipe, RunnerEntry, SourceSpec
 from ..services import runners
-from .widgets import box, button, divider, field_label, inform, label, margins, style_window
+from .widgets import box, button, divider, field_label, inform, label, margins, style_window, fit_to_screen
 
 SOURCES = ("git", "release", "manual")
 
@@ -26,7 +26,7 @@ class RunnerWindow(Gtk.Window):
         self.set_transient_for(parent)
         self.set_application(parent.get_application())
         self.set_modal(True)
-        self.set_default_size(520, 640)
+        fit_to_screen(self, 520, 640)
 
         self.known_ids = {i.lower() for i in known_ids}
         self.entry = entry

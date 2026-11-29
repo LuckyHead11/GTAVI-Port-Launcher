@@ -12,7 +12,7 @@ from ..services import debug_log
 from ..services.system_monitor import SystemMonitor
 from . import theme
 from .chart import ChartSurface
-from .widgets import PrimaryButton, box, button, confirm, label, margins, scrolled, style_window, text_view
+from .widgets import (PrimaryButton, box, button, confirm, fit_to_screen, label, margins, scrolled, style_window, text_view)
 
 ANSI = re.compile(r"\x1B\[[0-9;?]*[A-Za-z]")
 
@@ -22,7 +22,7 @@ class ConsoleWindow(Gtk.Window):
                  stop: Callable[[], None]) -> None:
         super().__init__(application=app, title=f"{port_name} · console")
         style_window(self)
-        self.set_default_size(1180, 640)
+        fit_to_screen(self, 1180, 640)
         self._stop = stop
         self._ram_total = ram_total_gb
         self._started = time.monotonic()

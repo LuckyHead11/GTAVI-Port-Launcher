@@ -13,6 +13,9 @@ BIN="$HOME/.local/bin"
 DESKTOP="$DATA/applications/vicelauncher.desktop"
 ICON="$DATA/icons/hicolor/256x256/apps/$APP_ID.png"
 
+# Desktop entries are a command line: a path with a space has to be quoted and escaped.
+DESKTOP_EXEC="\"$HERE/vicelauncher\""
+
 if [[ "${1:-}" == "--uninstall" ]]; then
     [[ -L "$BIN/vicelauncher" ]] && rm -f "$BIN/vicelauncher"
     rm -f "$DESKTOP" "$ICON"
@@ -47,7 +50,7 @@ Type=Application
 Name=ViceLauncher
 GenericName=GTA VI port launcher
 Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
-Exec=$HERE/vicelauncher
+Exec=$DESKTOP_EXEC
 TryExec=$HERE/vicelauncher
 Icon=$ICON
 Terminal=false

@@ -42,6 +42,20 @@ def delete_tree(path: str) -> None:
         os.unlink(path)
 
 
+def free_gb(path: str) -> float:
+    """Free space on the filesystem that holds path, in GB, or -1 when it cannot be read."""
+    probe = path
+    while probe and not os.path.exists(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    try:
+        return shutil.disk_usage(probe).free / 1024 ** 3
+    except OSError:
+        return -1.0
+
+
 def sha256_file(path: str) -> str:
     """Hex SHA-256 of a file, read in chunks so a large archive does not land in memory."""
     digest = hashlib.sha256()

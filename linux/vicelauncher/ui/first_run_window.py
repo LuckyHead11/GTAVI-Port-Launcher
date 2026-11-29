@@ -9,14 +9,14 @@ from gi.repository import GLib, Gtk
 
 from ..model import Settings
 from ..services import paths, port_store, system_info
-from .widgets import (PrimaryButton, background, box, button, label, margins, pick_folder, style_window)
+from .widgets import (fit_to_screen, PrimaryButton, background, box, button, label, margins, pick_folder, style_window)
 
 
 class FirstRunWindow(Gtk.Window):
     def __init__(self, app: Gtk.Application, settings: Settings, on_done: Optional[Callable[[bool], None]] = None):
         super().__init__(application=app, title="Set up ViceLauncher")
         style_window(self)
-        self.set_default_size(620, 520)
+        fit_to_screen(self, 620, 520)
         self.settings = settings
         self._on_done = on_done
         self._finished = False

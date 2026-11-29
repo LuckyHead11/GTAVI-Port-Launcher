@@ -10,8 +10,7 @@ from gi.repository import Gtk
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
 from ..services import debug_log, paths, port_store, proton
-from .widgets import (PrimaryButton, background, box, button, check, divider, label, margins, open_uri, pick_folder,
-                      scrolled, segmented, style_window)
+from .widgets import (PrimaryButton, background, box, button, check, divider, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
 
@@ -25,7 +24,7 @@ class SettingsWindow(Gtk.Window):
         self.set_transient_for(parent)
         self.set_application(parent.get_application())
         self.set_modal(True)
-        self.set_default_size(600, 780)
+        fit_to_screen(self, 600, 780)
         self.settings = settings
         self.rig = rig
         self.scan = scan

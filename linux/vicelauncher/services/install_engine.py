@@ -222,6 +222,14 @@ class InstallEngine:
         log(f"Release asset: {asset.name} ({megabytes(asset.size)})")
         archive = paths.archive_dir(self.settings, self.effort.id)
         os.makedirs(archive, exist_ok=True)
+
+        # Clearing room for the archive + extracted tree beats a half-written folder.
+        free = fs_util.free_gb(archive)
+        needed = (asset.size * 2.2) / 1024 ** 3
+        if 0 <= free < needed:
+            raise RuntimeError(
+                f"{asset.name} needs about {needed:.1f} GB here and the disk has {free:.1f} GB. "
+                "Free some space, or move the ports folder in Settings, then press Retry install.")
         file = os.path.join(archive, os.path.basename(asset.name))
 
         if not os.path.isfile(file) or os.path.getsize(file) != asset.size:
@@ -327,6 +335,13 @@ class InstallEngine:
         kind = self.recipe.prep.type
         if kind not in ("cargo", "setup-cmd"):
             return
+
+        # A source build of a port like victory needs several GB of target/ before it links.
+        free = fs_util.free_gb(self.port_dir)
+        if kind == "cargo" and 0 <= free < 8:
+            raise RuntimeError(
+                f"This build needs about 8 GB of free space and {self.port_dir} has {free:.1f} GB. "
+                "Free some space, or move the ports folder in Settings, then press Retry install.")
 
         progress(InstallProgress("Building", None, "Checking Rust"))
         cargo = toolchain.ensure_rust(log, cancel)

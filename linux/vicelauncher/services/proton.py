@@ -245,6 +245,8 @@ def steam_roots() -> List[str]:
         os.path.join(home, ".steam", "debian-installation"),
         os.path.join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
         os.path.join(home, ".var", "app", "com.valvesoftware.Steam", "data", "Steam"),
+        os.path.join(home, "snap", "steam", "common", ".local", "share", "Steam"),
+        os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "Steam"),
     ]
     extra = os.environ.get("VICELAUNCHER_STEAM_ROOTS")
     if extra is not None:

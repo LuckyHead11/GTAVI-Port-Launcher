@@ -14,8 +14,7 @@ from gi.repository import GLib, Gtk
 from ..model import Effort, GameFolderScan, PortState, Recipe, Settings
 from ..services import gamecheck, paths, port_store, prefs, saves, shaders
 from ..services.cancel import CancelToken
-from .widgets import (background, box, button, confirm, copy_text, divider, field_label, inform, label, margins,
-                      open_uri, pick_folder, scrolled, style_window, text_view, ui)
+from .widgets import (background, box, button, confirm, copy_text, divider, field_label, fit_to_screen, inform, label, margins, open_uri, pick_folder, scrolled, style_window, text_view, ui)
 
 
 def _section(title: str, sub: str = "") -> Gtk.Widget:
@@ -35,7 +34,7 @@ class ToolsWindow(Gtk.Window):
         self.set_transient_for(parent)
         self.set_application(parent.get_application())
         self.set_modal(True)
-        self.set_default_size(620, 760)
+        fit_to_screen(self, 620, 760)
 
         self.settings = settings
         self.effort = effort

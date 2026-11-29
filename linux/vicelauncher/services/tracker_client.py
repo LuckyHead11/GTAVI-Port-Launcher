@@ -33,7 +33,9 @@ def load(force: bool) -> TrackerResult:
     paths.ensure_local()
     cache = paths.tracker_cache()
     stamp = _mtime_utc(cache)
-    fresh = stamp is not None and stamp > _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=3)
+    now = _dt.datetime.now(_dt.timezone.utc)
+    # A stamp in the future (clock set back, VM snapshot restored) would count as fresh for ever.
+    fresh = stamp is not None and now - _dt.timedelta(hours=3) < stamp < now + _dt.timedelta(minutes=5)
 
     if not force and fresh:
         cached = _try_parse_file(cache)

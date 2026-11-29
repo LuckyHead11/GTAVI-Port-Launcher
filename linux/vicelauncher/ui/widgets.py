@@ -256,6 +256,20 @@ def check(text: str, active: bool, on_toggle: Optional[Callable[[bool], None]] =
 
 # ------------------------------------------------------------------------------- windows
 
+def fit_to_screen(win: Gtk.Window, width: int, height: int) -> None:
+    """Open no larger than the monitor: a 1366x768 laptop at 125% cannot show a 780 px dialog."""
+    try:
+        display = Gdk.Display.get_default()
+        monitors = display.get_monitors() if display is not None else None
+        if monitors is not None and monitors.get_n_items() > 0:
+            geometry = monitors.get_item(0).get_geometry()
+            width = min(width, max(420, geometry.width - 80))
+            height = min(height, max(360, geometry.height - 140))
+    except Exception:  # noqa: BLE001 - a missing display must not stop the window opening
+        pass
+    win.set_default_size(width, height)
+
+
 def style_window(win: Gtk.Window) -> None:
     win.add_css_class("vl")
 
