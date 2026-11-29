@@ -1,0 +1,409 @@
+"""InstallEngine: links the game, fetches the port (release, git), and runs its build step."""
+
+from __future__ import annotations
+
+import glob as _glob
+import json
+import os
+import shlex
+import shutil
+import stat
+import zipfile
+from dataclasses import dataclass
+from typing import Callable, List, Optional
+
+from ..model import Effort, PortState, Recipe, Settings, utc_iso
+from . import fs_util, hardlinker, http, paths, toolchain
+from .cancel import CancelToken
+from .launcher import run, run_capture
+from .proton import binary_kind, to_wine_path
+
+PHASES = ("NotInstalled", "Fetching", "Extracting", "Linking", "Building", "Ready", "Running", "Failed", "Cancelled")
+KNOWN_GAME_EXES = ("game_scarlett_master.exe", "GTA6.exe", "Default.exe")
+KNOWN_PORT_EXES = frozenset({"victory.exe", "victory-play.exe", "kelvaroq.exe", "kelvaroq-engine.exe"})
+
+
+@dataclass
+class InstallProgress:
+    phase: str
+    percent: Optional[float]
+    detail: str
+
+
+@dataclass
+class ReleaseAsset:
+    name: str
+    url: str
+    size: int
+    tag: str
+
+
+def megabytes(n: int) -> str:
+    if n >= 1024 ** 3:
+        return f"{n / 1024 ** 3:.1f} GB"
+    return f"{n / 1024 ** 2:.1f} MB"
+
+
+def resolve_path(settings: Settings, pid: str, relative: str) -> Optional[str]:
+    """A recipe path ("app\\x.exe") against the port's folder; None when the recipe leaves it empty."""
+    if not relative or not relative.strip():
+        return None
+    port = paths.port_dir(settings, pid)
+    replaced = paths.normalize_rel(relative.replace("{port}", port).replace("{app}", paths.app_dir(settings, pid)))
+    return os.path.normpath(replaced if os.path.isabs(replaced) else os.path.join(port, replaced))
+
+
+def find_game_exe(game_dir: str, exclude: Optional[str] = None) -> Optional[str]:
+    if not os.path.isdir(game_dir):
+        return None
+    excl = os.path.realpath(exclude) if exclude else None
+    files = hardlinker.all_files(game_dir)
+    by_name = {}
+    for f in files:
+        if excl and os.path.realpath(f) == excl:
+            continue
+        by_name.setdefault(os.path.basename(f).lower(), f)
+    for name in KNOWN_GAME_EXES:
+        hit = by_name.get(name.lower())
+        if hit is not None:
+            return hit
+    exes = []
+    for f in files:
+        if excl and os.path.realpath(f) == excl:
+            continue
+        base = os.path.basename(f).lower()
+        if base.endswith(".exe") and base not in KNOWN_PORT_EXES:
+            try:
+                exes.append((os.path.getsize(f), f))
+            except OSError:
+                pass
+    return max(exes)[1] if exes else None
+
+
+def verify_game_folder(state: PortState) -> List[str]:
+    if not state.game_root or not state.snapshot:
+        return []
+    return hardlinker.verify(state.game_root, state.snapshot)
+
+
+def _make_executable_if_native(path: str) -> None:
+    """chmod +x a file *we placed* when it is a Linux binary or script. Never called on linked game files."""
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+            return
+        if binary_kind(path) in ("elf", "script"):
+            os.chmod(path, stat.S_IMODE(st.st_mode) | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except OSError:
+        pass
+
+
+def resolve_release(repo: str, pattern: str) -> ReleaseAsset:
+    status, _h, raw = http.request(f"https://api.github.com/repos/{repo}/releases/latest",
+                                   {"Accept": "application/vnd.github+json"}, timeout=25)
+    if status == 404:
+        raise RuntimeError("This project or its latest release is gone — repositories like these get taken down. "
+                           "Nothing was installed.")
+    if status >= 400:
+        raise RuntimeError(f"GitHub answered {status} for {repo}'s latest release.")
+    root = json.loads(raw.decode("utf-8", errors="replace"))
+    assets = root.get("assets")
+    if not isinstance(assets, list):
+        raise RuntimeError("This release has no downloadable files.")
+    tag = root.get("tag_name") or ""
+    candidates = [ReleaseAsset(a.get("name") or "", a.get("browser_download_url") or "", int(a.get("size") or 0), tag)
+                  for a in assets if isinstance(a, dict)]
+    candidates = [c for c in candidates if c.name and c.url]
+    if not candidates:
+        raise RuntimeError("This release has no downloadable files.")
+    return (next((c for c in candidates if hardlinker.glob_match(c.name, pattern)), None)
+            or next((c for c in candidates if c.name.lower().endswith(".zip")), None)
+            or candidates[0])
+
+
+class InstallEngine:
+    def __init__(self, settings: Settings, effort: Effort, recipe: Recipe) -> None:
+        self.settings = settings
+        self.effort = effort
+        self.recipe = recipe
+
+    @property
+    def port_dir(self) -> str:
+        return paths.port_dir(self.settings, self.effort.id)
+
+    def resolve_exe(self, relative: str) -> Optional[str]:
+        return resolve_path(self.settings, self.effort.id, relative)
+
+    # ---------------------------------------------------------------------------------- install
+
+    def install(self, state: PortState, progress: Callable[[InstallProgress], None],
+                log: Callable[[str], None], cancel: CancelToken) -> PortState:
+        pid = self.effort.id
+        game_root = self.settings.game_folder
+        if not game_root or not os.path.isdir(game_root):
+            raise RuntimeError("No GTA VI folder selected.")
+
+        paths.ensure_port_dirs(self.settings, pid)
+        game_dir = paths.game_dir(self.settings, pid)
+
+        # 1. the game tree, hardlinked into the workspace
+        empty = not state.snapshot or not os.path.isdir(game_dir) or not os.listdir(game_dir)
+        if empty or state.game_root != game_root:
+            progress(InstallProgress("Linking", None, "Linking game files"))
+            state.game_root = game_root
+            state.snapshot = []
+            if os.path.isdir(game_dir):
+                for entry in os.listdir(game_dir):
+                    fs_util.delete_tree(os.path.join(game_dir, entry))
+            os.makedirs(game_dir, exist_ok=True)
+
+            result = hardlinker.link(
+                game_root, game_dir, self.recipe.writable,
+                lambda n: progress(InstallProgress("Linking", None, f"Linking game files · {n}")), cancel, log)
+            log(f"Linked {result.linked} files, copied {result.copied} of {result.total}.")
+            if result.symlinked:
+                log(f"Symlinked {result.symlinked} file(s): this filesystem cannot hardlink. No space is used, but "
+                    "keep the game folder where it is.")
+            if result.copied > 0:
+                log(f"Copied {result.copied} file(s) instead of linking — that uses real disk space.")
+            if result.skipped > 0:
+                log(f"Skipped {result.skipped} file(s) this user cannot read.")
+            state.snapshot = hardlinker.snapshot(game_root)
+
+        # 2. the port itself
+        src = self.recipe.source.type
+        if src == "release":
+            state.ref_kind = "release"
+            state.installed_ref = self._install_release(progress, log, cancel)
+        elif src == "git":
+            self._install_git(progress, log, cancel)
+            state.ref_kind = "git"
+            state.installed_ref = run_capture(["git", "rev-parse", "HEAD"], paths.app_dir(self.settings, pid))
+        elif src == "manual":
+            raise RuntimeError("This port has no automatic install; open its repository.")
+
+        # 3. whatever the project needs before it runs
+        self._prep(progress, log, cancel)
+
+        # A port that rewrote one of the linked game files did so through the link: report it once, here.
+        changed = verify_game_folder(state)
+        if changed:
+            raise RuntimeError(f"The installer changed {len(changed)} of your game files: {', '.join(changed[:3])}.")
+
+        state.exe = self.resolve_exe(self.recipe.run.exe)
+        state.work_dir = self.resolve_exe(self.recipe.run.working_dir)
+        state.installed_at = utc_iso()
+        state.last_error = None
+        state.phase = "Ready"
+        progress(InstallProgress("Ready", 100, "Ready"))
+        log("Install finished.")
+        return state
+
+    # ---------------------------------------------------------------------------------- release
+
+    def _install_release(self, progress, log, cancel) -> Optional[str]:
+        asset = resolve_release(self.recipe.repo, self.recipe.source.asset)
+        log(f"Release asset: {asset.name} ({megabytes(asset.size)})")
+        archive = paths.archive_dir(self.settings, self.effort.id)
+        os.makedirs(archive, exist_ok=True)
+        file = os.path.join(archive, os.path.basename(asset.name))
+
+        if not os.path.isfile(file) or os.path.getsize(file) != asset.size:
+            progress(InstallProgress("Fetching", 0, "Downloading " + asset.name))
+            last = [-5.0]
+
+            def report(read, total):
+                pct = read * 100.0 / total if total > 0 else 0
+                if pct - last[0] >= 1:
+                    last[0] = pct
+                    progress(InstallProgress("Fetching", pct,
+                                             f"Downloading · {megabytes(read)} of {megabytes(total)}"))
+
+            http.download(asset.url, file, asset.size, report, cancel, timeout=60)
+        else:
+            log("Using the archived copy.")
+
+        dest = (paths.game_dir if self.recipe.source.dest.lower() == "game" else paths.app_dir)(
+            self.settings, self.effort.id)
+        os.makedirs(dest, exist_ok=True)
+
+        if file.lower().endswith(".zip"):
+            progress(InstallProgress("Extracting", None, "Extracting " + asset.name))
+            self._extract_flat(file, dest, log)
+        else:
+            progress(InstallProgress("Extracting", None, "Placing " + asset.name))
+            target = os.path.join(dest, os.path.basename(asset.name))
+            # Never write through an existing name: in game/ it may be a hardlink to the user's file.
+            if os.path.lexists(target):
+                fs_util.delete_tree(target)
+            shutil.copy2(file, target)
+            _make_executable_if_native(target)
+        return asset.tag
+
+    @staticmethod
+    def _extract_flat(zip_path: str, dest: str, log) -> None:
+        temp = dest.rstrip("/") + ".extract"
+        try:
+            if os.path.lexists(temp):
+                fs_util.delete_tree(temp)
+            with zipfile.ZipFile(zip_path) as z:
+                z.extractall(temp)   # extractall drops absolute paths and ".." components
+            for root, _dirs, files in os.walk(temp):
+                for name in files:
+                    _make_executable_if_native(os.path.join(root, name))
+
+            # A zip that wraps everything in one folder gets flattened, so exe paths in recipes stay true.
+            entries = os.listdir(temp)
+            source = temp
+            if len(entries) == 1 and os.path.isdir(os.path.join(temp, entries[0])):
+                source = os.path.join(temp, entries[0])
+                log("Flattening " + entries[0] + " into the port folder.")
+            for name in os.listdir(source):
+                entry = os.path.join(source, name)
+                target = os.path.join(dest, name)
+                if os.path.lexists(target):
+                    fs_util.delete_tree(target)
+                shutil.move(entry, target)
+        finally:
+            if os.path.lexists(temp):
+                fs_util.delete_tree(temp)
+
+    # ---------------------------------------------------------------------------------- git
+
+    def _install_git(self, progress, log, cancel) -> None:
+        progress(InstallProgress("Building", None, "Checking git"))
+        git = toolchain.ensure_git(log)
+
+        app = paths.app_dir(self.settings, self.effort.id)
+        os.makedirs(app, exist_ok=True)
+        url = f"https://github.com/{self.recipe.repo}.git"
+        # A clone that died halfway leaves a .git without HEAD; treating that as a checkout makes every
+        # later attempt run "git pull" and fail instead of cloning.
+        has_git = os.path.isdir(os.path.join(app, ".git")) and os.path.isfile(os.path.join(app, ".git", "HEAD"))
+        progress(InstallProgress("Fetching", None, "Updating source" if has_git else "Cloning " + self.recipe.repo))
+
+        if has_git:
+            argv, cwd = [git, "pull", "--ff-only"], app
+        else:
+            for entry in os.listdir(app):
+                fs_util.delete_tree(os.path.join(app, entry))
+            argv, cwd = [git, "clone", "--depth", "1", "--branch", self.recipe.branch, url, app], self.port_dir
+
+        code = run(argv, cwd, {"GIT_TERMINAL_PROMPT": "0"}, log, cancel)
+        if code != 0:
+            # A half-finished clone leaves a .git that makes every later "pull" fail: start clean next time.
+            try:
+                for entry in os.listdir(app):
+                    fs_util.delete_tree(os.path.join(app, entry))
+            except OSError as ex:
+                log("Could not clear the checkout: " + str(ex))
+            raise RuntimeError(f"git exited with {code}. The checkout was cleared; Retry starts clean.")
+
+    # ---------------------------------------------------------------------------------- prep
+
+    def _prep(self, progress, log, cancel) -> None:
+        app = paths.app_dir(self.settings, self.effort.id)
+        game_dir = paths.game_dir(self.settings, self.effort.id)
+        kind = self.recipe.prep.type
+        if kind not in ("cargo", "setup-cmd"):
+            return
+
+        progress(InstallProgress("Building", None, "Checking Rust"))
+        cargo = toolchain.ensure_rust(log, cancel)
+        windows = toolchain.is_windows_target(app, self.recipe.run.exe)
+        env = toolchain.prepare_windows_target(log, cancel) if windows else {}
+        target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
+
+        def build(args: List[str]) -> int:
+            log("cargo " + " ".join(args))
+
+            def line_cb(line: str):
+                log(line)
+                progress(InstallProgress("Building", None, line[:90]))
+            return run([cargo, *args], app, env, line_cb, cancel)
+
+        if kind == "cargo":
+            extra = shlex.split(self.recipe.prep.args or "")
+            progress(InstallProgress("Building", None, "Building with cargo"))
+            code = build(["build", "--release", *extra, *target_args])
+            if code != 0:
+                raise RuntimeError(f"cargo exited with {code}. See the log.")
+            if windows:
+                self._publish_windows_build(app, os.path.join(app, "target", "release"), log)
+            return
+
+        # setup-cmd: the Windows recipe runs Setup.cmd. On Linux a setup.sh wins; otherwise do what
+        # Setup.cmd does for a Rust project: build the runtime and install it into <port>/runtime.
+        game_exe = find_game_exe(game_dir)
+        setup_sh = next((p for p in (os.path.join(app, "setup.sh"), os.path.join(app, "Setup.sh"))
+                         if os.path.isfile(p)), None)
+        if setup_sh is not None:
+            tokens = shlex.split(self.recipe.prep.args or "")
+            subs = {"{game}": game_dir, "{gameExe}": game_exe or "", "{port}": self.port_dir}
+            args = []
+            for t in tokens:
+                for k, v in subs.items():
+                    t = t.replace(k, v)
+                args.append(paths.normalize_rel(t))
+            progress(InstallProgress("Building", None, "Running setup.sh"))
+            log("setup.sh " + " ".join(shlex.quote(a) for a in args))
+            code = run(["bash", setup_sh, *args], app, env, log, cancel)
+            if code != 0:
+                raise RuntimeError(f"setup.sh exited with {code}. See the log.")
+            return
+
+        if not os.path.isfile(os.path.join(app, "Cargo.toml")):
+            raise RuntimeError("Setup.cmd is Windows-only and this source has no setup.sh or Cargo.toml to build "
+                               "from on Linux.")
+
+        progress(InstallProgress("Building", None, "Building the runtime with cargo"))
+        attempts = [
+            ["build", "--locked", "--release", "-p", "victory", "--features", "diagnostics", "--bins"],
+            ["build", "--locked", "--release", "-p", "victory", "--bins"],
+            ["build", "--release", "--bins"],
+        ]
+        code = 1
+        for i, args in enumerate(attempts):
+            code = build(args + target_args)
+            if code == 0:
+                break
+            if i + 1 < len(attempts):
+                log("That build profile failed; trying a simpler one.")
+        if code != 0:
+            raise RuntimeError(f"cargo exited with {code}. See the log.")
+
+        runtime = os.path.join(self.port_dir, "runtime")
+        out_dir = os.path.join(app, "target", toolchain.WINDOWS_TARGET if windows else "", "release")
+        copied = self._publish_windows_build(app, runtime, log) if windows else self._copy_native(out_dir, runtime)
+        if not copied:
+            raise RuntimeError("The build finished but produced no executables to install.")
+        if game_exe:
+            with open(os.path.join(runtime, "game-path.txt"), "w", encoding="utf-8") as f:
+                f.write(to_wine_path(game_exe) + "\n")
+            log("Game path for the runtime: " + to_wine_path(game_exe))
+
+    def _publish_windows_build(self, app: str, dest: str, log) -> int:
+        """Cargo puts --target builds in target/<triple>/release; recipes point at target/release."""
+        built = os.path.join(app, "target", toolchain.WINDOWS_TARGET, "release")
+        os.makedirs(dest, exist_ok=True)
+        count = 0
+        for exe in _glob.glob(os.path.join(built, "*.exe")) + _glob.glob(os.path.join(built, "*.dll")):
+            target = os.path.join(dest, os.path.basename(exe))
+            if os.path.lexists(target):
+                os.unlink(target)
+            shutil.copy2(exe, target)
+            count += 1
+        if count:
+            log(f"Installed {count} Windows binar{'y' if count == 1 else 'ies'} into {dest}.")
+        return count
+
+    @staticmethod
+    def _copy_native(built: str, dest: str) -> int:
+        os.makedirs(dest, exist_ok=True)
+        count = 0
+        for f in os.listdir(built) if os.path.isdir(built) else []:
+            p = os.path.join(built, f)
+            if os.path.isfile(p) and binary_kind(p) == "elf":
+                shutil.copy2(p, os.path.join(dest, f))
+                count += 1
+        return count

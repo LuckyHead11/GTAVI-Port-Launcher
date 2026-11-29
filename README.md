@@ -90,13 +90,79 @@ dotnet publish -c Release -r win-x64 --self-contained true -o dist\win-x64
 
 The Windows installer is built from that folder with Inno Setup.
 
+## Linux & Proton
+
+A native Linux port lives in `linux/vicelauncher/` (Python 3 + GTK 4.10+, no pip packages). It
+uses the same `Recipes/*.json`, the same settings and state files, and runs Windows ports through
+**Proton**, which it finds in your Steam install automatically.
+
+### Install on Linux
+
+Download `ViceLauncher-<version>-linux-x86_64.AppImage` or `ViceLauncher-<version>-linux-x86_64.tar.gz`
+from **Releases**, or run directly from a checkout:
+
+```sh
+# AppImage
+chmod +x ViceLauncher-*-linux-x86_64.AppImage
+./ViceLauncher-*-linux-x86_64.AppImage
+
+# From a checkout or extracted tarball
+./vicelauncher                 # start the launcher
+./vicelauncher --selftest      # run the self-test (log: ~/.local/share/ViceLauncher/selftest.log)
+./vicelauncher --list-protons  # show the Proton builds found and the runtime each one needs
+./install-linux.sh             # add ~/.local/bin/vicelauncher, a menu entry and the icon
+./install-linux.sh --uninstall # remove them again (./vicelauncher --purge also deletes settings and ports)
+```
+
+- **Needs** Python 3 with PyGObject and GTK 4.10+ (preinstalled on most GNOME desktops; otherwise
+  `sudo dnf install python3-gobject gtk4` / `sudo apt install python3-gi gir1.2-gtk-4.0` /
+  `sudo pacman -S python-gobject gtk4`), and Steam with any Proton installed (Proton Experimental
+  is a good default). Source builds also need `git`, Rust (`rustup`) and the MinGW cross-linker
+  (`mingw64-gcc` / `gcc-mingw-w64-x86-64` / `mingw-w64-gcc`), because the ports are Windows
+  programs that are cross-compiled and then run with Proton.
+- **Proton detection.** Every Steam library (`libraryfolders.vdf`), `compatibilitytools.d`
+  (GE-Proton) and the system tool folders are scanned. A folder only counts as Proton if it has
+  a `proton` script plus `toolmanifest.vdf` or a bundled Wine — a `proton` command on `PATH` is
+  never used. Each build's Steam Linux Runtime (`require_tool_appid`, e.g. `SteamLinuxRuntime_sniper`
+  or `SteamLinuxRuntime_4`) is located and used as the container. **Auto** picks Proton
+  Experimental, then the newest GE-Proton, then the newest numbered Proton; Settings → Proton &
+  compatibility pins a version, toggles the container and NVAPI/DLSS, and adds extra variables.
+- **Per port.** The executable's header decides how it runs (`MZ` → Proton, ELF or script →
+  native); Options → Runtime can force Auto / Proton / Native. Each port gets its own prefix in
+  `<port>/compatdata`, game paths are passed as `Z:\…`, and the game, ports and port folders are
+  mounted into the container. Stop ends the whole process tree and the port's `wineserver`.
+- **DXC & NVIDIA defaults.** When preparing a Proton prefix, Microsoft's `dxcompiler.dll` and
+  `dxil.dll` are cached once in `~/.local/share/ViceLauncher/cache/dxc` and placed into the prefix's
+  `system32` so ports whose helper shaders need DXC (such as two-plane UI composers) render under
+  Wine. On NVIDIA GPUs, `VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains`,
+  `VKD3D_CONFIG=no_descriptor_heap` and a 4 GiB shader disk cache are set by default and can be
+  overridden in Settings → Proton & compatibility.
+- **Output.** The prefix is prepared once per Proton version the way Steam does it, then the port
+  runs with `proton runinprefix` so its output reaches the console window and logs (Settings can
+  switch back to Steam's plain `waitforexitandrun`).
+- **Folders.** Data lives in `~/.local/share/ViceLauncher`. Ports default to
+  `ViceLauncher-ports` beside the game folder: it must be on the same filesystem so files can be
+  hardlinked (filesystems without hardlinks fall back to symlinks, never copies).
+
+### Build Linux packages
+
+```sh
+./scripts/build-linux.sh --fetch-appimagetool
+```
+
+This writes `ViceLauncher-<version>-linux-x86_64.AppImage`,
+`ViceLauncher-<version>-linux-x86_64.tar.gz` and `ViceLauncher-<version>-linux-x86_64-SHA256SUMS.txt`
+into `dist/`. The `.github/workflows/linux.yml` workflow runs the self-test and GTK 4 smoke test on
+pushes and pull requests, and attaches the built Linux packages automatically when a GitHub Release
+is published.
+
 ## Good to know
 
 - Ports are third-party projects and get taken down; the launcher keeps the release it already
   downloaded, so a reinstall does not need GitHub.
 - Hardlinks share the file record: a port that rewrites an existing game file would reach the
   original. The app detects and names any file that changed.
-- Windows only: the interface is WPF.
+- The Windows interface is WPF; Linux has its own GTK 4 front end (see Linux & Proton above).
 
 ## License
 

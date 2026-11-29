@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""ViceLauncher for Linux. Run ./vicelauncher, or ./vicelauncher --selftest / --purge / --list-protons."""
+
+import os
+import sys
+
+sys.dont_write_bytecode = True
+
+# Resolve through the ~/.local/bin symlink install-linux.sh creates.
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "linux"))
+
+from vicelauncher.main import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

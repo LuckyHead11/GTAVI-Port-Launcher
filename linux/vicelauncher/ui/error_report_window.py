@@ -1,0 +1,69 @@
+"""ErrorReportWindow: the details of a failure, and (only when it may be ours) a prefilled GitHub issue."""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from gi.repository import Gtk
+
+from ..services import error_reporter
+from .widgets import PrimaryButton, box, button, copy_text, label, margins, open_uri, scrolled, style_window, text_view
+
+
+class ErrorReportWindow(Gtk.Window):
+    def __init__(self, parent: Optional[Gtk.Window], title: str, body: str, subtitle: str,
+                 offer_issue: bool = True, external_url: Optional[str] = None,
+                 header: str = "Something went wrong") -> None:
+        super().__init__(title="Report a problem" if offer_issue else header)
+        style_window(self)
+        if parent is not None:
+            self.set_transient_for(parent)
+            self.set_application(parent.get_application())
+        self.set_modal(True)
+        self.set_default_size(680, 560)
+        self._title = title
+        self._body = body
+        self._external = None if offer_issue else external_url
+
+        root = margins(box(True, 0), 22, 24, 18, 24)
+        root.append(label(header, "h-big", wrap=True))
+        root.append(margins(label(subtitle, "meta", wrap=True), top=6, bottom=14))
+        root.append(margins(label("WHAT WOULD BE SENT" if offer_issue else "DETAILS", "h2"), bottom=8))
+
+        tv = text_view("notes", wrap=True)
+        tv.get_buffer().set_text(body)
+        sw = scrolled(tv, h=False)
+        sw.set_vexpand(True)
+        sw.add_css_class("logframe")
+        root.append(sw)
+
+        if offer_issue:
+            root.append(margins(label(
+                "Your user name, game folder and ports folder are replaced with placeholders. GitHub opens in your "
+                "browser so you can read and edit it before submitting.", "meta", wrap=True), top=10))
+
+        self.status = margins(label("", "meta"), top=8)
+        root.append(self.status)
+
+        row = box(False, 8)
+        row.set_halign(Gtk.Align.END)
+        margins(row, top=12)
+        row.append(button("Close", "ghost", self.close))
+        row.append(button("Copy details", "secondary", self._copy))
+        self.issue = PrimaryButton("Open GitHub issue" if offer_issue else "Open port page", self._issue)
+        if not offer_issue and not external_url:
+            self.issue.set_visible(False)
+        row.append(self.issue.widget)
+        root.append(row)
+        self.set_child(root)
+
+    def _issue(self) -> None:
+        if self._external is not None:
+            open_uri(self, self._external)
+            return
+        open_uri(self, error_reporter.issue_url(self._title, self._body))
+        self.status.set_text("Opened in your browser. Review it, then submit.")
+        self.issue.set_sensitive(False)
+
+    def _copy(self) -> None:
+        self.status.set_text("Details copied." if copy_text(self, self._body) else "Could not copy.")

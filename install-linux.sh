@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Installs ViceLauncher for the current user: a ~/.local/bin/vicelauncher symlink, a desktop entry and an icon.
+# Nothing is copied: the launcher keeps running from this folder, so `git pull` here updates it.
+#
+#   ./install-linux.sh            install
+#   ./install-linux.sh --uninstall  remove the symlink, desktop entry and icon (settings and ports stay)
+set -euo pipefail
+
+APP_ID="io.github.luckyhead11.ViceLauncher"
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+BIN="$HOME/.local/bin"
+DESKTOP="$DATA/applications/vicelauncher.desktop"
+ICON="$DATA/icons/hicolor/256x256/apps/$APP_ID.png"
+
+if [[ "${1:-}" == "--uninstall" ]]; then
+    [[ -L "$BIN/vicelauncher" ]] && rm -f "$BIN/vicelauncher"
+    rm -f "$DESKTOP" "$ICON"
+    command -v update-desktop-database >/dev/null && update-desktop-database -q "$DATA/applications" || true
+    echo "Removed the launcher entry. Settings and ports are kept; run ./vicelauncher --purge first to remove them too."
+    exit 0
+fi
+
+python3 - <<'PY' || { echo "ViceLauncher needs Python 3 with PyGObject and GTK 4:"; \
+    echo "  Fedora:        sudo dnf install python3-gobject gtk4"; \
+    echo "  Debian/Ubuntu: sudo apt install python3-gi gir1.2-gtk-4.0"; \
+    echo "  Arch:          sudo pacman -S python-gobject gtk4"; exit 1; }
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk  # noqa: F401
+PY
+
+chmod +x "$HERE/vicelauncher"
+mkdir -p "$BIN" "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
+
+if [[ -e "$BIN/vicelauncher" && ! -L "$BIN/vicelauncher" ]]; then
+    echo "$BIN/vicelauncher exists and is not a symlink; leaving it alone." >&2
+else
+    ln -sfn "$HERE/vicelauncher" "$BIN/vicelauncher"
+fi
+
+cp -f "$HERE/logo.png" "$ICON"
+
+cat > "$DESKTOP" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ViceLauncher
+GenericName=GTA VI port launcher
+Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
+Exec=$HERE/vicelauncher
+TryExec=$HERE/vicelauncher
+Icon=$ICON
+Terminal=false
+Categories=Game;
+Keywords=GTA;Proton;Wine;launcher;
+StartupNotify=true
+StartupWMClass=$APP_ID
+EOF
+chmod 644 "$DESKTOP"
+
+command -v update-desktop-database >/dev/null && update-desktop-database -q "$DATA/applications" || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$DATA/icons/hicolor" 2>/dev/null || true
+
+echo "Installed:"
+echo "  $BIN/vicelauncher -> $HERE/vicelauncher"
+echo "  $DESKTOP"
+echo "  $ICON"
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: $BIN is not on your PATH; the menu entry still works." ;; esac

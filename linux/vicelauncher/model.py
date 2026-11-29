@@ -1,0 +1,380 @@
+"""Data model mirroring Model/*.cs, serialised with the same camelCase JSON the C# app writes.
+
+Unknown keys are kept on round-trip so a settings.json written by a newer (or the Windows) build is
+never silently trimmed.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as _dt
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+
+def camel(name: str) -> str:
+    head, *rest = name.split("_")
+    return head + "".join(p[:1].upper() + p[1:] for p in rest)
+
+
+class JsonModel:
+    """Dataclass mixin: camelCase (de)serialisation, case-insensitive on read, extras preserved."""
+
+    # attributes that are derived and written for compatibility, never read back
+    _computed: tuple = ()
+
+    def to_json(self) -> dict:
+        out: dict = dict(getattr(self, "_extra", {}) or {})
+        for f in dataclasses.fields(self):
+            if f.name.startswith("_"):
+                continue
+            out[camel(f.name)] = _encode(getattr(self, f.name))
+        for name in self._computed:
+            out[camel(name)] = getattr(self, name)
+        return out
+
+    @classmethod
+    def from_json(cls, data: Any):
+        obj = cls()
+        if not isinstance(data, dict):
+            return obj
+        lookup = {k.lower(): k for k in data}
+        known = set()
+        for f in dataclasses.fields(cls):
+            if f.name.startswith("_"):
+                continue
+            key = lookup.get(camel(f.name).lower())
+            if key is None:
+                continue
+            known.add(key)
+            setattr(obj, f.name, _decode(cls, f, data[key], getattr(obj, f.name)))
+        computed = {camel(n).lower() for n in cls._computed}
+        obj._extra = {k: v for k, v in data.items() if k not in known and k.lower() not in computed}
+        return obj
+
+
+def _encode(value):
+    if isinstance(value, JsonModel):
+        return value.to_json()
+    if isinstance(value, list):
+        return [_encode(v) for v in value]
+    return value
+
+
+def _decode(cls, f, raw, default):
+    hint = _ITEM_TYPES.get((cls.__name__, f.name))
+    if hint is not None:
+        if not isinstance(raw, list):
+            return []
+        return [hint.from_json(x) for x in raw if isinstance(x, dict)]
+    sub = _SUB_TYPES.get((cls.__name__, f.name))
+    if sub is not None:
+        return sub.from_json(raw) if isinstance(raw, dict) else sub()
+    if raw is None:
+        return None if f.default is None else default
+    if isinstance(default, bool):
+        return bool(raw)
+    if isinstance(default, int) and not isinstance(default, bool):
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return default
+    if isinstance(default, list):
+        return list(raw) if isinstance(raw, list) else default
+    return raw
+
+
+# ---------------------------------------------------------------------------------------- settings
+
+@dataclass
+class Settings(JsonModel):
+    game_folder: Optional[str] = None
+    workspace_root: Optional[str] = None
+    theme: str = "dark"
+    selected_port: Optional[str] = None
+    check_interval_minutes: int = 60
+    check_on_start: bool = True
+    auto_update_ports: bool = False
+    auto_update_app: bool = False
+    minimise_on_launch: bool = False
+    show_console: bool = True
+    notify_new_ports: bool = True
+    seen_hardlink_notice: bool = False
+    known_ports: list = field(default_factory=list)
+    last_check_utc: str = ""
+
+    # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
+    proton_version: str = "auto"          # "auto" or an absolute Proton directory
+    proton_use_slr: bool = True           # run inside the Steam Linux Runtime container
+    proton_enable_nvapi: bool = True      # DLSS / NVAPI on NVIDIA cards
+    proton_extra_env: str = ""            # KEY=VALUE pairs, shell-split
+    proton_capture_output: bool = True    # runinprefix after a prefix-setup step, so output reaches the console
+
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
+class FileStamp(JsonModel):
+    rel: str = ""
+    size: int = 0
+    mtime: int = 0
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+READY_PHASES = ("Ready", "Running", "Stopped")
+
+
+@dataclass
+class PortState(JsonModel):
+    phase: str = "NotInstalled"
+    last_error: Optional[str] = None
+    installed_at: Optional[str] = None     # ISO-8601 UTC, as System.Text.Json writes DateTime
+    game_root: Optional[str] = None
+    exe: Optional[str] = None
+    work_dir: Optional[str] = None
+    installed_ref: Optional[str] = None
+    ref_kind: str = ""
+    snapshot: list = field(default_factory=list)
+    _extra: dict = field(default_factory=dict, repr=False)
+
+    _computed = ("is_ready", "can_launch")
+
+    @property
+    def is_ready(self) -> bool:
+        return self.phase in READY_PHASES
+
+    @property
+    def can_launch(self) -> bool:
+        return self.is_ready and bool(self.exe) and os.path.isfile(self.exe)
+
+    def installed_at_dt(self) -> Optional[_dt.datetime]:
+        return parse_utc(self.installed_at)
+
+
+# ---------------------------------------------------------------------------------------- recipe
+
+FLAG_KINDS = ("Switch", "Value", "Env")
+
+
+@dataclass
+class FlagOption(JsonModel):
+    key: str = ""
+    label: str = ""
+    desc: str = ""
+    kind: str = "Switch"
+    default: Optional[str] = None
+    is_checked: bool = False
+    value: Optional[str] = None
+    section: str = "Options"
+    _extra: dict = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_json(cls, data):
+        obj = super().from_json(data)
+        k = obj.kind
+        if isinstance(k, int):
+            obj.kind = FLAG_KINDS[k] if 0 <= k < len(FLAG_KINDS) else "Switch"
+        else:
+            match = [x for x in FLAG_KINDS if x.lower() == str(k).lower()]
+            obj.kind = match[0] if match else "Switch"
+        if obj.default is not None and not isinstance(obj.default, str):
+            obj.default = str(obj.default)
+        return obj
+
+
+@dataclass
+class SourceSpec(JsonModel):
+    type: str = "git"
+    asset: str = "*"
+    dest: str = "app"
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
+class PrepSpec(JsonModel):
+    type: str = "none"
+    args: str = ""
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
+class RunSpec(JsonModel):
+    exe: str = ""
+    args: str = ""
+    working_dir: str = ""
+    stdin: str = ""
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
+class Recipe(JsonModel):
+    id: str = ""
+    repo: str = ""
+    branch: str = "main"
+    readme: str = "README.md"
+    source: SourceSpec = field(default_factory=SourceSpec)
+    prep: PrepSpec = field(default_factory=PrepSpec)
+    run: RunSpec = field(default_factory=RunSpec)
+    flags: list = field(default_factory=list)
+    writable: list = field(default_factory=list)
+    notes: str = ""
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+_ITEM_TYPES = {
+    ("Settings", "known_ports"): None,
+    ("PortState", "snapshot"): FileStamp,
+    ("Recipe", "flags"): FlagOption,
+}
+_ITEM_TYPES = {k: v for k, v in _ITEM_TYPES.items() if v is not None}
+_SUB_TYPES = {
+    ("Recipe", "source"): SourceSpec,
+    ("Recipe", "prep"): PrepSpec,
+    ("Recipe", "run"): RunSpec,
+}
+
+
+# ---------------------------------------------------------------------------------------- tracker
+
+@dataclass
+class GroundworkInfo:
+    loader: float = 0
+    shaders: float = 0
+    graphics: float = 0
+    proven: float = 0
+
+
+@dataclass
+class Effort:
+    id: str = ""
+    name: str = ""
+    repo: str = ""
+    approach: str = ""
+    target: str = ""
+    summary: str = ""
+    gpu: list = field(default_factory=list)
+    highlights: list = field(default_factory=list)
+    blockers: list = field(default_factory=list)
+    based_on: list = field(default_factory=list)
+    fps: float = 0
+    story: float = 0
+    render: float = 0
+    stability: float = 0
+    loads: float = 0
+    boots: float = 0
+    menu: float = 0
+    world: float = 0
+    playable: float = 0
+    groundwork: Optional[GroundworkInfo] = None
+    manual_score: Optional[float] = None
+    nuked: bool = False
+    stars: int = 0
+    missing: bool = False
+    proof_url: str = ""
+    rank: int = 0
+    percent: float = 0
+    fit: int = 0
+
+    @property
+    def gpu_text(self) -> str:
+        return "/".join(self.gpu) if self.gpu else "any GPU"
+
+
+# ---------------------------------------------------------------------------------------- machine
+
+@dataclass
+class Rig:
+    gpu_name: str = "Unknown GPU"
+    gpu_vendor: str = "Unknown"
+    vram_gb: int = 0
+    cpu: str = "Unknown CPU"
+    ram_gb: int = 0
+    os: str = "Linux"
+
+    @property
+    def summary(self) -> str:
+        return f"{self.gpu_name} · {self.vram_gb} GB · {self.cpu} · {self.ram_gb} GB RAM"
+
+
+@dataclass
+class GameFolderScan:
+    folder: str = ""
+    exe: Optional[str] = None
+    has_config: bool = False
+    file_count: int = 0
+    total_bytes: int = 0
+    rpf_count: int = 0
+
+    @property
+    def looks_like_game(self) -> bool:
+        return self.exe is not None or self.has_config or self.rpf_count > 0
+
+    @property
+    def summary(self) -> str:
+        if not self.looks_like_game:
+            return "No GTA VI files found in this folder."
+        parts = []
+        if self.exe is not None:
+            parts.append(os.path.basename(self.exe))
+        if self.rpf_count > 0:
+            parts.append(f"{self.rpf_count} .rpf")
+        parts.append(f"{self.file_count} files")
+        parts.append(f"{self.total_bytes / 1024 / 1024 / 1024:.1f} GB")
+        return " · ".join(parts)
+
+
+# ---------------------------------------------------------------------------------------- helpers
+
+def utc_now() -> _dt.datetime:
+    return _dt.datetime.now(_dt.timezone.utc)
+
+
+def utc_iso(when: Optional[_dt.datetime] = None) -> str:
+    when = when or utc_now()
+    return when.astimezone(_dt.timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def parse_utc(text: Optional[str]) -> Optional[_dt.datetime]:
+    if not text:
+        return None
+    s = str(text).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    # .NET writes up to seven fractional digits; Python accepts six.
+    s = re.sub(r"(\.\d{6})\d+", r"\1", s)
+    try:
+        dt = _dt.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_dt.timezone.utc)
+    return dt.astimezone(_dt.timezone.utc)
+
+
+def fmt0(x: float) -> str:
+    """C#'s "0" format: round half away from zero."""
+    import math
+    return str(int(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1))
+
+
+def fmt1(x: float) -> str:
+    """C#'s "0.#" format: at most one decimal, no trailing zero."""
+    import math
+    v = math.floor(abs(x) * 10 + 0.5) / 10 * (1 if x >= 0 else -1)
+    text = f"{v:.1f}"
+    return text[:-2] if text.endswith(".0") else text
+
+
+def ago(utc: Optional[_dt.datetime]) -> str:
+    if utc is None:
+        return "never"
+    span = (utc_now() - utc).total_seconds()
+    if span < 45:
+        return "just now"
+    if span < 3600:
+        return f"{int(span // 60)} min ago"
+    if span < 86400:
+        return f"{int(span // 3600)} h ago"
+    return f"{int(span // 86400)} d ago"

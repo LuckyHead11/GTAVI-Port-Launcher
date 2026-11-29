@@ -1,0 +1,159 @@
+name: Linux CI & Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'linux/**'
+      - 'Recipes/**'
+      - 'scripts/build-linux.sh'
+      - 'vicelauncher'
+      - 'install-linux.sh'
+      - 'logo.png'
+      - 'ViceLauncher.csproj'
+      - '.github/workflows/linux.yml'
+  pull_request:
+    paths:
+      - 'linux/**'
+      - 'Recipes/**'
+      - 'scripts/build-linux.sh'
+      - 'vicelauncher'
+      - 'install-linux.sh'
+      - 'logo.png'
+      - 'ViceLauncher.csproj'
+      - '.github/workflows/linux.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version override (defaults to ViceLauncher.csproj)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install GTK 4 and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 \
+            python3-gi \
+            python3-gi-cairo \
+            gir1.2-gtk-4.0 \
+            desktop-file-utils \
+            xvfb \
+            dbus-x11
+
+      - name: Check Python and shell syntax
+        run: |
+          python3 -m compileall -q linux/
+          bash -n install-linux.sh
+          bash -n scripts/build-linux.sh
+
+      - name: Run headless self-test
+        run: |
+          chmod +x vicelauncher install-linux.sh scripts/build-linux.sh
+          ./vicelauncher --version
+          ./vicelauncher --selftest
+
+      - name: Run GTK 4 UI smoke test
+        run: |
+          TMP_DATA="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DATA"' EXIT
+          XDG_DATA_HOME="$TMP_DATA" \
+          GSK_RENDERER=cairo \
+          VICELAUNCHER_SMOKE_SECONDS=6 \
+            xvfb-run -a dbus-run-session -- ./vicelauncher
+
+      - name: Validate desktop installer
+        run: |
+          TMP_HOME="$(mktemp -d)"
+          trap 'rm -rf "$TMP_HOME"' EXIT
+          HOME="$TMP_HOME" XDG_DATA_HOME="$TMP_HOME/.local/share" ./install-linux.sh
+          desktop-file-validate "$TMP_HOME/.local/share/applications/vicelauncher.desktop"
+          HOME="$TMP_HOME" XDG_DATA_HOME="$TMP_HOME/.local/share" ./install-linux.sh --uninstall
+          test ! -e "$TMP_HOME/.local/share/applications/vicelauncher.desktop"
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            V="${{ github.event.release.tag_name }}"
+            V="${V#v}"
+          elif [[ -n "${{ inputs.version }}" ]]; then
+            V="${{ inputs.version }}"
+            V="${V#v}"
+          else
+            V="$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' ViceLauncher.csproj | head -n 1)"
+          fi
+          echo "version=${V:-1.0.3}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Linux tarball and AppImage
+        run: ./scripts/build-linux.sh --version "${{ steps.ver.outputs.version }}" --fetch-appimagetool
+
+      - name: Verify built tarball and AppImage
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          TMP_TEST="$(mktemp -d)"
+          trap 'rm -rf "$TMP_TEST"' EXIT
+
+          # Verify portable tarball
+          tar -xzf "dist/ViceLauncher-${VER}-linux-x86_64.tar.gz" -C "$TMP_TEST"
+          XDG_DATA_HOME="$TMP_TEST/data-tar" \
+            "$TMP_TEST/ViceLauncher-${VER}-linux-x86_64/vicelauncher" --version
+          XDG_DATA_HOME="$TMP_TEST/data-tar" \
+            "$TMP_TEST/ViceLauncher-${VER}-linux-x86_64/vicelauncher" --selftest
+
+          # Verify AppImage (without FUSE)
+          XDG_DATA_HOME="$TMP_TEST/data-appimage" \
+            "./dist/ViceLauncher-${VER}-linux-x86_64.AppImage" --appimage-extract-and-run --version
+          XDG_DATA_HOME="$TMP_TEST/data-appimage" \
+            "./dist/ViceLauncher-${VER}-linux-x86_64.AppImage" --appimage-extract-and-run --selftest
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViceLauncher-${{ steps.ver.outputs.version }}-linux-x86_64
+          path: |
+            dist/ViceLauncher-${{ steps.ver.outputs.version }}-linux-x86_64.AppImage
+            dist/ViceLauncher-${{ steps.ver.outputs.version }}-linux-x86_64.tar.gz
+            dist/ViceLauncher-${{ steps.ver.outputs.version }}-linux-x86_64-SHA256SUMS.txt
+
+  publish-release:
+    needs: build-and-test
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download built Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ViceLauncher-${{ needs.build-and-test.outputs.version }}-linux-x86_64
+          path: dist
+
+      - name: Attach Linux packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${{ needs.build-and-test.outputs.version }}"
+          gh release upload "${{ github.event.release.tag_name }}" \
+            "dist/ViceLauncher-${VER}-linux-x86_64.AppImage" \
+            "dist/ViceLauncher-${VER}-linux-x86_64.tar.gz" \
+            "dist/ViceLauncher-${VER}-linux-x86_64-SHA256SUMS.txt" \
+            --clobber

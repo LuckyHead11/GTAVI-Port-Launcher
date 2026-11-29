@@ -1,0 +1,632 @@
+"""SelfTest: every check of the Windows build, plus the Linux and Proton behaviour.
+
+Runs headless (`./vicelauncher --selftest`), writes ~/.local/share/ViceLauncher/selftest.log and
+returns the number of failures as the exit code.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from typing import List
+
+from ..model import Effort, FlagOption, PortState, Recipe, Rig, RunSpec, Settings
+from . import (error_reporter, failure_classifier, flag_scanner, hardlinker, install_engine, launcher, paths,
+               port_store, proton, recipe_store, score, system_info, system_monitor, tracker_client)
+
+
+def run() -> int:
+    lines: List[str] = []
+    failures = 0
+
+    def check(name: str, ok: bool, detail: str = "") -> None:
+        nonlocal failures
+        lines.append(("PASS  " if ok else "FAIL  ") + name + (f"  :: {detail}" if detail else ""))
+        if not ok:
+            failures += 1
+
+    def guard(name: str, fn) -> None:
+        try:
+            fn()
+        except Exception as ex:  # noqa: BLE001 - a crashing section is one failure, not the whole run
+            import traceback
+            check(name + " (section crashed)", False, f"{type(ex).__name__}: {ex}")
+            lines.append(traceback.format_exc())
+
+    # ============================================================================ original checks
+
+    def tracker():
+        fixture = ('{"efforts":['
+                   '{"id":"a","name":"A","repo":"x/a","tier":"tracked","stats":{"stars":1,"missing":false},"gta":{"fps":9}},'
+                   '{"id":"b","name":"B","repo":"","tier":"tracked","stats":{"stars":1,"missing":false}},'
+                   '{"id":"c","name":"C","repo":"x/c","tier":"tracked","stats":{"stars":1,"missing":true}},'
+                   '{"id":"d","name":"D","repo":"x/d","tier":"watchlist","stats":{"stars":1,"missing":false}}]}')
+        top = tracker_client.parse(fixture)
+        check("tracker keeps tracked and watchlist repos, drops empty ones", len(top) == 2, f"count={len(top)}")
+        check("tracker ranks from one", len(top) == 2 and top[0].rank == 1)
+        check("tracker reads fps", any(abs(t.fps - 9) < 0.01 for t in top))
+
+        no_stats = ('{"efforts":['
+                    '{"id":"a","name":"A","repo":"x/a","tier":"tracked","gta":{"fps":4}},'
+                    '{"id":"b","name":"B","repo":"x/b","tier":"tracked","stats":null},'
+                    '{"id":"../evil","name":"E","repo":"x/e","tier":"tracked","stats":{}},'
+                    '{"id":"c","name":"C","repo":"x/c","tier":"tracked","stats":{"missing":false}}]}')
+        tolerant = tracker_client.parse(no_stats)
+        check("tracker survives a missing or null stats block", len(tolerant) == 3, f"count={len(tolerant)}")
+        check("tracker drops an id that is not a folder name", all(t.id != "../evil" for t in tolerant))
+
+        nuked = ('{"efforts":['
+                 '{"id":"a","name":"A","repo":"x/a","tier":"tracked","stats":{},"gta":{}},'
+                 '{"id":"n","name":"N","repo":"x/n","tier":"tracked","stats":{},"nuked":{"keepScore":false}}]}')
+        check("tracker drops nuked entries", len(tracker_client.parse(nuked)) == 1)
+
+    guard("tracker", tracker)
+
+    def globs():
+        check("glob: Saves/** matches a nested file", hardlinker.glob_match("Saves/slot1.zip", "Saves/**"))
+        check("glob: *.log matches at the root", hardlinker.glob_match("victory.log", "*.log"))
+        check("glob: *.log does not match .rpf", not hardlinker.glob_match("levels.rpf", "*.log"))
+        check("glob: case-insensitive and nested **", hardlinker.glob_match("Cache/Shaders/A.BIN", "cache/**/*.bin"))
+        check("glob: ? matches one character", hardlinker.glob_match("save1.dat", "save?.dat")
+              and not hardlinker.glob_match("save10.dat", "save?.dat"))
+
+    guard("globs", globs)
+
+    root = os.path.join(paths.local_root(), "selftest")
+
+    def links():
+        if os.path.lexists(root):
+            shutil.rmtree(root)
+        src = os.path.join(root, "game")
+        dst = os.path.join(root, "work")
+        os.makedirs(os.path.join(src, "lost+found"))
+        os.makedirs(dst)
+        with open(os.path.join(src, "big.rpf"), "w") as f:
+            f.write("x" * 4096)
+        with open(os.path.join(src, "note.txt"), "w") as f:
+            f.write("hello")
+        with open(os.path.join(src, "victory.log"), "w") as f:
+            f.write("log")
+        with open(os.path.join(src, "lost+found", "junk"), "w") as f:
+            f.write("not the game")
+
+        check("same_filesystem: a folder and its sibling share st_dev", paths.same_filesystem(src, dst))
+        check("same_filesystem: walks up to an existing ancestor",
+              paths.same_filesystem(os.path.join(dst, "not", "yet", "made"), src))
+        check("same_filesystem: /proc is a different filesystem", not paths.same_filesystem(src, "/proc"))
+
+        result = hardlinker.link(src, dst, ["*.log"])
+        check("link copies only declared writable files", result.linked == 2 and result.copied == 1,
+              f"linked={result.linked} copied={result.copied} symlinked={result.symlinked}")
+        check("link skips protected folders (lost+found)", not os.path.exists(os.path.join(dst, "lost+found")))
+        same_inode = os.stat(os.path.join(src, "big.rpf")).st_ino == os.stat(os.path.join(dst, "big.rpf")).st_ino
+        check("link is a real hardlink (same inode)", same_inode)
+
+        with open(os.path.join(dst, "victory.log"), "a") as f:
+            f.write(" more")
+        with open(os.path.join(src, "victory.log")) as f:
+            check("writable copy does not touch the source", f.read() == "log")
+
+        snap = hardlinker.snapshot(src)
+        check("snapshot covers every source file", len(snap) == 3, f"count={len(snap)}")
+        check("snapshot uses POSIX relative paths", all("\\" not in s.rel and not s.rel.startswith("/") for s in snap))
+        check("verify is clean before any write", len(hardlinker.verify(src, snap)) == 0)
+
+        with open(os.path.join(dst, "big.rpf"), "a") as f:
+            f.write("!")
+        changed = hardlinker.verify(src, snap)
+        check("verify reports a write through the link", changed == ["big.rpf"], ",".join(changed))
+
+        try:
+            hardlinker.link(src, "/dev/shm/vicelauncher-selftest-other-fs" if os.path.isdir("/dev/shm") else "/proc/x",
+                            [])
+            check("link refuses a different filesystem", False, "no error raised")
+        except RuntimeError as ex:
+            check("link refuses a different filesystem", "same filesystem" in str(ex))
+        finally:
+            shutil.rmtree("/dev/shm/vicelauncher-selftest-other-fs", ignore_errors=True)
+
+        # FsUtil: deleting a port folder must never follow a link into the game.
+        port = os.path.join(root, "port")
+        os.makedirs(os.path.join(port, "compatdata", "pfx", "dosdevices"))
+        os.symlink(src, os.path.join(port, "compatdata", "pfx", "dosdevices", "z:"))
+        os.link(os.path.join(src, "note.txt"), os.path.join(port, "note.txt"))
+        from .fs_util import delete_tree
+        delete_tree(port)
+        check("uninstall delete leaves the game intact through symlinks and hardlinks",
+              not os.path.exists(port) and os.path.isfile(os.path.join(src, "note.txt"))
+              and os.path.isfile(os.path.join(src, "big.rpf")))
+
+        # The game exe lookup is case-insensitive.
+        os.makedirs(os.path.join(src, "Content"))
+        with open(os.path.join(src, "Content", "GAME_SCARLETT_MASTER.EXE"), "wb") as f:
+            f.write(b"MZ" + b"\0" * 64)
+        found = install_engine.find_game_exe(src)
+        check("find_game_exe is case-insensitive", found is not None and found.endswith("GAME_SCARLETT_MASTER.EXE"),
+              str(found))
+        sc = system_info.scan(src)
+        check("scan finds the exe, the .rpf and the files", sc.exe is not None and sc.rpf_count == 1
+              and sc.file_count == 4 and sc.looks_like_game, f"{sc.summary} count={sc.file_count}")
+
+    guard("hardlinks", links)
+
+    def readme():
+        text = ("Usage:\n"
+                "--rt                 enable ray tracing\n"
+                "--no-rt              disable ray tracing on NVIDIA\n"
+                "--fsr-quality        tested upscaler profile\n"
+                "--console <profile>  series-x or another profile\n"
+                "Build with `cargo build --release --features diagnostics`.")
+        scanned = flag_scanner.from_readme(text)
+        keys = {f.key.lower() for f in scanned}
+        check("readme scan finds --rt", "--rt" in keys)
+        check("readme scan finds --no-rt", "--no-rt" in keys)
+        check("readme scan finds --fsr-quality", "--fsr-quality" in keys)
+        check("readme scan marks a value flag", any(f.key == "--console" and f.kind == "Value" for f in scanned))
+        check("readme scan skips build flags", "--release" not in keys and "--features" not in keys)
+        check("readme scan keeps the text after the flag as description",
+              any(f.key == "--rt" and "ray tracing" in f.desc.lower() for f in scanned))
+
+    guard("readme", readme)
+
+    def argv():
+        recipe = Recipe(run=RunSpec(args='run "{gameExe}" --execute'))
+        flags = [FlagOption(key="--rt", kind="Switch", is_checked=False),
+                 FlagOption(key="--validate", kind="Switch", is_checked=True),
+                 FlagOption(key="--console", kind="Value", is_checked=True, value="series-x"),
+                 FlagOption(key="VICTORY_BVH", kind="Env", is_checked=True, value="0")]
+        args = launcher.build_args(recipe, flags, r"C:\Games\GTA VI", r"C:\Games\GTA VI\game.exe")
+        check("argv keeps the template order", args.startswith('run "C:\\Games\\GTA VI\\game.exe" --execute'), args)
+        check("argv appends only checked switches", "--validate" in args and "--rt " not in args, args)
+        check("argv quotes a value flag", "--console series-x" in args, args)
+        env = launcher.build_env(flags)
+        check("env flags become environment variables", env.get("VICTORY_BVH") == "0")
+
+        set_flag = FlagOption(key="--set VICTORY_BVH_BUILDER={value}", kind="Value", is_checked=True, value="0")
+        set_args = launcher.build_args(Recipe(run=RunSpec(args="play")), [set_flag], "g", None)
+        check("value-in-key flags substitute {value}", "--set VICTORY_BVH_BUILDER=0" in set_args, set_args)
+
+        quoted = launcher.quote("C:\\Games\\GTA VI\\")
+        check("quote doubles a trailing backslash", quoted == '"C:\\Games\\GTA VI\\\\"', quoted)
+
+        # Linux argv: tokenised before substitution, so spaces never split an argument.
+        game_dir = "/mnt/games/GTA VI"
+        game_exe = "/mnt/games/GTA VI/game_scarlett_master.exe"
+        native = launcher.build_argv(recipe, flags, game_dir, game_exe)
+        check("native argv keeps a path with spaces as one POSIX argument",
+              native[:3] == ["run", game_exe, "--execute"], repr(native))
+        wine = launcher.build_argv(recipe, flags, game_dir, game_exe, map_path=proton.to_wine_path)
+        check("Proton argv translates {gameExe} to a Z:\\ path",
+              wine[1] == "Z:\\mnt\\games\\GTA VI\\game_scarlett_master.exe", repr(wine))
+        check("Proton argv keeps switches and values as separate arguments",
+              wine[3:] == ["--validate", "--console", "series-x"], repr(wine))
+        set_argv = launcher.build_argv(Recipe(run=RunSpec(args="play")), [set_flag], game_dir, None)
+        check("argv splits value-in-key flags into two arguments",
+              set_argv == ["play", "--set", "VICTORY_BVH_BUILDER=0"], repr(set_argv))
+        try:
+            launcher.build_argv(recipe, flags, game_dir, None)
+            check("argv refuses {gameExe} without a game executable", False)
+        except RuntimeError:
+            check("argv refuses {gameExe} without a game executable", True)
+        check("wine path of a POSIX path", proton.to_wine_path("/home/u/a b/c.exe") == "Z:\\home\\u\\a b\\c.exe")
+
+    guard("argv", argv)
+
+    def scoring():
+        rig = Rig(gpu_vendor="NVIDIA", gpu_name="test card", vram_gb=12)
+        nv = Effort(fps=20, stability=0.8, gpu=["NVIDIA"], playable=1)
+        amd = Effort(fps=20, stability=0.8, gpu=["AMD"], playable=1)
+        check("fit rewards the matching GPU vendor", score.fit(nv, rig) > score.fit(amd, rig) + 20,
+              f"{score.fit(nv, rig)} vs {score.fit(amd, rig)}")
+        check("fit is zero for a build that does not run", score.fit(Effort(fps=0), rig) == 0)
+        kelv = Effort(loads=1, boots=1, menu=1, world=1, playable=1, story=0.25, render=0.25, fps=10, stability=0.8)
+        check("percent follows the tracker's ladder", abs(score.percent(kelv) - 68.8) < 0.3,
+              f"{score.percent(kelv):.1f}")
+
+    guard("scoring", scoring)
+
+    def recipes():
+        for pid in ("kelvaroq", "victory-nvidia", "dexnom", "vitoriabr", "victory-gta6"):
+            r = recipe_store.load(pid)
+            check(f"recipe {pid}", r.id == pid and len(r.repo) > 0, r.repo)
+        vn = recipe_store.load("victory-nvidia")
+        vn_args = launcher.build_args(vn, vn.flags, r"C:\g", r"C:\g\game.exe")
+        check("victory-nvidia passes --set pairs, not env vars", "--set VICTORY_BVH_BUILDER=1" in vn_args, vn_args)
+        check("recipe paths normalise to POSIX",
+              install_engine.resolve_path(Settings(workspace_root="/w"), "marvis", "app\\target\\release\\victory.exe")
+              == "/w/marvis/app/target/release/victory.exe")
+        generic = recipe_store.load("no-such-port")
+        check("unknown ports fall back to the generic recipe",
+              generic.id == "no-such-port" and not recipe_store.has_recipe("no-such-port"))
+
+    guard("recipes", recipes)
+
+    # ============================================================================ JSON compatibility
+
+    def json_compat():
+        cs_state = {"phase": "Ready", "lastError": None, "installedAt": "2026-11-29T04:18:51.5657031Z",
+                    "gameRoot": "/g", "exe": "/p/app/x.exe", "workDir": "/p/app", "installedRef": "abc",
+                    "refKind": "git", "snapshot": [{"rel": "a.rpf", "size": 3, "mtime": 639000000000000000}],
+                    "isReady": True, "canLaunch": False, "futureField": 7}
+        st = PortState.from_json(cs_state)
+        back = st.to_json()
+        check("state.json round-trips camelCase keys and keeps unknown ones",
+              back["installedRef"] == "abc" and back["snapshot"][0]["mtime"] == 639000000000000000
+              and back.get("futureField") == 7 and "installed_ref" not in back)
+        check("state.json parses .NET seven-digit timestamps", st.installed_at_dt() is not None)
+        s = Settings.from_json({"gameFolder": "/g", "Theme": "light", "checkIntervalMinutes": 15,
+                                "knownPorts": ["a"], "someWindowsOnly": True})
+        sj = s.to_json()
+        check("settings.json reads case-insensitively and adds Proton defaults",
+              s.theme == "light" and s.check_interval_minutes == 15 and sj["protonVersion"] == "auto"
+              and sj["protonUseSlr"] is True and sj["someWindowsOnly"] is True)
+        flag = FlagOption.from_json({"key": "--x", "kind": 1, "default": "1"})
+        check("flags.json accepts numeric and string enum kinds",
+              flag.kind == "Value" and FlagOption.from_json({"kind": "env"}).kind == "Env")
+        check("options.json runtime override defaults to auto",
+              port_store.runtime_mode({}) == "auto" and port_store.runtime_mode({"@runtime": "Native"}) == "native")
+
+    guard("json", json_compat)
+
+    # ============================================================================ Linux / Proton
+
+    tmp = tempfile.mkdtemp(prefix="vicelauncher-selftest-")
+
+    def binaries():
+        def make(name, data, mode=0o644):
+            p = os.path.join(tmp, name)
+            with open(p, "wb") as f:
+                f.write(data)
+            os.chmod(p, mode)
+            return p
+        pe = make("game.exe", b"MZ\x90\x00" + b"\0" * 60)
+        elf = make("tool", b"\x7fELF\x02\x01\x01" + b"\0" * 60, 0o755)
+        sh = make("run.sh", b"#!/bin/sh\necho hi\n", 0o755)
+        renamed_pe = make("looks-native", b"MZ\x90\x00")
+        missing = os.path.join(tmp, "missing.EXE")
+        check("binary header: MZ -> Proton", proton.needs_proton(pe) and proton.binary_kind(pe) == "pe")
+        check("binary header: \\x7fELF -> native", not proton.needs_proton(elf))
+        check("binary header: #! -> native", not proton.needs_proton(sh))
+        check("binary header wins over the extension", proton.needs_proton(renamed_pe))
+        check("unreadable file falls back to the extension", proton.needs_proton(missing)
+              and not proton.needs_proton(os.path.join(tmp, "missing-tool")))
+        check("per-port mode overrides detection",
+              proton.needs_proton(elf, "proton") and not proton.needs_proton(pe, "native"))
+
+    guard("binaries", binaries)
+
+    def vdf():
+        text = ('"libraryfolders"\n{\n  // a comment with "quotes"\n  "0"\n  {\n    "path"  "/a/b"  // trailing\n'
+                '    "apps" { "1" "2" }\n  }\n  "1" { "path" "/c d/e" }\n}\n')
+        parsed = proton.parse_vdf(text)
+        check("vdf parser reads nested blocks and skips // comments",
+              proton.vdf_get(parsed, "libraryfolders", "0", "path") == "/a/b"
+              and proton.vdf_get(parsed, "LIBRARYFOLDERS", "1", "path") == "/c d/e")
+        check("version parsing", proton._version_numbers("GE-Proton10-34") == (10, 34)
+              and proton._version_numbers("experimental-11.0-20261112-x86_64") == (11, 0)
+              and proton._version_numbers("proton-10.0-4b")[:2] == (10, 0))
+
+    guard("vdf", vdf)
+
+    def fixture_steam():
+        steam = os.path.join(tmp, "Steam")
+        lib2 = os.path.join(tmp, "Second Library")
+
+        def write(path, text, mode=0o644):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, mode)
+
+        write(os.path.join(steam, "steamapps", "libraryfolders.vdf"),
+              '"libraryfolders"\n{\n // libraries\n "0" { "path" "%s" }\n "1" { "path" "%s" }\n}\n' % (steam, lib2))
+        os.makedirs(os.path.join(lib2, "steamapps", "common"), exist_ok=True)
+
+        def make_proton(base, name, appid, version):
+            d = os.path.join(base, name)
+            write(os.path.join(d, "proton"), "#!/usr/bin/env python3\n# fake proton\n", 0o755)
+            write(os.path.join(d, "toolmanifest.vdf"),
+                  '"manifest"\n{\n  "version" "2"\n  "commandline" "/proton %%verb%%"\n'
+                  '  "require_tool_appid" "%s"\n}\n' % appid)
+            write(os.path.join(d, "version"), f"1700000000 {version}\n")
+            write(os.path.join(d, "files", "bin", "wineserver"), "#!/bin/sh\nexit 0\n", 0o755)
+            return d
+
+        make_proton(os.path.join(steam, "steamapps", "common"), "Proton - Experimental", "4183110",
+                          "experimental-11.0-20261112")
+        make_proton(os.path.join(lib2, "steamapps", "common"), "Proton 9.0", "1628350", "proton-9.0-4")
+        ge = make_proton(os.path.join(steam, "compatibilitytools.d"), "GE-Proton10-Fusion", "1628350", "GE-Proton10-34")
+        write(os.path.join(ge, "files", "lib", "wine", "x86_64-windows", "cmd.exe"), "MZ")
+        write(os.path.join(ge, "compatibilitytool.vdf"),
+              '"compatibilitytools"\n{\n "compat_tools"\n {\n  "GE-Proton10-Fusion" // internal\n  {\n'
+              '   "install_path" "."\n   "display_name" "GE-Proton10-Fusion"\n  }\n }\n}\n')
+        # A runtime resolved through its appmanifest's installdir, in the *second* library.
+        write(os.path.join(lib2, "steamapps", "appmanifest_1628350.acf"),
+              '"AppState"\n{\n "appid" "1628350"\n "name" "Steam Linux Runtime 3.0 (sniper)"\n'
+              ' "installdir" "SteamLinuxRuntime_sniper"\n}\n')
+        write(os.path.join(lib2, "steamapps", "common", "SteamLinuxRuntime_sniper", "_v2-entry-point"),
+              "#!/bin/sh\n", 0o755)
+        # SteamLinuxRuntime_4 is NOT installed in this fixture.
+        # A Triton-style "proton" on PATH and a look-alike folder without a manifest must both be ignored.
+        fake_bin = os.path.join(tmp, "bin")
+        write(os.path.join(fake_bin, "proton"), "#!/usr/bin/python3\nfrom triton.profiler.proton import main\n", 0o755)
+        write(os.path.join(steam, "steamapps", "common", "NotProton", "proton"), "#!/bin/sh\n", 0o755)
+
+        old_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = fake_bin + os.pathsep + old_path
+        try:
+            found = proton.discover_protons(roots=[os.path.realpath(steam)], system_dirs=())
+        finally:
+            os.environ["PATH"] = old_path
+        names = [p.name for p in found]
+        check("fixture: discovers Protons in every library and compatibilitytools.d",
+              set(names) == {"Proton - Experimental", "Proton 9.0", "GE-Proton10-Fusion"}, repr(names))
+        check("fixture: ignores a folder without a manifest or Wine and the Triton proton on PATH",
+              "NotProton" not in names and all(not p.script.startswith(fake_bin) for p in found))
+        by = {p.name: p for p in found}
+        check("fixture: require_tool_appid parsed", by["Proton - Experimental"].require_appid == "4183110"
+              and by["GE-Proton10-Fusion"].require_appid == "1628350")
+        sniper = by["Proton 9.0"].runtime
+        check("fixture: runtime resolved via appmanifest installdir in another library",
+              sniper is not None and sniper.present and sniper.entry_point.endswith(
+                  "Second Library/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point"),
+              str(sniper))
+        check("fixture: missing runtime reported", not by["Proton - Experimental"].runtime_ok)
+        check("fixture: ranking prefers a Proton whose runtime is installed (GE first, then 9.0)",
+              names[:2] == ["GE-Proton10-Fusion", "Proton 9.0"] and names[-1] == "Proton - Experimental",
+              repr(names))
+
+        # Command and environment
+        port = os.path.join(tmp, "ports", "demo")
+        os.makedirs(port)
+        game = os.path.join(tmp, "Game Folder")
+        os.makedirs(game)
+        s = Settings(proton_extra_env='DXVK_HUD=fps "FOO=a b"', proton_use_slr=True)
+        plan = proton.build_proton_command(
+            "/x/victory.exe", ["play", "Z:\\g\\game.exe"], settings=s, port_dir=port, workdir=port,
+            game_folder=game, workspace_root=os.path.dirname(port), flag_env={"VICTORY_BVH": "0"},
+            protons=found, nvidia=True, base_env={"PATH": "/usr/bin"})
+        ge_p = by["GE-Proton10-Fusion"]
+        check("command: SLR entry point wraps proton runinprefix (output captured)",
+              plan.argv[:5] == [sniper.entry_point, "--verb=waitforexitandrun", "--", ge_p.script,
+                                "runinprefix"] and plan.argv[5:] == ["/x/victory.exe", "play", "Z:\\g\\game.exe"],
+              repr(plan.argv))
+        check("command: a new prefix is prepared first through Proton's normal path",
+              plan.setup_argv is not None and plan.setup_argv[3:6] == [ge_p.script, "waitforexitandrun",
+                                                                       ge_p.noop_exe], repr(plan.setup_argv))
+        check("command: display argv is the port itself", plan.target_argv == plan.argv[5:], repr(plan.target_argv))
+        check("command: the setup step dumps Proton's environment to a file",
+              plan.setup_argv[-4:-1] == ["/c", "set", ">"] and plan.setup_argv[-1].startswith("Z:\\"),
+              repr(plan.setup_argv[-4:]))
+        check("command: no dump means no overrides -> classic launch", not proton.mark_prefix_ready(plan))
+        os.makedirs(os.path.join(port, "compatdata", "pfx"), exist_ok=True)
+        with open(os.path.join(port, "compatdata", "vicelauncher-env.txt"), "w") as f:
+            f.write("PATH=C:\\windows\r\nWINEDLLOVERRIDES=steam.exe=b;d3d11=n;dxgi=n;nvapi64=n\r\n=C:=C:\\\r\n")
+        check("command: setup records Proton's DLL overrides (DXVK/NVAPI) and applies them",
+              proton.mark_prefix_ready(plan) and plan.env["WINEDLLOVERRIDES"] == "steam.exe=b;d3d11=n;dxgi=n;nvapi64=n"
+              and not os.path.exists(os.path.join(port, "compatdata", "vicelauncher-env.txt")))
+
+        def rebuild(st, nv):
+            return proton.build_proton_command(
+                "/x/victory.exe", ["play", "Z:\\g\\game.exe"], settings=st, port_dir=port, workdir=port,
+                game_folder=game, workspace_root=os.path.dirname(port), flag_env={"VICTORY_BVH": "0"},
+                protons=found, nvidia=nv, base_env={"PATH": "/usr/bin"})
+        again = rebuild(s, True)
+        check("command: a prepared prefix skips the setup step and reuses the overrides",
+              again.setup_argv is None and "d3d11=n" in again.env.get("WINEDLLOVERRIDES", ""))
+        s_off = Settings(proton_extra_env=s.proton_extra_env, proton_use_slr=True, proton_enable_nvapi=False)
+        check("command: turning NVAPI off (or any Proton/DXVK switch) prepares the prefix again",
+              rebuild(s_off, True).setup_argv is not None)
+        classic = proton.build_proton_command(
+            "/x/a.exe", [], settings=Settings(proton_capture_output=False), port_dir=port, workdir=port,
+            game_folder=game, workspace_root=None, protons=found, nvidia=False, base_env={})
+        check("command: capture off launches like Steam (waitforexitandrun)",
+              classic.argv[4] == "waitforexitandrun" and classic.setup_argv is None, repr(classic.argv))
+        e = plan.env
+        mounts = e.get("STEAM_COMPAT_MOUNTS", "").split(":")
+        check("env: isolated per-port compatdata", e.get("STEAM_COMPAT_DATA_PATH") == os.path.join(port, "compatdata")
+              and os.path.isdir(os.path.join(port, "compatdata")))
+        check("env: app ids and install path", e.get("STEAM_COMPAT_APP_ID") == "0" and e.get("SteamAppId") == "0"
+              and e.get("SteamGameId") == "0" and e.get("STEAM_COMPAT_INSTALL_PATH") == port)
+        check("env: STEAM_COMPAT_MOUNTS lists game, workspace, port and compatdata",
+              all(x in mounts for x in (game, os.path.dirname(port), port, os.path.join(port, "compatdata"))),
+              e.get("STEAM_COMPAT_MOUNTS", ""))
+        check("env: NVAPI on for NVIDIA", e.get("PROTON_ENABLE_NVAPI") == "1" and e.get("PROTON_HIDE_NVIDIA_GPU") == "0")
+        check("env: extra env shell-split and flag env merged",
+              e.get("DXVK_HUD") == "fps" and e.get("FOO") == "a b" and e.get("VICTORY_BVH") == "0")
+        check("env: tool paths name Proton and the runtime",
+              e.get("STEAM_COMPAT_TOOL_PATHS") == f"{ge_p.path}:{sniper.path}")
+        check("plan label", plan.label.startswith("Proton · GE-Proton10-Fusion"), plan.label)
+
+        no_slr = proton.build_proton_command(
+            "/x/a.exe", [], settings=Settings(proton_use_slr=False, proton_enable_nvapi=False), port_dir=port,
+            workdir=port, game_folder=game, workspace_root=None, protons=found, nvidia=True, base_env={})
+        check("command: SLR disabled runs the proton script directly",
+              no_slr.argv == [ge_p.script, "runinprefix", "/x/a.exe"] and "PROTON_ENABLE_NVAPI" not in no_slr.env,
+              repr(no_slr.argv))
+        chosen = proton.pick_proton(Settings(proton_version=by["Proton 9.0"].path), found)
+        check("settings can pin a specific Proton", chosen is not None and chosen.name == "Proton 9.0")
+        os.environ["PATH"] = fake_bin
+        try:
+            proton.build_proton_command("/x/a.exe", [], settings=Settings(), port_dir=port, workdir=port,
+                                        game_folder=None, workspace_root=None, protons=[], base_env={})
+            check("no Proton, no umu-run, no wine -> clear error", False)
+        except RuntimeError as ex:
+            check("no Proton, no umu-run, no wine -> clear error", "install it" in str(ex).lower(), str(ex)[:80])
+        finally:
+            os.environ["PATH"] = old_path
+        check("find_tool never returns a 'proton' from PATH", proton.find_tool("proton") is None)
+
+    guard("proton fixture", fixture_steam)
+
+    def live_proton():
+        found = proton.discover_protons()
+        triton = os.path.realpath(os.path.expanduser("~/.local/bin/proton"))
+        check("live: discovered Protons are real Proton folders",
+              all(proton.is_valid_proton_dir(p.path) for p in found) and all(p.script != triton for p in found),
+              f"{len(found)} found")
+        for line in proton.describe(found):
+            lines.append("      " + line)
+        steam = proton.steam_roots()
+        if steam:
+            check("live: a Steam install with Proton has at least one Proton", len(found) > 0 or not any(
+                os.path.isdir(os.path.join(lib, "steamapps", "common")) and any(
+                    n.lower().startswith("proton") for n in os.listdir(os.path.join(lib, "steamapps", "common")))
+                for r in steam for lib in proton.library_folders(r)))
+        for p in found:
+            if p.require_appid in proton.KNOWN_RUNTIMES and p.runtime is not None and p.runtime.present:
+                check(f"live: {p.name} needs {p.require_appid} -> {p.runtime.name}",
+                      p.runtime.name == proton.KNOWN_RUNTIMES[p.require_appid]
+                      or os.path.isfile(p.runtime.entry_point))
+
+    guard("live proton", live_proton)
+
+    def classifier():
+        def c(code, out=""):
+            return failure_classifier.classify(code, out)
+        av = c(-1073741819)  # 0xC0000005 as a signed int, as .NET reports it
+        check("classify NTSTATUS access violation is the port", av.kind == "Port" and "access violation" in av.reason)
+        check("classify NTSTATUS unsigned form", c(0xC0000005).kind == "Port")
+        check("classify missing DLL is environment", c(0xC0000135).kind == "Environment")
+        panic = c(-1073740791, "thread 'main' panicked at src/x.rs:1:1\nnote: run with `RUST_BACKTRACE=1`")
+        check("classify Rust panic", panic.kind == "Port" and "panicked" in panic.reason)
+        check("classify Rust panic under Linux (SIGABRT)", c(-6, "panicked at x").reason.startswith("the port panicked"))
+        seg = c(139)
+        check("classify POSIX SIGSEGV (139)", seg.kind == "Port" and "SIGSEGV" in seg.reason, seg.reason)
+        check("classify Python's -11 as SIGSEGV", "SIGSEGV" in c(-11).reason)
+        check("classify SIGKILL as environment (OOM)", c(-9).kind == "Environment" and "SIGKILL" in c(137).reason)
+        vk = c(1, "\x1b[31merr:vulkan:wine_vkCreateInstance Failed to create instance, res=-9\x1b[0m")
+        check("classify Proton Vulkan failure as environment", vk.kind == "Environment" and "Vulkan" in vk.reason,
+              vk.reason)
+        pf = c(5, "wine: Unhandled page fault on read access to 0000000000000000 at address 0x140001000")
+        check("classify Wine page fault as the port", pf.kind == "Port" and "Proton" in pf.reason)
+        dll = c(1, "err:module:import_dll Library VCRUNTIME140.dll (which is needed by L\"Z:\\\\x.exe\") not found")
+        check("classify Wine missing DLL as environment", dll.kind == "Environment")
+        check("classify small exit code as the port stopping itself", c(3).kind == "Port")
+        check("classify unknown huge code offers an issue", c(0x12345678).offer_issue)
+        check("classifier strips ANSI", failure_classifier.strip("\x1b[1;31mred\x1b[0m") == "red")
+        check("tail keeps the last non-empty lines", failure_classifier.tail("a\n\nb\nc\n", 2) == "b\nc")
+
+    guard("classifier", classifier)
+
+    def reporter():
+        home = os.path.expanduser("~")
+        user = os.path.basename(home)
+        s = Settings(game_folder=os.path.join(home, "Games", "GTA VI"), workspace_root=os.path.join(home, "Games", "ports"))
+        e = Effort(id="demo", name="Demo", repo="x/demo")
+        raw = (f"open {s.game_folder}/x.rpf failed\n"
+               f"Z:{s.game_folder.replace('/', chr(92))}\\game.exe crashed\n"
+               f"z:{home.replace('/', chr(92))}\\.cache\\thing\n"
+               f"{s.workspace_root}/demo/app/victory.exe\n"
+               f"{home}/.local/share/ViceLauncher/logs\n")
+        out = error_reporter.sanitize(raw, e, s)
+        wine_home = proton.to_wine_path(home).lower()
+        check("sanitize replaces POSIX and Wine Z:\\ paths",
+              "<game folder>" in out and "<port folder>" in out and home not in out and wine_home not in out.lower()
+              and out.count("<game folder>") == 2, out.replace("\n", " | "))
+        check("sanitize removes the user name", (user not in out) if len(user) >= 3 else True, out.replace("\n", " | "))
+        url = error_reporter.issue_url("t", "b" * 3000)
+        check("issue url is truncated and encoded", "truncated" in url and " " not in url)
+
+    guard("reporter", reporter)
+
+    def workspace():
+        game = os.path.join(root, "drive", "Games", "GTA VI")
+        os.makedirs(game, exist_ok=True)
+        ws = paths.workspace(Settings(game_folder=game))
+        check("workspace defaults beside the game folder", ws == os.path.join(root, "drive", "Games", "ViceLauncher-ports"),
+              ws)
+        check("workspace never suggests /ViceLauncher/ports", not ws.startswith("/ViceLauncher"))
+        check("workspace falls back to the data folder without a game",
+              paths.workspace(Settings()) == os.path.join(paths.local_root(), "ports"))
+        check("workspace honours an explicit folder", paths.workspace(Settings(workspace_root="/x/y")) == "/x/y")
+
+    guard("workspace", workspace)
+
+    def system():
+        rig = system_info.detect()
+        lines.append(f"      rig: {rig.summary} · vendor={rig.gpu_vendor} · {rig.os}")
+        check("SystemInfo.detect finds a CPU, RAM and OS", rig.cpu != "Unknown CPU" and rig.ram_gb > 0 and rig.os != "")
+        if shutil.which("nvidia-smi") or os.path.isdir("/sys/class/drm"):
+            check("SystemInfo.detect finds the GPU", rig.gpu_name != "Unknown GPU" and rig.gpu_vendor != "Unknown",
+                  f"{rig.gpu_name} / {rig.gpu_vendor} / {rig.vram_gb} GB")
+        mon = system_monitor.SystemMonitor(rig.vram_gb)
+        mon.sample()
+        time.sleep(0.3)
+        mon.wait_for_gpu()
+        m = mon.sample()
+        lines.append(f"      sample: cpu={m.cpu_percent:.0f}% ram={m.ram_used_gb:.1f}/{m.ram_total_gb:.1f} GB "
+                     f"gpu={m.gpu_percent:.0f}% vram={m.vram_used_gb:.1f}/{m.vram_total_gb:.1f} GB")
+        check("SystemMonitor.sample reads CPU and RAM", 0 <= m.cpu_percent <= 100 and 0 < m.ram_used_gb < m.ram_total_gb)
+        if rig.gpu_vendor in ("NVIDIA", "AMD"):
+            check("SystemMonitor.sample reads VRAM", m.vram_total_gb > 0 and m.vram_used_gb >= 0,
+                  f"{m.vram_used_gb:.2f}/{m.vram_total_gb:.2f}")
+        t0 = time.monotonic()
+        for _ in range(5):
+            mon.sample()
+        check("SystemMonitor.sample never blocks", time.monotonic() - t0 < 0.25, f"{time.monotonic() - t0:.3f}s")
+        mon.dispose()
+
+    guard("system", system)
+
+    def process():
+        # Streaming, stdin closing and process-group kill on a real child.
+        got = []
+        code = launcher.run(["sh", "-c", "read a; echo got:$a; echo err 1>&2; exit 3"], tmp, None, got.append,
+                            stdin="yes")
+        check("runner streams stdout+stderr and feeds stdin", code == 3 and "got:yes" in got and "err" in got, repr(got))
+        from .cancel import CancelToken, OperationCancelled
+        token = CancelToken()
+        started = []
+
+        def on_started(r):
+            started.append(r)
+
+        import threading
+        threading.Timer(0.5, token.cancel).start()
+        t0 = time.monotonic()
+        try:
+            launcher.run(["sh", "-c", "sleep 30 & sleep 30; wait"], tmp, None, lambda _l: None, token, on_started)
+            check("cancel stops the whole process group", False, "no cancel raised")
+        except OperationCancelled:
+            pid = started[0].proc.pid if started else None
+            time.sleep(0.3)
+            alive = False
+            if pid is not None:
+                try:
+                    os.killpg(pid, 0)
+                    alive = True
+                except OSError:
+                    alive = False
+            check("cancel stops the whole process group", not alive and time.monotonic() - t0 < 5,
+                  f"{time.monotonic() - t0:.1f}s alive={alive}")
+
+    guard("process", process)
+
+    def purge_scope():
+        from .purge import purge_workspace
+        ws = os.path.join(root, "purge-ws")
+        os.makedirs(os.path.join(ws, "port-a"))
+        with open(os.path.join(ws, "port-a", "state.json"), "w") as f:
+            json.dump({"phase": "Ready"}, f)
+        os.makedirs(os.path.join(ws, "my-stuff"))
+        purge_workspace(ws)
+        check("purge removes ports only, never unrelated folders",
+              not os.path.exists(os.path.join(ws, "port-a")) and os.path.isdir(os.path.join(ws, "my-stuff")))
+
+    guard("purge", purge_scope)
+
+    shutil.rmtree(root, ignore_errors=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+    lines.append("")
+    lines.append("ALL PASS" if failures == 0 else f"{failures} FAILED")
+    os.makedirs(paths.local_root(), exist_ok=True)
+    with open(paths.selftest_log(), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    sys.stdout.write("\n".join(lines) + "\n")
+    return failures

@@ -1,0 +1,262 @@
+"""Dark and Light palettes from Theme/Dark.xaml and Theme/Light.xaml, applied as one GTK CSS provider."""
+
+from __future__ import annotations
+
+from gi.repository import Gdk, Gtk
+
+DARK = {
+    "window": "#111316", "panel": "#171A1E", "panel2": "#1D2126", "line": "#2A2F36",
+    "text": "#E6E8EA", "muted": "#9AA2AD", "accent": "#7B5CFF", "accent_text": "#FFFFFF",
+    "success": "#4F9E6A", "danger": "#D2554A", "warn": "#C9A227", "nvidia": "#76B900", "amd": "#F05252",
+    "progress": ("#7B5CFF 0%", "#B44BE4 38%", "#F2508C 70%", "#F6C67C 100%"),
+    "outline": ("#8468FF 0%", "#C64BEC 38%", "#FF4F8B 70%", "#FFBE66 100%"),
+    "rail": ("#7B5CFF 0%", "#F6C67C 100%"),
+}
+
+LIGHT = {
+    "window": "#F7F7F5", "panel": "#FFFFFF", "panel2": "#F0F0ED", "line": "#E2E2DD",
+    "text": "#14161A", "muted": "#6B7280", "accent": "#5B3FE0", "accent_text": "#FFFFFF",
+    "success": "#2F7D4F", "danger": "#B23B30", "warn": "#8A6A12", "nvidia": "#4C7A00", "amd": "#B42318",
+    "progress": ("#6A4BF0 0%", "#A13BD0 38%", "#DD3C78 70%", "#D89A45 100%"),
+    "outline": ("#5B3FE0 0%", "#B03BD6 38%", "#E82E70 70%", "#D08A35 100%"),
+    "rail": ("#6A4BF0 0%", "#D89A45 100%"),
+}
+
+SANS = '"Inter", "Cantarell", "Noto Sans", "Segoe UI", sans-serif'
+MONO = '"JetBrains Mono", "Cascadia Mono", "Fira Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace'
+
+_provider: Gtk.CssProvider | None = None
+_dark = True
+_listeners = []
+errors: list = []
+
+
+def palette() -> dict:
+    return DARK if _dark else LIGHT
+
+
+def is_dark() -> bool:
+    return _dark
+
+
+def color(key: str) -> Gdk.RGBA:
+    rgba = Gdk.RGBA()
+    rgba.parse(palette()[key])
+    return rgba
+
+
+def css(p: dict) -> str:
+    prog = ", ".join(p["progress"])
+    outline = ", ".join(p["outline"])
+    rail = ", ".join(p["rail"])
+    return f"""
+window.vl, window.vl.background, window.vl > .background {{
+  background-color: {p['window']}; color: {p['text']}; font-family: {SANS}; font-size: 13px;
+}}
+window.vl headerbar {{
+  background: {p['window']}; color: {p['text']}; border-bottom: 1px solid {p['line']};
+  box-shadow: none; min-height: 56px; padding: 0 10px;
+}}
+window.vl headerbar windowcontrols button {{ color: {p['muted']}; }}
+window.vl label {{ color: inherit; }}
+window.vl .muted, window.vl label.muted {{ color: {p['muted']}; }}
+window.vl .text {{ color: {p['text']}; }}
+window.vl .accent-text {{ color: {p['accent']}; }}
+window.vl .warn-text {{ color: {p['warn']}; }}
+window.vl .danger-text {{ color: {p['danger']}; }}
+window.vl .success-text {{ color: {p['success']}; }}
+window.vl .nvidia-text {{ color: {p['nvidia']}; }}
+window.vl .amd-text {{ color: {p['amd']}; }}
+window.vl .h1 {{ font-size: 24px; font-weight: 600; }}
+window.vl .h2 {{ font-size: 11px; font-weight: 600; color: {p['muted']}; }}
+window.vl .h-big {{ font-size: 19px; font-weight: 600; }}
+window.vl .meta {{ font-size: 11.5px; color: {p['muted']}; }}
+window.vl .small {{ font-size: 11px; }}
+window.vl .tiny {{ font-size: 10.5px; }}
+window.vl .colhead {{ font-size: 9.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .field {{ font-size: 10.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .mono {{ font-family: {MONO}; font-size: 11px; }}
+window.vl .mono12 {{ font-family: {MONO}; font-size: 12px; }}
+window.vl .bold {{ font-weight: 700; }}
+window.vl .semibold {{ font-weight: 600; }}
+window.vl .bigvalue {{ font-size: 26px; font-weight: 600; }}
+window.vl .brand {{ font-size: 13px; font-weight: 700; }}
+window.vl .brand-sub {{ font-size: 10px; font-weight: 600; color: {p['muted']}; }}
+
+/* buttons */
+window.vl button {{
+  font-family: {SANS}; font-size: 13px; border-radius: 8px; padding: 8px 16px; min-height: 0;
+  box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline: none;
+  transition: background-color 120ms ease-out, opacity 120ms ease-out, color 120ms ease-out;
+}}
+window.vl button:disabled {{ opacity: 0.38; }}
+window.vl button.secondary {{ background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; }}
+window.vl button.secondary:hover {{ background: {p['line']}; }}
+window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 5px 8px; }}
+window.vl button.ghost:hover {{ color: {p['text']}; background: {p['panel']}; }}
+window.vl button.ghost.sortable {{ padding: 0; font-size: 9.5px; font-weight: 600; background: transparent; }}
+window.vl .primary-ring {{
+  background-image: linear-gradient(90deg, {outline}); border-radius: 9px; padding: 2px;
+}}
+window.vl .primary-ring.disabled {{ opacity: 0.45; }}
+window.vl .primary-ring > button {{
+  background: {p['panel']}; color: {p['text']}; font-weight: 600; border: none; border-radius: 7px;
+  padding: 9px 22px;
+}}
+window.vl .primary-ring > button:hover {{ background: {p['panel2']}; }}
+window.vl .primary-ring > button:active {{ background: {p['line']}; }}
+window.vl .primary-ring > button:disabled {{ color: {p['muted']}; opacity: 1; }}
+window.vl .primary-ring.big > button {{ padding: 10px 24px; font-size: 13.5px; min-width: 90px; }}
+
+/* segmented toggle */
+window.vl .segmented {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 2px; }}
+window.vl .segmented button {{
+  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: 3px;
+  padding: 4px 10px; font-size: 11.5px; box-shadow: none; min-height: 0;
+}}
+window.vl .segmented button:hover {{ background: {p['panel2']}; }}
+window.vl .segmented button:checked {{
+  background: {p['panel2']}; color: {p['text']}; border-color: {p['line']}; font-weight: 600;
+}}
+
+/* check boxes */
+window.vl checkbutton {{ color: {p['text']}; padding: 0; }}
+window.vl checkbutton check {{
+  background: transparent; border: 1px solid {p['line']}; border-radius: 3px; min-width: 14px;
+  min-height: 14px; margin: 0 9px 0 0; box-shadow: none; color: transparent;
+}}
+window.vl checkbutton check:checked {{
+  background-color: {p['accent']}; border-color: {p['accent']}; color: {p['accent_text']};
+}}
+window.vl checkbutton:disabled {{ opacity: 0.45; }}
+
+/* progress */
+window.vl progressbar trough {{ background: {p['panel2']}; border: none; border-radius: 3px; min-height: 6px; }}
+window.vl progressbar progress {{
+  background-color: transparent; background-image: linear-gradient(90deg, {prog});
+  border: none; border-radius: 3px; min-height: 6px; margin: 0; min-width: 0;
+}}
+window.vl progressbar.thin trough, window.vl progressbar.thin progress {{ min-height: 3px; }}
+window.vl progressbar.bar4 trough, window.vl progressbar.bar4 progress {{ min-height: 4px; }}
+
+/* entries and text */
+window.vl entry {{
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 3px;
+  font-family: {MONO}; font-size: 11.5px; box-shadow: none; min-height: 26px; padding: 0 6px;
+  caret-color: {p['text']}; outline: none;
+}}
+window.vl entry:focus-within {{ border-color: {p['accent']}; }}
+window.vl entry:disabled {{ opacity: 0.5; }}
+window.vl textview.log, window.vl textview.log text {{
+  background-color: {p['panel2']}; color: {p['muted']}; font-family: {MONO}; font-size: 11px;
+}}
+window.vl textview.console, window.vl textview.console text {{
+  background-color: {p['window']}; color: {p['text']}; font-family: {MONO}; font-size: 12.5px;
+}}
+window.vl textview.notes, window.vl textview.notes text {{
+  background-color: {p['panel2']}; color: {p['text']}; font-family: {MONO}; font-size: 11.5px;
+}}
+window.vl .logframe {{ border: 1px solid {p['line']}; border-radius: 3px; background: {p['panel2']}; }}
+window.vl selection, window.vl text selection {{ background-color: alpha({p['accent']}, 0.45); color: {p['text']}; }}
+
+window.vl scrollbar {{ background: transparent; border: none; }}
+window.vl scrollbar slider {{ background: {p['line']}; border-radius: 3px; min-width: 6px; min-height: 6px; border: none; }}
+window.vl scrollbar slider:hover {{ background: {p['muted']}; }}
+
+/* port table */
+window.vl list.ports, window.vl list.ports > row {{ background: transparent; }}
+window.vl list.ports > row {{
+  border-radius: 4px; margin: 1px 0; padding: 0; min-height: 36px; outline: none; box-shadow: none;
+}}
+window.vl list.ports > row:hover {{ background: {p['panel']}; }}
+window.vl list.ports > row:selected {{ background: {p['panel2']}; box-shadow: inset 0 0 0 1px {p['line']}; color: {p['text']}; }}
+window.vl list.ports > row .rail {{ min-width: 3px; border-radius: 2px; margin: 7px 0; background: transparent; }}
+window.vl list.ports > row:selected .rail {{ background-image: linear-gradient(180deg, {rail}); }}
+window.vl .tablehead {{ border-bottom: 1px solid {p['line']}; }}
+window.vl .rowchip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 0 4px; }}
+window.vl .rowchip label {{ font-size: 8.5px; font-weight: 700; }}
+window.vl .chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 2px 7px; }}
+window.vl .chip label {{ font-family: {MONO}; font-size: 10.5px; color: {p['muted']}; }}
+window.vl .runtime-chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 3px 9px; }}
+window.vl .runtime-chip label {{ font-family: {MONO}; font-size: 11px; }}
+window.vl .dot {{ min-width: 6px; min-height: 6px; border-radius: 3px; background: {p['muted']}; }}
+window.vl .dot.success {{ background: {p['success']}; }}
+window.vl .dot.danger {{ background: {p['danger']}; }}
+window.vl .dot.warn {{ background: {p['warn']}; }}
+window.vl .dot.muted {{ background: {p['muted']}; }}
+
+/* detail pane */
+window.vl .divider {{ background: {p['line']}; min-height: 1px; }}
+window.vl .vdivider {{ background: {p['line']}; min-width: 1px; }}
+window.vl .band {{ border-top: 1px solid {p['line']}; border-bottom: 1px solid {p['line']}; padding: 14px 0; }}
+window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
+window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
+window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
+window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: 4px; padding: 11px 14px; }}
+window.vl .warn-tri {{ color: {p['warn']}; font-size: 15px; }}
+window.vl .statusbar {{ border-top: 1px solid {p['line']}; min-height: 32px; padding: 0 18px; }}
+window.vl .graphs {{ border-left: 1px solid {p['line']}; }}
+window.vl .graphcard {{ border-bottom: 1px solid {p['line']}; padding: 12px 16px 14px 16px; }}
+window.vl .consolehead {{ border-bottom: 1px solid {p['line']}; padding: 14px 18px; }}
+window.vl .footer {{ border-top: 1px solid {p['line']}; padding: 12px 18px; }}
+window.vl .stepnum {{
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 11px; min-width: 22px; min-height: 22px;
+  font-size: 11px; font-weight: 700;
+}}
+
+/* dropdowns and popovers */
+window.vl dropdown > button, window.vl dropdown button.combo {{
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 4px 10px;
+}}
+popover.background > contents, popover > contents {{
+  background-color: {p['panel']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 6px;
+}}
+popover listview > row:selected, popover list > row:selected {{ background: {p['panel2']}; }}
+tooltip.background, tooltip {{ background-color: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; }}
+"""
+
+
+def _on_error(_provider, section, error):
+    try:
+        loc = section.get_start_location()
+        errors.append(f"line {loc.lines + 1}: {error.message}")
+    except Exception:  # noqa: BLE001
+        errors.append(str(error))
+
+
+def install(dark: bool) -> None:
+    """Loads the palette once per display; call again to switch themes live."""
+    global _provider, _dark
+    _dark = dark
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    if _provider is None:
+        _provider = Gtk.CssProvider()
+        _provider.connect("parsing-error", _on_error)
+        Gtk.StyleContext.add_provider_for_display(display, _provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    _provider.load_from_string(css(palette()))
+    settings = Gtk.Settings.get_default()
+    if settings is not None:
+        try:
+            if settings.find_property("gtk-interface-color-scheme") is not None:
+                settings.set_property("gtk-interface-color-scheme",
+                                      Gtk.InterfaceColorScheme.DARK if dark else Gtk.InterfaceColorScheme.LIGHT)
+            else:
+                settings.set_property("gtk-application-prefer-dark-theme", dark)
+        except Exception:  # noqa: BLE001
+            pass
+    for cb in list(_listeners):
+        try:
+            cb(dark)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def on_change(cb) -> None:
+    _listeners.append(cb)
+
+
+def off_change(cb) -> None:
+    if cb in _listeners:
+        _listeners.remove(cb)
