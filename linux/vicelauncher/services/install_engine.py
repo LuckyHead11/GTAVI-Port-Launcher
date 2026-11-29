@@ -369,9 +369,18 @@ class InstallEngine:
                     previous = f.read().strip()
         except OSError:
             previous = ""
-        if previous and previous != current and os.path.isdir(os.path.join(app, "target")):
+        target = os.path.join(app, "target")
+        if not os.path.isdir(target):
+            pass
+        elif not previous:
+            # A cache from a build this version never recorded: its compiler is unknown, and cargo
+            # refuses such artifacts ("compiled by an incompatible version of rustc"). One clean
+            # rebuild is cheaper than the failure it causes.
+            log("Clearing a build cache left by an older launcher, so the toolchain is known.")
+            fs_util.delete_tree(target)
+        elif previous != current:
             log(f"Rust changed from {previous} to {current}; clearing the old build cache first.")
-            fs_util.delete_tree(os.path.join(app, "target"))
+            fs_util.delete_tree(target)
         try:
             with open(marker, "w", encoding="utf-8") as f:
                 f.write(current + "\n")
@@ -454,6 +463,12 @@ class InstallEngine:
                     "another compiler. Clearing target/ and building once more.")
                 fs_util.delete_tree(os.path.join(app, "target"))
                 code = build(args)
+                if code != 0 and is_stale_toolchain(last_lines):
+                    raise RuntimeError(
+                        "Cargo still found artifacts from another compiler after the cache was cleared. "
+                        f"Delete {os.path.join(app, 'target')} by hand and press Retry install; if that "
+                        "keeps failing, the Rust toolchain itself is broken (rustup toolchain install "
+                        "--force stable).")
             return code
 
         if kind == "cargo":
