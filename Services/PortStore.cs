@@ -18,7 +18,7 @@ public static class PortStore
     };
 
     /// <summary>Writes beside the target and swaps, so a crash mid-write cannot truncate the file.</summary>
-    private static void WriteAtomic(string path, string json)
+    internal static void WriteAtomic(string path, string json)
     {
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(tmp, json);

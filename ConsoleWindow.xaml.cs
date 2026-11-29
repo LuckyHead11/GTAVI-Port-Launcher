@@ -111,6 +111,8 @@ public partial class ConsoleWindow : Window
 
     private void Tick(double initialRamGb)
     {
+        if (WindowState == WindowState.Minimized) return;
+
         var m = _monitor.Sample();
         var ramTotal = m.RamTotalGb > 0 ? m.RamTotalGb : initialRamGb;
 

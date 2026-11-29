@@ -151,7 +151,8 @@ public static class Hardlinker
         {
             var path = Path.Combine(dir, stamp.Rel);
             var info = new FileInfo(path);
-            if (!info.Exists || info.Length != stamp.Size || info.LastWriteTimeUtc.Ticks != stamp.Mtime)
+            if (!info.Exists || info.Length != stamp.Size ||
+                Math.Abs(info.LastWriteTimeUtc.Ticks - stamp.Mtime) > TimeSpan.FromSeconds(2).Ticks)
                 changed.Add(stamp.Rel);
         }
         return changed;

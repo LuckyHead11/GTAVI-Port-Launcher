@@ -80,10 +80,7 @@ public static class PortTools
         Directory.CreateDirectory(dir);
 
         var path = PrefsFile(s, id);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(prefs, Json));
-        if (File.Exists(path)) File.Replace(tmp, path, null);
-        else File.Move(tmp, path);
+        PortStore.WriteAtomic(path, JsonSerializer.Serialize(prefs, Json));
     }
 
     /// <summary>Carries the shared save folder across when the output folder is changed.</summary>

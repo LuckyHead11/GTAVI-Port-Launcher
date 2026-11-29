@@ -214,9 +214,6 @@ public static class RunnerCatalog
 
     private static void WriteAtomic(string path, string text)
     {
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        if (File.Exists(path)) File.Replace(tmp, path, null);
-        else File.Move(tmp, path);
+        PortStore.WriteAtomic(path, text);
     }
 }

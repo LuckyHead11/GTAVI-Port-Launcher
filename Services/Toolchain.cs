@@ -214,7 +214,7 @@ public static class Toolchain
             using var p = Process.Start(psi);
             if (p is null) return "";
             var text = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-            p.WaitForExit(10000);
+            p.WaitForExit(30000);
             return text;
         }
         catch
@@ -492,8 +492,10 @@ public static class Toolchain
             };
             using var p = Process.Start(psi);
             if (p is null) return false;
-            p.WaitForExit(5000);
-            return p.HasExited && p.ExitCode == 0;
+            // A first run of a freshly installed toolchain can take 5-15 s behind an antivirus scan;
+            // a process still starting is not a missing toolchain.
+            if (!p.WaitForExit(30000)) return true;
+            return p.ExitCode == 0;
         }
         catch
         {

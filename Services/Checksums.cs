@@ -119,7 +119,7 @@ public static class Checksums
         try
         {
             return Directory.EnumerateDirectories(platform)
-                .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(d => Version.TryParse(Path.GetFileName(d), out var v) ? v : new Version(0, 0))
                 .Select(d => Path.Combine(d, "MpCmdRun.exe"))
                 .FirstOrDefault(File.Exists);
         }

@@ -118,7 +118,7 @@ internal sealed class PdhGpu : IDisposable
         var engine = PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _engineCounter);
         var memory = PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out _memoryCounter);
 
-        _ready = engine == 0 || memory == 0;
+        _ready = engine == 0 && memory == 0;
         PdhCollectQueryData(_query);
     }
 

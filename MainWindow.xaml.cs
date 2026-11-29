@@ -2333,6 +2333,17 @@ public partial class MainWindow : Window
 
             _console?.MarkStopped();
         }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            // AppLocker, antivirus or a 32-bit exe on ARM: Windows refused the start before the port ran.
+            AppendLog("Windows refused to start it: " + ex.Message);
+            _logVisible = true;
+            RefreshLogBox();
+            StatusText.Text = "Windows refused to start " + effort.Name + ": " + ex.Message;
+            AppendLog("That is a permission, policy or architecture problem on this PC, not a launcher bug. " +
+                      "An antivirus or AppLocker rule can block it; so can running an x86 build on ARM.");
+            _console?.MarkFinished(-1);
+        }
         catch (Exception ex)
         {
             AppendLog("Could not start: " + ex.Message);

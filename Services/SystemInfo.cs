@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -82,10 +83,18 @@ public static class SystemInfo
 
     private static (string Name, int VramGb) BestGpu()
     {
-        // The active adapter is the one Windows lists first; the class key keeps cards that were
-        // replaced, so scanning it for "the biggest" hands back the wrong GPU on an upgraded machine.
-        var active = ActiveAdapter();
-        if (active.Name is not null) return (active.Name, active.VramGb);
+        // Prefer a discrete card among the adapters Windows has loaded, not simply Video0: on a
+        // laptop Video0 is the integrated GPU, which would make every NVIDIA/AMD port look like a
+        // "poor match" and report 0 GB of VRAM. The class key keeps cards that were replaced, so it
+        // is only the fallback.
+        var adapters = ActiveAdapters();
+        if (adapters.Count > 0)
+        {
+            var pick = adapters.Where(a => a.Discrete).OrderByDescending(a => a.Bytes).FirstOrDefault();
+            if (pick.Name is null) pick = adapters.OrderByDescending(a => a.Bytes).FirstOrDefault();
+            if (pick.Name is not null)
+                return (pick.Name, pick.Bytes > 1 ? (int)Math.Round(pick.Bytes / 1024.0 / 1024 / 1024) : 0);
+        }
 
         var bestName = "Unknown GPU";
         long bestBytes = 0;
@@ -133,31 +142,61 @@ public static class SystemInfo
         return (bestName, bestBytes > 1 ? (int)Math.Round(bestBytes / 1024.0 / 1024 / 1024) : 0);
     }
 
-    private static (string? Name, int VramGb) ActiveAdapter()
+    /// <summary>Every adapter Windows has actually loaded, with its dedicated memory and kind.</summary>
+    private static List<(string? Name, long Bytes, bool Discrete)> ActiveAdapters()
     {
+        var found = new List<(string? Name, long Bytes, bool Discrete)>();
+        const string prefix = @"\Registry\Machine\";
         try
         {
             using var map = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\VIDEO");
-            if (map?.GetValue(@"\Device\Video0") is not string path) return (null, 0);
+            if (map is null) return found;
 
-            const string prefix = @"\Registry\Machine\";
-            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return (null, 0);
+            for (var i = 0; i < 8; i++)
+            {
+                if (map.GetValue(@"\Device\Video" + i) is not string path) continue;
+                if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
 
-            using var key = Registry.LocalMachine.OpenSubKey(path.Substring(prefix.Length));
-            var name = (key?.GetValue("DriverDesc") as string)?.Trim();
-            if (string.IsNullOrWhiteSpace(name)) return (null, 0);
+                try
+                {
+                    using var key = Registry.LocalMachine.OpenSubKey(path.Substring(prefix.Length));
+                    var name = (key?.GetValue("DriverDesc") as string)?.Trim();
+                    if (string.IsNullOrWhiteSpace(name)) continue;
 
-            long bytes = 0;
-            if (key!.GetValue("HardwareInformation.qwMemorySize") is long qw) bytes = qw;
-            else if (key.GetValue("HardwareInformation.MemorySize") is byte[] raw && raw.Length >= 8)
-                bytes = BitConverter.ToInt64(raw, 0);
+                    long bytes = 0;
+                    if (key!.GetValue("HardwareInformation.qwMemorySize") is long qw) bytes = qw;
+                    else if (key.GetValue("HardwareInformation.MemorySize") is byte[] raw && raw.Length >= 8)
+                        bytes = BitConverter.ToInt64(raw, 0);
 
-            return (name, bytes > 1 ? (int)Math.Round(bytes / 1024.0 / 1024 / 1024) : 0);
+                    found.Add((name, bytes, IsDiscrete(name)));
+                }
+                catch
+                {
+                    // one unreadable adapter should not cost us the others
+                }
+            }
         }
         catch
         {
-            return (null, 0);
+            // the whole map can be missing on a remote desktop session
         }
+        return found;
+    }
+
+    /// <summary>A card with its own memory, as opposed to an Intel/AMD integrated GPU.</summary>
+    private static bool IsDiscrete(string name)
+    {
+        if (name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return true;
+        if (name.Contains("Intel", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("AMD", StringComparison.OrdinalIgnoreCase))
+        {
+            // "AMD Radeon(TM) Graphics" and "Radeon Vega 8" are APUs; "Radeon RX 9060 XT" is a card.
+            return !(name.Contains("Graphics", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Vega", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("APU", StringComparison.OrdinalIgnoreCase));
+        }
+        return false;
     }
 
     private static string Vendor(string gpu)

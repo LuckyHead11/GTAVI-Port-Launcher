@@ -62,6 +62,15 @@ public partial class SettingsWindow : Window
         _ready = true;
     }
 
+    /// <summary>Round-trip parse, so a Thai or Hijri default calendar cannot change the year.</summary>
+    private DateTime? LastCheckUtc()
+    {
+        return DateTime.TryParse(_settings.LastCheckUtc, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed.ToUniversalTime()
+            : (DateTime?)null;
+    }
+
     private void FillHardware()    {
         HwPanel.Children.Clear();
 
@@ -71,23 +80,24 @@ public partial class SettingsWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            row.Children.Add(new TextBlock
+            var label = new TextBlock
             {
                 Text = line.Label,
                 FontSize = 10.5,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),
                 VerticalAlignment = VerticalAlignment.Center
-            });
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            row.Children.Add(label);
 
             var value = new TextBlock
             {
                 Text = line.Value,
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = (System.Windows.Media.Brush)FindResource(line.Warn ? "WarnBrush" : "TextBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             };
+            value.SetResourceReference(TextBlock.ForegroundProperty, line.Warn ? "WarnBrush" : "TextBrush");
             Grid.SetColumn(value, 1);
             row.Children.Add(value);
 
@@ -132,9 +142,10 @@ public partial class SettingsWindow : Window
 
     private void UpdateLastCheck()
     {
-        LastCheckText.Text = string.IsNullOrWhiteSpace(_settings.LastCheckUtc)
-            ? "never checked"
-            : "last checked " + MainWindow.Ago(DateTime.Parse(_settings.LastCheckUtc).ToUniversalTime());
+        var checkedUtc = LastCheckUtc();
+        LastCheckText.Text = checkedUtc is { } when
+            ? "last checked " + MainWindow.Ago(when)
+            : "never checked";
     }
 
     private void Mode_Checked(object sender, RoutedEventArgs e)
