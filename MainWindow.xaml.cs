@@ -1005,12 +1005,22 @@ public partial class MainWindow : Window
     {
         if (_effort is null || _recipe is null) return;
 
-        new PortToolsWindow(_settings, _effort, _recipe, _scan, _state,
-            line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
-            _busy || _running)
+        try
         {
-            Owner = this
-        }.ShowDialog();
+            new PortToolsWindow(_settings, _effort, _recipe, _scan, _state,
+                line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
+                _busy || _running)
+            {
+                Owner = this
+            }.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            // A window that fails to build must not look like a crash of the whole launcher.
+            DebugLog.Write("error", "tools window: " + ex);
+            StatusText.Text = "Could not open Tools: " + ex.Message;
+            AppendLog("Could not open Tools: " + ex.Message);
+        }
 
         BuildDetail();
     }

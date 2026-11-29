@@ -397,44 +397,44 @@
       <Setter.Value>
         <ControlTemplate TargetType="ComboBox">
           <Grid>
+            <Border x:Name="Chrome" Background="{DynamicResource Panel2Brush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"/>
+            <!-- The click surface. Its template holds no bindings of its own: reaching the ComboBox
+                 from inside it needed RelativeSource AncestorType, which cannot be resolved from a
+                 template string on every machine. Everything below uses TemplateBinding instead. -->
             <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
+                          Background="Transparent" BorderThickness="0"
                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
-                  <Border x:Name="Chrome" Background="{DynamicResource Panel2Brush}"
-                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4">
-                    <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="22"/>
-                      </Grid.ColumnDefinitions>
-                      <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"
-                                        Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                        ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
-                      <Path Grid.Column="1" Data="M0,0 L7,0 L3.5,4 Z" Fill="{DynamicResource MutedBrush}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Grid>
-                  </Border>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                      <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/>
-                    </Trigger>
-                  </ControlTemplate.Triggers>
+                  <Border Background="Transparent"/>
                 </ControlTemplate>
               </ToggleButton.Template>
             </ToggleButton>
+
+            <ContentPresenter Margin="9,0,26,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                              Content="{TemplateBinding SelectionBoxItem}"
+                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+            <Path Data="M0,0 L7,0 L3.5,4 Z" Fill="{DynamicResource MutedBrush}"
+                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"
+                  IsHitTestVisible="False"/>
 
             <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
                    AllowsTransparency="True" PopupAnimation="Fade" Focusable="False">
               <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                       BorderThickness="1" CornerRadius="4" Margin="0,4,0,0"
-                      MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                      MinWidth="{TemplateBinding ActualWidth}">
                 <ScrollViewer MaxHeight="240">
                   <ItemsPresenter/>
                 </ScrollViewer>
               </Border>
             </Popup>
           </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
