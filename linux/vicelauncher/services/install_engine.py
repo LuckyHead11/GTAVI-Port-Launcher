@@ -444,6 +444,7 @@ class InstallEngine:
         target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
         log("Build toolchain: " + toolchain.build_env_note(cargo, app))
         self._clear_if_toolchain_changed(app, cargo, log)
+        target_root = os.path.join(app, "target")
 
         last_lines: List[str] = []
 
@@ -460,15 +461,17 @@ class InstallEngine:
 
         def build_or_clear(args: List[str]) -> int:
             """A cache cargo refuses — another compiler, or one it cannot read — is dropped and retried once."""
+            nonlocal target_root
+
             code = build(args)
             if code != 0 and is_stale_toolchain(last_lines):
                 # "compiled by <unknown rustc version>" is not a version mismatch: the .rmeta is
-                # unreadable, which is what a build that ran out of disk space leaves behind.
+                # unreadable, which is what a build that ran out of space leaves behind.
                 corrupt = any("unknown rustc version" in line for line in last_lines)
                 cause = ("the cache is unreadable, which a build that ran out of space leaves behind"
                          if corrupt else "its artifacts are from another compiler")
-                log(f"Cargo will not reuse this build cache: {cause}. Clearing target/ and trying once more.")
-                fs_util.delete_tree(os.path.join(app, "target"))
+                log(f"Cargo will not reuse this build cache: {cause}. Clearing it and trying once more.")
+                fs_util.delete_tree(target_root)
 
                 free = fs_util.free_gb(self.port_dir)
                 if 0 <= free < 10:
@@ -476,6 +479,16 @@ class InstallEngine:
                         f"After clearing the build cache {self.port_dir} has {free:.1f} GB free, and a "
                         "release build of this port needs about 15 GB. Nothing was lost; free some space "
                         "or move the ports folder in Settings, then press Retry install.")
+
+                # A cache can survive being cleared — a link, an odd mount, a file that could not be
+                # removed — so the retry writes somewhere that never held these artifacts at all.
+                fresh = os.path.join(self.port_dir, "build-target")
+                if os.path.isdir(fresh):
+                    fs_util.delete_tree(fresh)
+                os.makedirs(fresh, exist_ok=True)
+                env["CARGO_TARGET_DIR"] = fresh
+                target_root = fresh
+                log("Building in a new target folder: " + fresh)
 
                 code = build(args)
                 if code != 0 and is_stale_toolchain(last_lines):
@@ -504,7 +517,7 @@ class InstallEngine:
             if code != 0:
                 raise RuntimeError(f"cargo exited with {code}. See the log.")
             if windows:
-                self._publish_windows_build(app, os.path.join(app, "target", "release"), log)
+                self._publish_windows_build(target_root, os.path.join(app, "target", "release"), log)
             return
 
         # setup-cmd: the Windows recipe runs Setup.cmd. On Linux a setup.sh wins; otherwise do what
@@ -548,8 +561,8 @@ class InstallEngine:
             raise RuntimeError(f"cargo exited with {code}. See the log.")
 
         runtime = os.path.join(self.port_dir, "runtime")
-        out_dir = os.path.join(app, "target", toolchain.WINDOWS_TARGET if windows else "", "release")
-        copied = self._publish_windows_build(app, runtime, log) if windows else self._copy_native(out_dir, runtime)
+        out_dir = os.path.join(target_root, toolchain.WINDOWS_TARGET if windows else "", "release")
+        copied = self._publish_windows_build(target_root, runtime, log) if windows else self._copy_native(out_dir, runtime)
         if not copied:
             raise RuntimeError("The build finished but produced no executables to install.")
         if game_exe:
@@ -557,9 +570,9 @@ class InstallEngine:
                 f.write(to_wine_path(game_exe) + "\n")
             log("Game path for the runtime: " + to_wine_path(game_exe))
 
-    def _publish_windows_build(self, app: str, dest: str, log) -> int:
+    def _publish_windows_build(self, target_root: str, dest: str, log) -> int:
         """Cargo puts --target builds in target/<triple>/release; recipes point at target/release."""
-        built = os.path.join(app, "target", toolchain.WINDOWS_TARGET, "release")
+        built = os.path.join(target_root, toolchain.WINDOWS_TARGET, "release")
         os.makedirs(dest, exist_ok=True)
         count = 0
         for exe in _glob.glob(os.path.join(built, "*.exe")) + _glob.glob(os.path.join(built, "*.dll")):

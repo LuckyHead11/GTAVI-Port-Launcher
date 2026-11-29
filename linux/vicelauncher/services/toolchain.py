@@ -163,6 +163,14 @@ def build_env_note(cargo: str, workdir: str = "") -> str:
     target_dir = os.environ.get("CARGO_TARGET_DIR")
     if target_dir:
         parts.append("CARGO_TARGET_DIR=" + target_dir)
+
+    # Cargo records no compiler version when the rustc it is told to use is not the real one — a
+    # wrapper, a distro binary, or an override in config.toml. Those names answer it in one line.
+    for name in ("RUSTC", "RUSTC_WRAPPER", "CARGO_BUILD_RUSTC", "RUSTUP_TOOLCHAIN"):
+        value = os.environ.get(name)
+        if value:
+            parts.append(f"{name}={value}")
+    parts.append("rustc on PATH: " + (which("rustc") or "none"))
     return "; ".join(parts)
 
 
