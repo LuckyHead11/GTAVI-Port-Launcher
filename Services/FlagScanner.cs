@@ -86,7 +86,7 @@ public static class FlagScanner
     public static async Task<string?> FetchReadmeAsync(Recipe recipe, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(recipe.Repo)) return null;
-        var url = $"https://raw.githubusercontent.com/{recipe.Repo}/{recipe.Branch}/{recipe.Readme}";
+        var url = recipe.ReadmeUrl;
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };

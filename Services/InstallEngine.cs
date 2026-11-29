@@ -216,7 +216,7 @@ public sealed class InstallEngine
 
         var app = PathService.AppDir(_settings, _effort.Id);
         Directory.CreateDirectory(app);
-        var url = $"https://github.com/{_recipe.Repo}.git";
+        var url = _recipe.CloneUrl;
         // A clone that died halfway leaves a .git without HEAD; treating that as a checkout makes
         // every later attempt run "git pull" and fail instead of cloning.
         var hasGit = Directory.Exists(Path.Combine(app, ".git"))

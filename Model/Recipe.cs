@@ -95,4 +95,32 @@ public sealed class Recipe
 
     /// <summary>Presets shipped with the recipe, beyond the user's own.</summary>
     public List<LaunchPreset> Presets { get; set; } = new();
+
+    /// <summary>
+    /// A port normally lives on GitHub as "owner/name". A full URL is used as it is, which is how a
+    /// port that only survives on a mirror (Forgejo, GitLab, a private server) can be installed.
+    /// </summary>
+    public bool IsUrl => Repo.Contains("://", System.StringComparison.Ordinal);
+
+    public string CloneUrl => IsUrl
+        ? Repo.TrimEnd('/') + (Repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
+        : $"https://github.com/{Repo}.git";
+
+    /// <summary>The page a user opens in a browser: the repository itself on any host.</summary>
+    public string WebUrl
+    {
+        get
+        {
+            if (!IsUrl) return $"https://github.com/{Repo}";
+            var baseUrl = Repo.TrimEnd('/');
+            return baseUrl.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase)
+                ? baseUrl[..^4]
+                : baseUrl;
+        }
+    }
+
+    /// <summary>The README as plain text, read for the options a build documents.</summary>
+    public string ReadmeUrl => IsUrl
+        ? $"{WebUrl}/raw/branch/{Branch}/{Readme}"
+        : $"https://raw.githubusercontent.com/{Repo}/{Branch}/{Readme}";
 }

@@ -50,6 +50,22 @@ public static class SelfTest
         var builtIn = File.Exists(fallback) ? TrackerClient.Parse(File.ReadAllText(fallback)) : new List<Effort>();
         Check("the app ships a fallback port list", builtIn.Count > 5, $"count={builtIn.Count} at {fallback}");
 
+        // A port hosted somewhere other than GitHub (a mirror on Forgejo) is a full URL, not "owner/name".
+        var mirror = new Recipe { Repo = "https://git.example.test/owner/port", Branch = "a-publier" };
+        Check("a full URL is cloned as it is",
+              mirror.CloneUrl == "https://git.example.test/owner/port.git", mirror.CloneUrl);
+        Check("a full URL is linked as it is", mirror.WebUrl == "https://git.example.test/owner/port", mirror.WebUrl);
+        Check("a mirror's README comes from its own host",
+              mirror.ReadmeUrl == "https://git.example.test/owner/port/raw/branch/a-publier/README.md",
+              mirror.ReadmeUrl);
+        Check("a .git URL is not doubled",
+              new Recipe { Repo = "https://git.example.test/owner/port.git" }.CloneUrl.EndsWith("/port.git"));
+        var hosted = new Recipe { Repo = "owner/port", Branch = "main" };
+        Check("owner/name still means GitHub",
+              hosted.CloneUrl == "https://github.com/owner/port.git", hosted.CloneUrl);
+        Check("and its README still comes from raw.githubusercontent",
+              hosted.ReadmeUrl == "https://raw.githubusercontent.com/owner/port/main/README.md", hosted.ReadmeUrl);
+
         // globs
         Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));
         Check("glob: *.log matches at the root", Hardlinker.GlobMatch("victory.log", "*.log"));

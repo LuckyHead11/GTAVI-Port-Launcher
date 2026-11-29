@@ -66,7 +66,7 @@ def merge(*sets: Iterable[FlagOption]) -> List[FlagOption]:
 def fetch_readme(recipe: Recipe) -> Optional[str]:
     if not recipe.repo.strip():
         return None
-    url = f"https://raw.githubusercontent.com/{recipe.repo}/{recipe.branch}/{recipe.readme}"
+    url = recipe.readme_url
     try:
         text = http.get_text(url, timeout=15)
         return text[:200_000]

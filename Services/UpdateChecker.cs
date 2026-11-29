@@ -153,6 +153,35 @@ public static class UpdateChecker
                         : $"installed {installedLabel} · latest {latestLabel} · up to date");
             }
 
+            if (recipe.IsUrl)
+            {
+                // A mirror on another host has no GitHub API, but git itself answers the same question.
+                var remote = await Task.Run(() =>
+                    Runner.RunCapture("git", portDir, $"ls-remote {recipe.CloneUrl} {recipe.Branch}"), ct);
+                var mirrorSha = remote?.Split('\n')
+                    .Select(l => l.Split('\t')[0].Trim())
+                    .FirstOrDefault(s => s.Length > 0);
+                if (string.IsNullOrWhiteSpace(mirrorSha)) return null;
+
+                var currentRef = state.InstalledRef;
+                if (string.IsNullOrWhiteSpace(currentRef))
+                {
+                    var appDir = System.IO.Path.Combine(portDir, "app");
+                    currentRef = await Task.Run(() => Runner.RunCapture("git", appDir, "rev-parse HEAD"), ct);
+                }
+                if (string.IsNullOrWhiteSpace(currentRef)) return null;
+
+                var behindMirror = !mirrorSha.StartsWith(currentRef, StringComparison.OrdinalIgnoreCase) &&
+                                   !currentRef.StartsWith(mirrorSha, StringComparison.OrdinalIgnoreCase);
+                var mirrorInstalled = Short(currentRef);
+                var mirrorLatest = Short(mirrorSha);
+                return new UpdateStatus(behindMirror, currentRef, mirrorSha, recipe.WebUrl,
+                    behindMirror ? $"{mirrorInstalled} → {mirrorLatest}" : $"{mirrorInstalled} · up to date",
+                    behindMirror
+                        ? $"installed {mirrorInstalled} · latest {mirrorLatest} · update available"
+                        : $"installed {mirrorInstalled} · latest {mirrorLatest} · up to date");
+            }
+
             var commitJson = await GitHubApi.GetAsync(
                 $"https://api.github.com/repos/{recipe.Repo}/commits/{recipe.Branch}", ct);
             if (commitJson is null) return null;

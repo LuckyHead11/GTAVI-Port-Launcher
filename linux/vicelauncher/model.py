@@ -264,6 +264,31 @@ class Recipe(JsonModel):
     presets: list = field(default_factory=list)
     _extra: dict = field(default_factory=dict, repr=False)
 
+    @property
+    def is_url(self) -> bool:
+        """A port normally lives on GitHub as "owner/name"; a full URL is a mirror elsewhere."""
+        return "://" in (self.repo or "")
+
+    @property
+    def clone_url(self) -> str:
+        if not self.is_url:
+            return f"https://github.com/{self.repo}.git"
+        base = (self.repo or "").rstrip("/")
+        return base if base.endswith(".git") else base + ".git"
+
+    @property
+    def web_url(self) -> str:
+        if not self.is_url:
+            return f"https://github.com/{self.repo}"
+        base = (self.repo or "").rstrip("/")
+        return base[:-4] if base.lower().endswith(".git") else base
+
+    @property
+    def readme_url(self) -> str:
+        if not self.is_url:
+            return f"https://raw.githubusercontent.com/{self.repo}/{self.branch}/{self.readme}"
+        return f"{self.web_url}/raw/branch/{self.branch}/{self.readme}"
+
 
 @dataclass
 class RunnerEntry(JsonModel):

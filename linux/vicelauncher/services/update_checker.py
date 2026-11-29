@@ -121,6 +121,30 @@ def check(effort: Effort, recipe: Recipe, state: PortState, port_dir: str) -> Op
                 f"installed {installed_label} · latest {latest_label} · "
                 + ("update available" if behind else "up to date"))
 
+        if recipe.is_url:
+            # A mirror on another host has no GitHub API, but git itself answers the same question.
+            listing = run_capture(["git", "ls-remote", recipe.clone_url, recipe.branch], port_dir)
+            sha = ""
+            for line in (listing or "").splitlines():
+                parts = line.split("\t")
+                if parts and parts[0].strip():
+                    sha = parts[0].strip()
+                    break
+            if not sha:
+                return None
+            current = state.installed_ref
+            if not current or not current.strip():
+                current = run_capture(["git", "rev-parse", "HEAD"], os.path.join(port_dir, "app"))
+            if not current or not current.strip():
+                return None
+            is_behind = (not sha.lower().startswith(current.lower())
+                         and not current.lower().startswith(sha.lower()))
+            return UpdateStatus(
+                is_behind, current, sha, recipe.web_url,
+                f"{short(current)} → {short(sha)}" if is_behind else f"{short(current)} · up to date",
+                f"installed {short(current)} · latest {short(sha)} · "
+                + ("update available" if is_behind else "up to date"))
+
         text = GitHubApi.get(f"https://api.github.com/repos/{recipe.repo}/commits/{recipe.branch}")
         if text is None:
             return None

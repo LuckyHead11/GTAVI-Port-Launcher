@@ -330,7 +330,7 @@ class InstallEngine:
 
         app = paths.app_dir(self.settings, self.effort.id)
         os.makedirs(app, exist_ok=True)
-        url = f"https://github.com/{self.recipe.repo}.git"
+        url = self.recipe.clone_url
         # A clone that died halfway leaves a .git without HEAD; treating that as a checkout makes every
         # later attempt run "git pull" and fail instead of cloning.
         has_git = os.path.isdir(os.path.join(app, ".git")) and os.path.isfile(os.path.join(app, ".git", "HEAD"))
