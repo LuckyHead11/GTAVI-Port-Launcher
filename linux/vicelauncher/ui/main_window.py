@@ -166,6 +166,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.refresh_button = button("Refresh", "ghost", self._refresh_clicked)
         self.settings_button = button("Settings", "ghost", self._settings_clicked)
+        self.suggest_button = button("Suggest", "ghost", self._suggest_clicked,
+                                     "Suggest a feature, a fix or a port, in your browser")
         self.app_update_button = button("Update app", "secondary", self._app_update_clicked)
         self.app_update_button.set_visible(False)
         self.app_update_button.set_margin_end(8)
@@ -180,6 +182,7 @@ class MainWindow(Gtk.ApplicationWindow):
         check_host.append(self.check_bar.widget)
         header.pack_end(self.refresh_button)
         header.pack_end(self.settings_button)
+        header.pack_end(self.suggest_button)
         header.pack_end(self.app_update_button)
         header.pack_end(check_host)
         self.set_titlebar(header)
@@ -1859,6 +1862,71 @@ class MainWindow(Gtk.ApplicationWindow):
             self.phase_text.add_css_class("danger-text")
 
     # ================================================================================== settings
+
+    def _suggest_clicked(self) -> None:
+        try:
+            self._open_suggest()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status("Could not open the suggestion window: " + str(ex))
+
+    def _open_suggest(self) -> None:
+        """Collect a title and a description, then open GitHub's issue form prefilled as a suggestion."""
+        from .. import VERSION
+        from ..services import suggestions, system_info
+
+        win = Gtk.Window(title="Suggest something")
+        style_window(win)
+        win.set_transient_for(self)
+        win.set_application(self.get_application())
+        win.set_modal(True)
+        win.set_default_size(620, 500)
+
+        root = margins(box(True, 0), 20, 24, 18, 24)
+        win.set_child(root)
+        root.append(label("SUGGEST SOMETHING", "h-big"))
+        root.append(margins(label(
+            "A feature, a fix, or a port you want on the board. GitHub opens in your browser with the "
+            "title and text filled in and the suggestion tag applied, so you can still edit it before "
+            "submitting.", "meta", wrap=True), top=6, bottom=14))
+
+        root.append(field_label("TITLE"))
+        title_entry = Gtk.Entry()
+        root.append(title_entry)
+
+        root.append(margins(field_label("WHAT SHOULD IT BE"), top=14))
+        body_view = text_view("notes", wrap=True)
+        body_scroll = scrolled(body_view)
+        body_scroll.set_vexpand(True)
+        body_scroll.add_css_class("logframe")
+        root.append(body_scroll)
+
+        status = margins(label("", "meta", "small", wrap=True), top=8)
+        root.append(status)
+
+        row = margins(box(False, 8), top=12)
+        row.set_halign(Gtk.Align.END)
+        row.append(button("Cancel", "ghost", win.close))
+        send_button = PrimaryButton("Open on GitHub", None)
+        row.append(send_button.widget)
+        root.append(row)
+
+        def send() -> None:
+            buffer = body_view.get_buffer()
+            body = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
+            title = (title_entry.get_text() or "").strip()
+            if not title:
+                status.set_text("Give it a title first.")
+                title_entry.grab_focus()
+                return
+            if not body:
+                status.set_text("Add a sentence or two about what it should do.")
+                return
+            open_uri(win, suggestions.url(title, body, VERSION, system_info.os_name()))
+            status.set_text("Opened in your browser with the suggestion tag. Edit it there, then press Submit.")
+            send_button.set_sensitive(False)
+
+        send_button.button.connect("clicked", lambda _b: send())
+        win.present()
 
     def _settings_clicked(self) -> None:
         try:

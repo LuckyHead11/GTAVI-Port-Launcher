@@ -522,6 +522,17 @@ def run() -> int:
 
     guard("classifier", classifier)
 
+    def suggestions_check():
+        from . import suggestions
+        u = suggestions.url("Add a thing", "It should do X & Y", "1.1.0", "Linux")
+        check("suggestion link is the prefilled issue form",
+              u.startswith("https://github.com/LuckyHead11/ViceLauncher/issues/new?labels=suggestion&title="), u)
+        check("suggestion title is encoded", "Add%20a%20thing" in u)
+        check("suggestion body is encoded", "X%20%26%20Y" in u)
+        check("suggestion names the app and version", "ViceLauncher%201.1.0" in u)
+
+    guard("suggestions", suggestions_check)
+
     def reporter():
         home = os.path.expanduser("~")
         user = os.path.basename(home)

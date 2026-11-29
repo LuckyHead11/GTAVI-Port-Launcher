@@ -183,6 +183,15 @@ public static class SelfTest
         var vnArgs = Runner.BuildArgs(vn, vn.Flags, @"C:\g", @"C:\g\game.exe");
         Check("victory-nvidia passes --set pairs, not env vars", vnArgs.Contains("--set VICTORY_BVH_BUILDER=1"), vnArgs);
 
+        // The Suggest button opens GitHub's issue form with a title, a body and the suggestion label.
+        var suggest = Suggestions.Url("Add a thing", "It should do X & Y", "1.1.0", "Windows 11");
+        Check("suggestion opens the prefilled issue form",
+            suggest.StartsWith("https://github.com/LuckyHead11/ViceLauncher/issues/new?labels=suggestion&title=",
+                StringComparison.Ordinal), suggest);
+        Check("suggestion title is encoded", suggest.Contains("Add%20a%20thing"));
+        Check("suggestion body is encoded", suggest.Contains("X%20%26%20Y"));
+        Check("suggestion names the app and version", suggest.Contains("ViceLauncher%201.1.0"));
+
         Directory.Delete(root, true);
 
         // Failure classification: a crash in the port must never point the user at our tracker.

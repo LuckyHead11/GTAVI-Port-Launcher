@@ -2839,6 +2839,18 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- settings
 
+    private void Suggest_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            new SuggestionWindow { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not open the suggestion window: " + ex.Message;
+        }
+    }
+
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         try

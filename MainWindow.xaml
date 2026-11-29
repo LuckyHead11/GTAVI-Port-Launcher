@@ -61,6 +61,8 @@
                   Visibility="Collapsed" Click="AppUpdate_Click" Margin="0,0,8,0"/>
           <Button x:Name="SettingsButton" Style="{StaticResource Ghost}"
                   Content="Settings" Click="Settings_Click"/>
+          <Button x:Name="SuggestButton" Style="{StaticResource Ghost}" Content="Suggest"
+                  Click="Suggest_Click" Margin="4,0,0,0" ToolTip="Suggest a feature, a fix or a port, in your browser"/>
           <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Content="Refresh"
                   Click="Refresh_Click" Margin="4,0,0,0"/>
         </StackPanel>

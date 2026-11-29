@@ -1,0 +1,61 @@
+<Window x:Class="ViceLauncher.SuggestionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Suggest something" Icon="app.ico"
+        Width="660" Height="560" MinWidth="540" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        UseLayoutRounding="True">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Margin="24,20,24,0">
+      <TextBlock Text="Suggest something" FontSize="19" FontWeight="SemiBold"
+                 TextWrapping="Wrap"/>
+      <TextBlock Style="{StaticResource Meta}" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="600"
+                 HorizontalAlignment="Left"
+                 Text="A feature, a fix, or a port you want on the board. GitHub opens in your browser with the title and text filled in and the suggestion tag applied, so you can still edit it before pressing Submit."/>
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Margin="24,18,24,0">
+      <TextBlock Text="TITLE" Style="{StaticResource H2}"/>
+      <TextBox x:Name="TitleBox" Margin="0,6,0,0" MaxLength="140"
+               Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+               BorderBrush="{DynamicResource LineBrush}" Padding="8,6"/>
+
+      <TextBlock Text="WHAT SHOULD IT BE" Style="{StaticResource H2}" Margin="0,16,0,6"/>
+      <TextBox x:Name="BodyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="200"
+               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+               Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+               BorderBrush="{DynamicResource LineBrush}" Padding="8,6"
+               VerticalContentAlignment="Top"/>
+
+      <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" Margin="0,10,0,0"
+                 TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+
+    <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0">
+      <Grid Margin="24,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Style="{StaticResource Meta}" VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap"
+                   Text="Nothing is sent until you submit it on GitHub."/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="CancelButton" Style="{StaticResource Secondary}" Content="Cancel"
+                  Click="Cancel_Click" MinWidth="80" Margin="0,0,8,0"/>
+          <Button x:Name="SendButton" Style="{StaticResource Primary}" Content="Open on GitHub"
+                  Click="Send_Click" MinWidth="150"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
