@@ -87,6 +87,40 @@ public static class FailureClassifier
                 "in. If they are missing from the game folder too, re-extract them from your download.");
         }
 
+        // A stack of frames, or a minidump being written, puts the fault inside the port's own image.
+        // Naming the module and the dump is what its tracker needs, and it is what tells a user this
+        // is the game and not the launcher. The Backtrace upload in the same log is that reporter
+        // trying to phone home: a blocked upload is a consequence, never the cause.
+        if (code != 0)
+        {
+            var frame = Regex.Match(text, @"([\w.\-]+\.dll)\+0x[0-9a-fA-F]+");
+            var dump = Regex.Match(text, @"""([^""\r\n]+\.dmp)""");
+            var module = frame.Success ? frame.Groups[1].Value : "";
+            if (module.StartsWith("kernel32", StringComparison.OrdinalIgnoreCase) ||
+                module.StartsWith("ntdll", StringComparison.OrdinalIgnoreCase) ||
+                module.StartsWith("kernelbase", StringComparison.OrdinalIgnoreCase) ||
+                module.StartsWith("ucrtbase", StringComparison.OrdinalIgnoreCase))
+                module = "";
+
+            if (module.Length > 0 || dump.Success)
+            {
+                var where = dump.Success ? dump.Groups[1].Value.Replace("\\\\", "\\") : "";
+                var what = module.Length > 0
+                    ? $"The port faulted inside {module}"
+                    : "The port faulted and its handler wrote a crash dump";
+                var dumpNote = where.Length > 0
+                    ? $" Its crash handler saved a minidump at {where}; that file carries the faulting thread."
+                    : "";
+                return Port(module.Length > 0 ? $"the port crashed inside {module}" : "the port crashed and wrote a dump",
+                    what + $", then Windows ended the process with {Status(code)}.{dumpNote} The Backtrace upload " +
+                    "in the log is that same handler trying to send the report and failing; a blocked upload is a " +
+                    "consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
+                    (where.Length > 0 ? "Attach that .dmp to the port's own issue tracker, " : "") +
+                    "and try a newer build of the port first. Lowering the resolution and the settings that lean " +
+                    "on video memory is worth a try on a laptop card.");
+            }
+        }
+
         // The port's own crash reporter ran. Backtrace/Breakpad/Crashpad live inside the runtime, so
         // whatever the process did next, the crash had already happened inside the port.
         if (code != 0 &&
@@ -264,6 +298,11 @@ public static class FailureClassifier
             "The launcher does not recognise this exit code, so it may be its own fault.",
             "A report with the log below is the fastest way to find out.");
     }
+
+    /// <summary>The exit status as a reader recognises it: 0x80000003 rather than -2147483645.</summary>
+    private static string Status(uint code) => code < 0x100 && code != 0
+        ? "code " + code
+        : "0x" + code.ToString("X8");
 
     private static FailureInfo Port(string reason, string explanation, string advice) =>
         new(FailureKind.Port, reason, explanation, advice);

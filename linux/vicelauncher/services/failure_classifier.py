@@ -36,6 +36,16 @@ def strip(text: str) -> str:
     return ANSI.sub("", text or "")
 
 
+_FRAME = re.compile(r"([\w.\-]+\.dll)\+0x[0-9a-fA-F]+")
+_DUMP = re.compile(r'"([^"\r\n]+\.dmp)"')
+
+
+def _status(code: int) -> str:
+    """The exit status as a reader recognises it: 0x80000003 rather than -2147483645."""
+    value = code & 0xFFFFFFFF
+    return f"code {value}" if 0 < value < 0x100 else f"0x{value:08X}"
+
+
 def _port(r, e, a):
     return FailureInfo(PORT, r, e, a)
 
@@ -199,6 +209,31 @@ def classify(exit_code: int, output: str) -> FailureInfo:
             "Check your game folder for those files, then use Tools > Check game files > Repair install so "
             "they are linked in. If they are missing from the game folder too, re-extract them from your "
             "download.")
+
+    # A stack of frames, or a minidump being written, puts the fault inside the port's own image.
+    # Naming the module and the dump is what its tracker needs, and it is what tells a user this is
+    # the game and not the launcher. The Backtrace upload in the same log is that reporter trying to
+    # phone home: a blocked upload is a consequence, never the cause.
+    if exit_code != 0:
+        frame = _FRAME.search(text)
+        dump = _DUMP.search(text)
+        module = frame.group(1) if frame else ""
+        if module.lower().startswith(("kernel32", "ntdll", "kernelbase", "ucrtbase")):
+            module = ""
+        if module or dump:
+            where = dump.group(1).replace("\\\\", "\\") if dump else ""
+            what = (f"The port faulted inside {module}" if module
+                    else "The port faulted and its handler wrote a crash dump")
+            dump_note = (f" Its crash handler saved a minidump at {where}; that file carries the faulting thread."
+                         if where else "")
+            return _port(
+                f"the port crashed inside {module}" if module else "the port crashed and wrote a dump",
+                what + f", then the process ended with {_status(exit_code)}.{dump_note} The Backtrace upload "
+                "in the log is that same handler trying to send the report and failing; a blocked upload is a "
+                "consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
+                ("Attach that .dmp to the port's own issue tracker, " if where else "")
+                + "and try a newer build of the port first. Lowering the resolution and the settings that lean "
+                "on video memory is worth a try on a laptop card.")
 
     # The port's own crash reporter ran: Backtrace/Breakpad/Crashpad live inside the runtime.
     if exit_code != 0 and ("backtracebreakpad" in text.lower() or "crashpad" in text.lower()

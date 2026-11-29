@@ -296,6 +296,30 @@ public static class SelfTest
         Check("a game executable counts as damage", InstallEngine.IsGameAsset("game_scarlett_master.exe"));
         Check("a mod's state file does not", !InstallEngine.IsGameAsset("RTXMFG-Universal.status.json"));
 
+        // The report behind issue #22: a laptop RTX 5070 Ti, a minidump written by the port's own
+        // handler, frames in victory-image-*.dll, exit 0x80000003 and a blocked Backtrace upload.
+        var crashReport =
+            "INFO victory_hle::modules::net: HTTP connection blocked destination=submit.backtrace.io:443\n" +
+            "  #0  victory-image-b99f876b74d4a77f.dll+0x247af2d\n" +
+            "  #1  victory-image-b99f876b74d4a77f.dll+0x2479430\n" +
+            "  #8  KERNEL32.DLL+0x2dda7\n" +
+            "title file opened path=\"C:\\Users\\azrul\\AppData\\Local\\victory\\data\\7952987A\\temp\\\\324579f6-6cc6.dmp\"\n" +
+            "title: BacktraceBreakpad:c:\\code\\xbox\\breakpad\\src\\src\\common\\windows\\http_upload.cc:48";
+        var crasher = FailureClassifier.Classify(unchecked((int)0x80000003), crashReport);
+        Check("a crash in the port's own image is named by its module",
+              crasher.Kind == FailureKind.Port && crasher.Reason.Contains("victory-image-b99f876b74d4a77f.dll"),
+              crasher.Reason);
+        Check("and the dump it wrote is quoted back",
+              crasher.Explanation.Contains("324579f6-6cc6.dmp"), crasher.Explanation);
+        Check("the blocked Backtrace upload is called a consequence",
+              crasher.Explanation.Contains("not its cause"), crasher.Explanation);
+        Check("and no launcher issue is offered", !crasher.OfferIssue);
+
+        var dumpOnly = FailureClassifier.Classify(unchecked((int)0xC0000005),
+            "crash handler wrote \"D:\\x\\abc.dmp\"");
+        Check("a dump without frames is still the port crashing",
+              dumpOnly.Kind == FailureKind.Port && dumpOnly.Reason.Contains("dump"), dumpOnly.Reason);
+
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 

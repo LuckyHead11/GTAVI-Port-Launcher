@@ -527,6 +527,18 @@ def run() -> int:
         check("classify 0x80000003 as the port", bp.kind == "Port" and not bp.offer_issue, bp.reason)
         bp2 = c(-2147483645, "INFO title: BacktraceBreakpad:c:\\code\\xbox\\breakpad\\src\\http_upload.cc:488")
         check("classify the port's own crash reporter", bp2.kind == "Port" and "crash" in bp2.reason.lower(), bp2.reason)
+        crash = ('INFO victory_hle::modules::net: HTTP connection blocked destination=submit.backtrace.io:443\n'
+                 '  #0  victory-image-b99f876b74d4a77f.dll+0x247af2d\n'
+                 '  #8  KERNEL32.DLL+0x2dda7\n'
+                 'path="C:\\Users\\x\\AppData\\Local\\victory\\data\\7952987A\\temp\\\\324579f6.dmp"\n'
+                 'title: BacktraceBreakpad:c:\\code\\xbox\\breakpad\\src\\http_upload.cc:48')
+        named = c(-2147483645, crash)
+        check("a crash in the port's own image is named by its module",
+              named.kind == "Port" and "victory-image-b99f876b74d4a77f.dll" in named.reason, named.reason)
+        check("and the dump it wrote is quoted back", "324579f6.dmp" in named.explanation)
+        check("the blocked Backtrace upload is a consequence, not the cause",
+              "not its cause" in named.explanation and not named.offer_issue)
+
         ns = c(0xC0000001)
         check("classify an unlisted NTSTATUS code as the port", ns.kind == "Port" and not ns.offer_issue, ns.reason)
         check("classify out-of-memory as environment", c(0xC0000017).kind == "Environment")
