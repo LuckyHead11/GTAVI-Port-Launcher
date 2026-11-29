@@ -759,6 +759,19 @@ public partial class MainWindow : Window
         _uninstall.Click += Uninstall_Click;
         row.Children.Add(_uninstall);
 
+        // In the card, not only in Tools: a port whose folder lost files cannot start, and that is
+        // exactly when someone looks for this.
+        var repair = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Repair",
+            ToolTip = "Re-link game files this port's folder is missing, from your game folder.",
+            Margin = new Thickness(4, 0, 0, 0),
+            Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
+        };
+        repair.Click += Repair_Click;
+        row.Children.Add(repair);
+
         var repo = new Button
         {
             Style = (Style)FindResource("Ghost"),
@@ -1988,6 +2001,53 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "Could not start the installer: " + ex.Message;
             AppendLog("Fix manually: winget " + args);
+        }
+    }
+
+    private async void Repair_Click(object sender, RoutedEventArgs e)
+    {
+        if (_effort is null || _recipe is null) return;
+        if (_busy || _running)
+        {
+            StatusText.Text = "Stop the port first, then repair it.";
+            return;
+        }
+
+        var effort = _effort;
+        var recipe = _recipe;
+        var state = PortStore.LoadState(_settings, effort.Id);
+
+        _busy = true;
+        UpdateActions();
+        StatusText.Text = "Repairing " + effort.Name + "…";
+        try
+        {
+            var log = new Action<string>(line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))));
+            var result = await PortTools.RepairAsync(_settings, effort.Id, recipe, state, log, CancellationToken.None);
+            var fixedCount = result.Linked + result.Copied;
+            var text = fixedCount == 0
+                ? "every game file for this port is already in place."
+                : $"re-linked {result.Linked} and copied {result.Copied} missing file(s).";
+            StatusText.Text = "Repair: " + text;
+            AppendLog("Repair: " + text);
+
+            if (_effort?.Id == effort.Id)
+            {
+                _state = state;
+                _row?.Update(state, effort);
+                LoadPortSizes();
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("error", "repair: " + ex);
+            StatusText.Text = "Repair failed: " + ex.Message;
+            AppendLog("Repair failed: " + ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+            UpdateActions();
         }
     }
 
