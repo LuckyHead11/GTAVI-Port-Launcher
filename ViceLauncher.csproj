@@ -11,7 +11,7 @@
     <RootNamespace>ViceLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.1.8</Version>
+    <Version>1.1.9</Version>
     <Product>ViceLauncher</Product>
     <AssemblyTitle>ViceLauncher</AssemblyTitle>
     <Company>ViceLauncher</Company>
