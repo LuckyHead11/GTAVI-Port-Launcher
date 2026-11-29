@@ -42,6 +42,10 @@ public partial class SettingsWindow : Window
         if (string.Equals(settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) LightRadio.IsChecked = true;
         else DarkRadio.IsChecked = true;
 
+        if (settings.AdvancedMode) AdvancedRadio.IsChecked = true;
+        else SimpleRadio.IsChecked = true;
+        ApplyAdvanced();
+
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
@@ -51,11 +55,44 @@ public partial class SettingsWindow : Window
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
 
         RefreshFolders();
-        RigText.Text = rig.Summary;
+        FillHardware();
         VersionText.Text = "ViceLauncher " + AppUpdater.Current.ToString(3) + " · " + AppContext.BaseDirectory;
         UpdateLastCheck();
 
         _ready = true;
+    }
+
+    private void FillHardware()    {
+        HwPanel.Children.Clear();
+
+        foreach (var line in HardwareCheck.Run(_settings, _rig, PathService.Workspace(_settings)))
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 3) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            row.Children.Add(new TextBlock
+            {
+                Text = line.Label,
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var value = new TextBlock
+            {
+                Text = line.Value,
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (System.Windows.Media.Brush)FindResource(line.Warn ? "WarnBrush" : "TextBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(value, 1);
+            row.Children.Add(value);
+
+            HwPanel.Children.Add(row);
+        }
     }
 
     private void BuildIntervals()
@@ -85,6 +122,7 @@ public partial class SettingsWindow : Window
     {
         GameFolderText.Text = string.IsNullOrWhiteSpace(_settings.GameFolder) ? "not set" : _settings.GameFolder;
         PortsFolderText.Text = PathService.Workspace(_settings);
+        OutputFolderText.Text = PortTools.OutputRoot(_settings);
         LogsText.Text = DebugLog.Folder;
 
         ScanText.Text = _scan is null
@@ -99,8 +137,22 @@ public partial class SettingsWindow : Window
             : "last checked " + MainWindow.Ago(DateTime.Parse(_settings.LastCheckUtc).ToUniversalTime());
     }
 
-    private void Theme_Checked(object sender, RoutedEventArgs e)
+    private void Mode_Checked(object sender, RoutedEventArgs e)
     {
+        if (!_ready) return;
+        _settings.AdvancedMode = AdvancedRadio.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+        ApplyAdvanced();
+    }
+
+    private void ApplyAdvanced()
+    {
+        var advanced = _settings.AdvancedMode;
+        AdvancedOutput.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedLogs.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Theme_Checked(object sender, RoutedEventArgs e)    {
         if (!_ready) return;
         var dark = DarkRadio.IsChecked == true;
         _settings.Theme = dark ? "dark" : "light";
@@ -127,6 +179,32 @@ public partial class SettingsWindow : Window
 
         _setPortsFolder(folder);
         RefreshFolders();
+    }
+
+    private void ChangeOutput_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = PickFolder("Select where reports, save exports and shared saves should go.",
+            PortTools.OutputRoot(_settings));
+        if (folder is null) return;
+
+        var oldRoot = PortTools.OutputRoot(_settings);
+        if (!string.Equals(oldRoot, folder, StringComparison.OrdinalIgnoreCase))
+            PortTools.MigrateSharedSaves(oldRoot, folder);
+
+        _settings.OutputFolder = folder;
+        PortStore.SaveSettings(_settings);
+        RefreshFolders();
+    }
+
+    private void OpenOutput_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var path = PortTools.OutputRoot(_settings);
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void OpenPorts_Click(object sender, RoutedEventArgs e)

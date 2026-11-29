@@ -1,0 +1,30 @@
+name: An install failed
+description: Downloading, linking or building a port failed.
+labels: ["install"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rate limits, removed repositories and blocked downloads are not launcher bugs — the dialog now says which one it is. Include the install log so the failure can be classified.
+  - type: input
+    id: port
+    attributes:
+      label: Port
+      placeholder: DexNom
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: What the launcher said
+      description: Copy the red status line, or the dialog's text.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Install log
+      description: Port folder → logs → the newest install-*.log. Remove anything you do not want public.
+      render: text
+    validations:
+      required: false

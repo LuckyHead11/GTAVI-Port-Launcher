@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -431,8 +432,22 @@ public static class Toolchain
 
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
             {
-                var bytes = await http.GetByteArrayAsync(
-                    "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe", ct);
+                const string url = "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe";
+                var bytes = await http.GetByteArrayAsync(url, ct);
+
+                // rust.dev publishes a SHA-256 next to every installer; check it before running anything.
+                var published = (await http.GetStringAsync(url + ".sha256", ct)).Trim();
+                var expected = published.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                                        .FirstOrDefault() ?? "";
+                var actual = Convert.ToHexString(SHA256.HashData(bytes));
+                if (expected.Length != 64 || !actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    log("The rustup download did not match its published SHA-256, so it was not run. " +
+                        "Install Rust with winget or from rustup.rs instead.");
+                    return;
+                }
+
+                log("rustup-init.exe matches its published SHA-256.");
                 await File.WriteAllBytesAsync(exe, bytes, ct);
             }
 

@@ -152,6 +152,15 @@ public static class SelfTest
             "]}";
         Check("tracker drops nuked entries", TrackerClient.Parse(nukedJson).Count == 1);
 
+        // Advanced is the first-run surface; switching to Simple must survive a restart.
+        Check("advanced mode is the default", System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.AdvancedMode);
+
+        // Turning it off has to stick, or every start would flip back to Advanced.
+        var savedSimple = System.Text.Json.JsonSerializer.Serialize(
+            new Settings { AdvancedMode = false },
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+        Check("simple mode is saved", savedSimple.Contains("\"advancedMode\":false", StringComparison.Ordinal), savedSimple);
+
         // recipes ship with the build
         foreach (var id in new[] { "kelvaroq", "victory-nvidia", "dexnom", "vitoriabr", "victory-gta6" })
         {
@@ -159,11 +168,46 @@ public static class SelfTest
             Check($"recipe {id}", r.Id == id && r.Repo.Length > 0, r.Repo);
         }
 
+        // A malformed recipe file silently strands its port, so every shipped one must parse.
+        foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Recipes"), "*.json"))
+        {
+            var name = Path.GetFileName(file);
+            var ok = true;
+            string why = "";
+            try { RecipeStore.Load(Path.GetFileNameWithoutExtension(file)); }
+            catch (Exception ex) { ok = false; why = ex.Message; }
+            Check("recipe parses: " + name, ok, why);
+        }
+
         var vn = RecipeStore.Load("victory-nvidia");
         var vnArgs = Runner.BuildArgs(vn, vn.Flags, @"C:\g", @"C:\g\game.exe");
         Check("victory-nvidia passes --set pairs, not env vars", vnArgs.Contains("--set VICTORY_BVH_BUILDER=1"), vnArgs);
 
         Directory.Delete(root, true);
+
+        // Failure classification: a crash in the port must never point the user at our tracker.
+        var breakpoint = FailureClassifier.Classify(-2147483645, "");
+        Check("0x80000003 with no output is the port", breakpoint.Kind == FailureKind.Port && !breakpoint.OfferIssue,
+            breakpoint.Reason);
+
+        var withCrashReporter = FailureClassifier.Classify(-2147483645,
+            "INFO title: BacktraceBreakpad:c:\\code\\xbox\\breakpad\\src\\src\\common\\windows\\http_upload.cc:488");
+        Check("the port's own crash reporter marks it as the port",
+            withCrashReporter.Kind == FailureKind.Port && !withCrashReporter.OfferIssue, withCrashReporter.Reason);
+
+        var accessViolation = FailureClassifier.Classify(unchecked((int)0xC0000005), "");
+        Check("0xC0000005 is the port", accessViolation.Kind == FailureKind.Port, accessViolation.Reason);
+
+        var unknownStatus = FailureClassifier.Classify(unchecked((int)0xC0000001), "something broke");
+        Check("an unlisted NTSTATUS code is still the port", unknownStatus.Kind == FailureKind.Port &&
+              !unknownStatus.OfferIssue, unknownStatus.Reason);
+
+        var missingDll = FailureClassifier.Classify(unchecked((int)0xC0000135), "");
+        Check("a missing DLL stays an environment problem", missingDll.Kind == FailureKind.Environment &&
+              !missingDll.OfferIssue, missingDll.Reason);
+
+        var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
+        Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 
         lines.Add("");
         lines.Add(failures == 0 ? "ALL PASS" : failures + " FAILED");

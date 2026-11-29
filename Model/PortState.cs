@@ -34,6 +34,18 @@ public sealed class Settings
     /// <summary>The disk-space note shown before the first run was read.</summary>
     public bool SeenHardlinkNotice { get; set; }
 
+    /// <summary>Where reports, save exports and other generated files go. Empty means %LOCALAPPDATA%\ViceLauncher\output.</summary>
+    public string? OutputFolder { get; set; }
+
+    /// <summary>Keep one save folder for every port instead of one per port.</summary>
+    public bool SharedSaves { get; set; }
+
+    /// <summary>RUST_LOG level handed to Rust ports: normal, debug or trace.</summary>
+    public string LogLevel { get; set; } = "normal";
+
+    /// <summary>Shows the tools, custom runners, batch install and per-port options. On until turned off.</summary>
+    public bool AdvancedMode { get; set; } = true;
+
     /// <summary>Ids seen at the last check, so a "new port" really is new.</summary>
     public System.Collections.Generic.List<string> KnownPorts { get; set; } = new();
 

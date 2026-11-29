@@ -22,5 +22,6 @@
     }
   ],
   "writable": [ "Saves/**", "*.log", "*.cfg" ],
+  "shaderPrep": { "exe": "game\\victory.exe", "args": "warm --used" },
   "notes": "A single victory.exe that must sit beside game_scarlett_master.exe. Write paths stay in the workspace."
 }

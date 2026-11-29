@@ -1,0 +1,4 @@
+# The Linux entry points must stay LF even when the checkout is made on Windows:
+# a CRLF shebang makes ./vicelauncher and install-linux.sh fail on Linux.
+*.sh text eol=lf
+vicelauncher text eol=lf

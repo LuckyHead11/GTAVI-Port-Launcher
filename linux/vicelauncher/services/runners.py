@@ -1,0 +1,131 @@
+"""RunnerCatalog: ports the tracker does not list.
+
+Three layers, later ones winning: the copy shipped beside the launcher (`runners.json`), the cached
+remote list, and the user's own additions in `~/.local/share/ViceLauncher/runners/index.json`.
+That is the same order the Windows build merges them in.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from typing import List, Optional
+
+from .. import REPO_ROOT
+from ..model import Recipe, RunnerEntry
+from . import http, paths
+from .fs_util import write_atomic
+
+REMOTE_URL = "https://raw.githubusercontent.com/LuckyHead11/ViceLauncher/main/runners.json"
+SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,40}$")
+RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+
+
+def _read(path: str) -> List[RunnerEntry]:
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    out: List[RunnerEntry] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        entry = RunnerEntry.from_json(item)
+        entry.id = (entry.id or "").strip().lower()
+        if not SAFE_ID.match(entry.id) or entry.id in RESERVED:
+            continue
+        entry.recipe.id = entry.id
+        if not entry.recipe.repo.strip():
+            entry.recipe.repo = entry.repo
+        if not entry.recipe.branch.strip():
+            entry.recipe.branch = entry.branch or "main"
+        out.append(entry)
+    return out
+
+
+def dir_path() -> str:
+    return os.path.join(paths.local_root(), "runners")
+
+
+def index_file() -> str:
+    return os.path.join(dir_path(), "index.json")
+
+
+def cache_file() -> str:
+    return os.path.join(paths.local_root(), "cache", "runners.json")
+
+
+def shipped_file() -> str:
+    return os.path.join(REPO_ROOT, "runners.json")
+
+
+def all_entries() -> List[RunnerEntry]:
+    merged: dict = {}
+    for path in (shipped_file(), cache_file(), index_file()):
+        for entry in _read(path):
+            merged[entry.id.lower()] = entry
+    return list(merged.values())
+
+
+def find(pid: str) -> Optional[RunnerEntry]:
+    key = (pid or "").lower()
+    return next((e for e in all_entries() if e.id.lower() == key), None)
+
+
+def has(pid: str) -> bool:
+    return find(pid) is not None
+
+
+def recipe(pid: str) -> Optional[Recipe]:
+    entry = find(pid)
+    if entry is None:
+        return None
+    recipe = entry.recipe
+    recipe.id = entry.id
+    if not recipe.repo.strip():
+        recipe.repo = entry.repo
+    return recipe
+
+
+def is_user_entry(pid: str) -> bool:
+    return any(e.id.lower() == (pid or "").lower() for e in _read(index_file()))
+
+
+def _user_entries() -> List[RunnerEntry]:
+    return _read(index_file())
+
+
+def save_user_entry(entry: RunnerEntry) -> None:
+    entry.id = (entry.id or "").strip().lower()
+    if not SAFE_ID.match(entry.id) or entry.id in RESERVED:
+        raise RuntimeError("That id is not usable: use lower-case letters, digits, dots or dashes.")
+    entries = [e for e in _user_entries() if e.id != entry.id]
+    entries.append(entry)
+    os.makedirs(dir_path(), exist_ok=True)
+    write_atomic(index_file(), json.dumps([e.to_json() for e in entries], indent=2, ensure_ascii=False))
+
+
+def remove_user_entry(pid: str) -> None:
+    entries = [e for e in _user_entries() if e.id.lower() != (pid or "").lower()]
+    os.makedirs(dir_path(), exist_ok=True)
+    write_atomic(index_file(), json.dumps([e.to_json() for e in entries], indent=2, ensure_ascii=False))
+
+
+def refresh() -> bool:
+    """Downloads the maintained list; failure keeps whatever is cached or shipped."""
+    try:
+        status, _h, body = http.request(REMOTE_URL, timeout=20)
+        if status != 200:
+            return False
+        data = json.loads(body.decode("utf-8", errors="replace"))
+        if not isinstance(data, list):
+            return False
+        os.makedirs(os.path.dirname(cache_file()), exist_ok=True)
+        write_atomic(cache_file(), json.dumps(data, indent=2, ensure_ascii=False))
+        return True
+    except Exception:  # noqa: BLE001 - the shipped copy is the fallback
+        return False

@@ -1,0 +1,351 @@
+"""Small building blocks shared by every window: labels, buttons, bars, dialogs and threading."""
+
+from __future__ import annotations
+
+import os
+import threading
+import traceback
+from typing import Callable, Iterable, Optional
+
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+
+from .. import resource
+from ..services import debug_log, notifier
+
+
+# ------------------------------------------------------------------------------- threading
+
+def ui(fn: Callable, *args) -> None:
+    """Runs fn on the GTK main loop (once)."""
+    def cb():
+        try:
+            fn(*args)
+        except Exception:  # noqa: BLE001
+            debug_log.write("error", traceback.format_exc())
+            traceback.print_exc()
+        return False
+    GLib.idle_add(cb)
+
+
+def background(work: Callable, done: Optional[Callable] = None, error: Optional[Callable] = None) -> threading.Thread:
+    """work() on a thread; done(result) or error(exception) back on the main loop."""
+    def run():
+        try:
+            result = work()
+        except BaseException as ex:  # noqa: BLE001
+            debug_log.write("error", "".join(traceback.format_exception(ex)))
+            if error is not None:
+                ui(error, ex)
+            return
+        if done is not None:
+            ui(done, result)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+# ------------------------------------------------------------------------------- widgets
+
+def label(text: str = "", *classes: str, wrap: bool = False, xalign: float = 0.0, selectable: bool = False,
+          ellipsize: bool = False, max_chars: int = -1) -> Gtk.Label:
+    lbl = Gtk.Label(label=text or "")
+    lbl.set_xalign(xalign)
+    lbl.set_yalign(0.5)
+    if wrap:
+        lbl.set_wrap(True)
+        lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        lbl.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
+    if ellipsize:
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+    if max_chars > 0:
+        lbl.set_max_width_chars(max_chars)
+    if selectable:
+        lbl.set_selectable(True)
+    for c in classes:
+        lbl.add_css_class(c)
+    return lbl
+
+
+def box(vertical: bool = True, spacing: int = 0, *classes: str) -> Gtk.Box:
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=spacing)
+    for c in classes:
+        b.add_css_class(c)
+    return b
+
+
+def margins(w: Gtk.Widget, top: int = 0, right: int = 0, bottom: int = 0, left: int = 0) -> Gtk.Widget:
+    w.set_margin_top(top)
+    w.set_margin_end(right)
+    w.set_margin_bottom(bottom)
+    w.set_margin_start(left)
+    return w
+
+
+def button(text: str, kind: str = "secondary", on_click: Optional[Callable] = None, tooltip: str = "") -> Gtk.Button:
+    b = Gtk.Button(label=text)
+    b.add_css_class(kind)
+    b.set_valign(Gtk.Align.CENTER)
+    b.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+    if on_click is not None:
+        b.connect("clicked", lambda _b: on_click())
+    if tooltip:
+        b.set_tooltip_text(tooltip)
+    return b
+
+
+class PrimaryButton:
+    """The signature button: a panel-coloured button inside a purple→magenta→gold gradient ring."""
+
+    def __init__(self, text: str, on_click: Optional[Callable] = None, big: bool = False) -> None:
+        self.ring = Gtk.Box()
+        self.ring.add_css_class("primary-ring")
+        if big:
+            self.ring.add_css_class("big")
+        self.ring.set_valign(Gtk.Align.CENTER)
+        self.ring.set_halign(Gtk.Align.START)
+        self.button = Gtk.Button(label=text)
+        self.button.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        self.ring.append(self.button)
+        if on_click is not None:
+            self.button.connect("clicked", lambda _b: on_click())
+
+    @property
+    def widget(self) -> Gtk.Widget:
+        return self.ring
+
+    def set_label(self, text: str) -> None:
+        self.button.set_label(text)
+
+    def get_label(self) -> str:
+        return self.button.get_label() or ""
+
+    def set_sensitive(self, on: bool) -> None:
+        self.button.set_sensitive(on)
+        if on:
+            self.ring.remove_css_class("disabled")
+        else:
+            self.ring.add_css_class("disabled")
+
+    def set_visible(self, on: bool) -> None:
+        self.ring.set_visible(on)
+
+    def grab_focus(self) -> None:
+        self.button.grab_focus()
+
+
+class Bar:
+    """Gradient progress bar with an indeterminate (pulsing) mode."""
+
+    def __init__(self, *classes: str) -> None:
+        self.widget = Gtk.ProgressBar()
+        for c in classes:
+            self.widget.add_css_class(c)
+        self.widget.set_pulse_step(0.08)
+        self._pulse_id = 0
+        self.widget.connect("unrealize", lambda *_: self._stop())
+
+    def set_indeterminate(self, on: bool) -> None:
+        if on and not self._pulse_id:
+            self._pulse_id = GLib.timeout_add(90, self._pulse)
+        elif not on:
+            self._stop()
+
+    def _pulse(self):
+        self.widget.pulse()
+        return True
+
+    def _stop(self):
+        if self._pulse_id:
+            GLib.source_remove(self._pulse_id)
+            self._pulse_id = 0
+
+    def set_value(self, pct: float) -> None:
+        self._stop()
+        self.widget.set_fraction(max(0.0, min(1.0, (pct or 0) / 100.0)))
+
+    def set_visible(self, on: bool) -> None:
+        if not on:
+            self._stop()
+        self.widget.set_visible(on)
+
+
+def chip(text: str, text_class: str = "", row: bool = True) -> Gtk.Widget:
+    b = Gtk.Box()
+    b.add_css_class("rowchip" if row else "chip")
+    b.set_valign(Gtk.Align.CENTER)
+    lbl = label(text)
+    if text_class:
+        lbl.add_css_class(text_class)
+    b.append(lbl)
+    return b
+
+
+def divider(vertical: bool = False) -> Gtk.Widget:
+    d = Gtk.Box()
+    d.add_css_class("vdivider" if vertical else "divider")
+    return d
+
+
+def field_label(text: str) -> Gtk.Label:
+    lbl = label(text, "field")
+    lbl.set_margin_bottom(4)
+    return lbl
+
+
+def logo(size: int = 26) -> Gtk.Widget:
+    path = resource("logo.png")
+    if os.path.isfile(path):
+        try:
+            img = Gtk.Image.new_from_paintable(Gdk.Texture.new_from_filename(path))
+            img.set_pixel_size(size)
+            return img
+        except GLib.Error:
+            pass
+    return label("VI", "brand")
+
+
+def scrolled(child: Gtk.Widget, h: bool = False, v: bool = True) -> Gtk.ScrolledWindow:
+    sw = Gtk.ScrolledWindow()
+    sw.set_policy(Gtk.PolicyType.AUTOMATIC if h else Gtk.PolicyType.NEVER,
+                  Gtk.PolicyType.AUTOMATIC if v else Gtk.PolicyType.NEVER)
+    sw.set_child(child)
+    return sw
+
+
+def text_view(css_class: str, wrap: bool = False) -> Gtk.TextView:
+    tv = Gtk.TextView()
+    tv.set_editable(False)
+    tv.set_cursor_visible(False)
+    tv.set_monospace(True)
+    tv.add_css_class(css_class)
+    tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR if wrap else Gtk.WrapMode.NONE)
+    tv.set_left_margin(8)
+    tv.set_right_margin(8)
+    tv.set_top_margin(6)
+    tv.set_bottom_margin(6)
+    return tv
+
+
+def segmented(options: Iterable[str], active: int, on_change: Callable[[int], None]) -> Gtk.Box:
+    """A row of linked toggle buttons, like the WPF Segment radio buttons."""
+    row = Gtk.Box(spacing=2)
+    row.add_css_class("segmented")
+    row.set_halign(Gtk.Align.START)
+    group = None
+    for i, text in enumerate(options):
+        tb = Gtk.ToggleButton(label=text)
+        tb.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        if group is not None:
+            tb.set_group(group)
+        else:
+            group = tb
+        tb.set_active(i == active)
+        tb.connect("toggled", lambda b, idx=i: b.get_active() and on_change(idx))
+        row.append(tb)
+    return row
+
+
+def check(text: str, active: bool, on_toggle: Optional[Callable[[bool], None]] = None) -> Gtk.CheckButton:
+    cb = Gtk.CheckButton(label=text)
+    cb.set_active(active)
+    cb.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+    if on_toggle is not None:
+        cb.connect("toggled", lambda b: on_toggle(b.get_active()))
+    return cb
+
+
+# ------------------------------------------------------------------------------- windows
+
+def style_window(win: Gtk.Window) -> None:
+    win.add_css_class("vl")
+
+
+def copy_text(widget: Gtk.Widget, text: str) -> bool:
+    try:
+        data = GLib.Bytes.new(text.encode("utf-8"))
+        provider = Gdk.ContentProvider.new_union([
+            Gdk.ContentProvider.new_for_bytes("text/plain;charset=utf-8", data),
+            Gdk.ContentProvider.new_for_bytes("text/plain", data),
+        ])
+        widget.get_clipboard().set_content(provider)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def open_uri(parent: Optional[Gtk.Window], uri: str) -> None:
+    """Opens a URL in the browser or a folder in the file manager."""
+    if uri.startswith("/") or os.path.isabs(uri):
+        try:
+            os.makedirs(uri, exist_ok=True) if not os.path.exists(uri) else None
+        except OSError:
+            pass
+        launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(uri))
+
+        def done(src, res):
+            try:
+                src.launch_finish(res)
+            except GLib.Error:
+                notifier.open_uri(uri)
+        launcher.launch(parent, None, done)
+        return
+    launcher = Gtk.UriLauncher.new(uri)
+
+    def done2(src, res):
+        try:
+            src.launch_finish(res)
+        except GLib.Error:
+            notifier.open_uri(uri)
+    launcher.launch(parent, None, done2)
+
+
+def confirm(parent: Gtk.Window, message: str, detail: str, ok: str, on_answer: Callable[[bool], None]) -> None:
+    dlg = Gtk.AlertDialog()
+    dlg.set_message(message)
+    dlg.set_detail(detail)
+    dlg.set_buttons(["Cancel", ok])
+    dlg.set_cancel_button(0)
+    dlg.set_default_button(1)
+    dlg.set_modal(True)
+
+    def done(src, res):
+        try:
+            idx = src.choose_finish(res)
+        except GLib.Error:
+            idx = 0
+        on_answer(idx == 1)
+    dlg.choose(parent, None, done)
+
+
+def inform(parent: Optional[Gtk.Window], message: str, detail: str = "") -> None:
+    dlg = Gtk.AlertDialog()
+    dlg.set_message(message)
+    if detail:
+        dlg.set_detail(detail)
+    dlg.set_buttons(["OK"])
+    dlg.set_modal(True)
+    dlg.choose(parent, None, lambda src, res: _swallow(src.choose_finish, res))
+
+
+def _swallow(fn, *args):
+    try:
+        fn(*args)
+    except GLib.Error:
+        pass
+
+
+def pick_folder(parent: Gtk.Window, title: str, current: Optional[str], on_pick: Callable[[str], None]) -> None:
+    dlg = Gtk.FileDialog()
+    dlg.set_title(title)
+    dlg.set_modal(True)
+    if current and os.path.isdir(current):
+        dlg.set_initial_folder(Gio.File.new_for_path(current))
+
+    def done(src, res):
+        try:
+            f = src.select_folder_finish(res)
+        except GLib.Error:
+            return
+        if f is not None and f.get_path():
+            on_pick(f.get_path())
+    dlg.select_folder(parent, None, done)

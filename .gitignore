@@ -1,0 +1,8 @@
+﻿bin/
+obj/
+.superpowers/
+*.user
+__pycache__/
+*.py[cod]
+dist/
+*.AppImage

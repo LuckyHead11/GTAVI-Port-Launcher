@@ -50,9 +50,35 @@ public static class FailureClassifier
                 "and that port's own issue tracker is the right place to send it.");
         }
 
-        var info = code switch
+        // The port's own crash reporter ran. Backtrace/Breakpad/Crashpad live inside the runtime, so
+        // whatever the process did next, the crash had already happened inside the port.
+        if (code != 0 &&
+            (text.Contains("BacktraceBreakpad", StringComparison.OrdinalIgnoreCase) ||
+             text.Contains("Crashpad", StringComparison.OrdinalIgnoreCase) ||
+             text.Contains("Breakpad", StringComparison.OrdinalIgnoreCase) ||
+             text.Contains("minidump written", StringComparison.OrdinalIgnoreCase)))
         {
-            0xC0000005 => Port("the game crashed with an access violation",
+            return Port("the port crashed inside its own runtime",
+                "The port's own crash reporter (Backtrace/Breakpad, built into the runtime) wrote its report, " +
+                "then Windows ended the process with an exception status. The crash is inside the port.",
+                "Look for the crash report in the port's folder, try a newer build, and send it to that port's " +
+                "own tracker.");
+        }
+
+        // NTSTATUS 0x80000003 is a debug break: the port's own assertion, guard or crash handler asked
+        // Windows to stop it. It looks exotic but it is still the game stopping itself.
+        if (code == 0x80000003 || code == 0x80000004)
+        {
+            return Port("the game hit a debug break and stopped",
+                "The port called a debug break - an assertion, a guard in its own code, or its crash handler " +
+                "deciding it could not continue. Windows reports that as 0x80000003. Nothing outside the port " +
+                "asked for it.",
+                "Try a newer build of the port. The line just before the break in the log names what failed; " +
+                "the port's own tracker is the right place for it.");
+        }
+
+        var info = code switch
+        {            0xC0000005 => Port("the game crashed with an access violation",
                 "The port read or wrote memory it does not own. This happens inside the game: a missing " +
                 "shader, a renderer path, or running out of video memory. The launcher only starts the " +
                 "process and reads its output, so it cannot prevent or catch this.",
@@ -69,6 +95,23 @@ public static class FailureClassifier
             0xC00000FD => Port("the game ran out of stack",
                 "The port recursed until Windows stopped it. That is a bug in the port.",
                 "Try a newer build of the port."),
+
+            0xC0000096 => Port("the game tried an instruction Windows does not allow here",
+                "The port executed a privileged instruction, which a normal user process cannot do.",
+                "Try a newer build of the port."),
+
+            0xC0000602 => Port("the game failed fast",
+                "The port's runtime decided it could not continue and asked Windows to end it immediately.",
+                "Try a newer build of the port; its log has the line that stopped it."),
+
+            0xC0000017 => Environment("the PC ran out of memory",
+                "Windows could not give the port any more memory. Close what is running and try again.",
+                "Close other games and browsers, check the page file is system-managed, then launch again."),
+
+            0xC0000139 => Environment("a DLL the port needs is the wrong version",
+                "A library the port loads was found but does not export what the port expects, usually a " +
+                "mismatched Visual C++ runtime or an old copy beside the exe.",
+                "Install the Visual C++ x64 redistributable and remove stray DLLs from the port folder."),
 
             0xC0000374 => Port("the game corrupted its own heap",
                 "The port damaged its memory bookkeeping and Windows terminated it.",
@@ -110,6 +153,53 @@ public static class FailureClassifier
         return info;
     }
 
+    public static FailureInfo ClassifyInstall(string message)
+    {
+        var text = Strip(message ?? "");
+
+        if (text.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("403", StringComparison.Ordinal))
+            return Environment("GitHub's hourly limit was reached",
+                "GitHub allows a limited number of requests per hour from one connection. The install " +
+                "stopped before anything was placed.",
+                "Wait until the limit resets — usually within an hour — then press Retry install.");
+
+        if (text.Contains("404", StringComparison.Ordinal) ||
+            text.Contains("taken down", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("no downloadable files", StringComparison.OrdinalIgnoreCase))
+            return Port("the project or its release is gone",
+                "The repository or its latest release no longer exists. Projects in this scene are " +
+                "removed regularly.",
+                "Look for another build of the same project, or another port on the board.");
+
+        if (text.Contains("network", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("connection", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("name or service", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("no such host", StringComparison.OrdinalIgnoreCase))
+            return Environment("the download could not reach GitHub",
+                "The connection failed or was blocked before any file arrived.",
+                "Check the network, a proxy or a firewall, then press Retry install.");
+
+        if (text.Contains("automatically", StringComparison.OrdinalIgnoreCase) &&
+            (text.Contains("git", StringComparison.OrdinalIgnoreCase) ||
+             text.Contains("rust", StringComparison.OrdinalIgnoreCase)))
+            return Environment("a build tool could not be installed",
+                "The launcher installs git and Rust itself, and that step failed.",
+                "Install the named tool once by hand, then press Retry install.");
+
+        if (text.Contains("denied", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("disk", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("space", StringComparison.OrdinalIgnoreCase))
+            return Environment("a file or folder could not be written",
+                "The drive refused a write: permissions, free space or a file in use.",
+                "Check free space and that the ports folder is writable, then retry.");
+
+        return new FailureInfo(FailureKind.Unknown, "the install failed unexpectedly",
+            "The launcher does not recognise this error, so a report with the log may be the fastest way to find out.",
+            "A prefilled report is ready.");
+    }
+
     private static FailureInfo Unknown(int exitCode, string text)
     {
         if (text.Contains("panicked at", StringComparison.OrdinalIgnoreCase))
@@ -123,6 +213,15 @@ public static class FailureClassifier
                 "The process ended on its own with a normal exit code; the launcher did not stop it. " +
                 "Ports use this for missing files, bad settings or an unhandled error.",
                 "Open the port's log in its folder and read the first error, then try another build.");
+
+        // Windows writes how a process died into the top half of the code: 0x8000xxxx and 0xC000xxxx
+        // are NTSTATUS exception codes, produced by the child or by the OS because of it. The launcher
+        // never returns those, so they can never be the launcher's fault.
+        if (code >= 0x80000000)
+            return Port($"the game was stopped by Windows (0x{code:X8})",
+                "Windows ended the game process with an exception status. The launcher only starts the " +
+                "process and reads its output, so the fault is inside the port or a library it loads.",
+                "Read the first error line in the port's log, then try a newer build of the port.");
 
         return new FailureInfo(FailureKind.Unknown, $"exit code {exitCode} (0x{code:X8})",
             "The launcher does not recognise this exit code, so it may be its own fault.",

@@ -133,7 +133,9 @@ public static class Score
             : e.Fps >= 12 ? $"{e.Fps:0} fps, playable but slow"
             : $"{e.Fps:0} fps, far from playable speed";
 
-        return $"{vendor} · {pace}";
+        var reason = $"{vendor} · {pace}";
+        var note = HardwareCheck.Note(rig);
+        return note is null ? reason : reason + " · " + note;
     }
 
     private static double Clamp(double v, double min, double max) =>

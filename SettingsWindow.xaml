@@ -30,6 +30,20 @@
           </StackPanel>
         </Border>
 
+        <TextBlock Text="MODE" Style="{StaticResource H2}"/>
+        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
+                Padding="2" HorizontalAlignment="Left" Margin="0,0,0,6">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="SimpleRadio" Style="{StaticResource Segment}" Content="Simple"
+                         GroupName="mode" Checked="Mode_Checked" Padding="14,5"/>
+            <RadioButton x:Name="AdvancedRadio" Style="{StaticResource Segment}" Content="Advanced"
+                         GroupName="mode" Checked="Mode_Checked" Padding="14,5"/>
+          </StackPanel>
+        </Border>
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22" MaxWidth="440"
+                   HorizontalAlignment="Left"
+                   Text="Simple keeps the card to launch and manage. Advanced adds the tools, custom runners, batch install, per-port options and the debug log folder."/>
+
         <TextBlock Text="FOLDERS" Style="{StaticResource H2}"/>
 
         <TextBlock Text="GAME FOLDER" FontSize="9.5" FontWeight="SemiBold"
@@ -65,6 +79,28 @@
           </StackPanel>
         </Grid>
         <TextBlock Text="Ports install here. It sits on the game's drive, and your game files are only ever read."
+                   Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22"
+                   MaxWidth="440" HorizontalAlignment="Left"/>
+
+        <StackPanel x:Name="AdvancedOutput">
+        <TextBlock Text="OUTPUT FOLDER" FontSize="9.5" FontWeight="SemiBold"
+                   Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,5"/>
+        <Grid Margin="0,0,0,4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="OutputFolderText" Style="{StaticResource Mono}" FontSize="11"
+                     Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
+            <Button Style="{StaticResource Secondary}" Content="Change"
+                    Click="ChangeOutput_Click" Padding="12,5"/>
+            <Button Style="{StaticResource Ghost}" Content="Open"
+                    Click="OpenOutput_Click" Margin="6,0,0,0"/>
+          </StackPanel>
+        </Grid>
+        <TextBlock Text="Run reports, save exports and shared saves go here."
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22"
                    MaxWidth="440" HorizontalAlignment="Left"/>
 
@@ -114,6 +150,9 @@
         <TextBlock Text="Only for ports that fit your graphics card and run at a usable frame rate."
                    Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,22" MaxWidth="440"/>
 
+        </StackPanel>
+
+        <StackPanel x:Name="AdvancedLogs">
         <TextBlock Text="DEBUG LOGS" Style="{StaticResource H2}"/>
         <Grid Margin="0,0,0,4">
           <Grid.ColumnDefinitions>
@@ -123,16 +162,17 @@
           <TextBlock x:Name="LogsText" Style="{StaticResource Mono}" FontSize="11"
                      Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                      VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Style="{StaticResource Secondary}" Content="Open"
+          <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="Open"
                   Click="OpenLogs_Click" Margin="12,0,0,0" Padding="12,5"/>
         </Grid>
         <TextBlock Text="One file per launch with app, system, port and error output. The last five are kept."
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22"
                    MaxWidth="440" HorizontalAlignment="Left"/>
+        </StackPanel>
 
         <TextBlock Text="THIS PC" Style="{StaticResource H2}"/>
-        <TextBlock x:Name="RigText" Style="{StaticResource Meta}" FontSize="11.5"
-                   TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+        <StackPanel x:Name="HwPanel" Margin="0,0,0,8"/>
         <TextBlock Text="The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate."
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,20" MaxWidth="440"/>
 

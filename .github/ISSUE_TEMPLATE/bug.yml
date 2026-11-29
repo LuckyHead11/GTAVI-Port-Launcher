@@ -1,0 +1,41 @@
+name: Something is wrong with ViceLauncher
+description: The launcher itself misbehaves — a crash, a window that will not open, a wrong number.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: a port that crashes is that port's bug, not the launcher's. The launcher now says so and links the port's page. If the dialog said **"This is the port, not the launcher"**, use the port's own tracker instead.
+  - type: input
+    id: version
+    attributes:
+      label: ViceLauncher version
+      description: Shown at the bottom of Settings.
+      placeholder: 1.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the launcher
+        2. Select ...
+        3. Press ...
+    validations:
+      required: false
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostics
+      description: Settings → Debug logs → Open, then attach or paste the newest file. Remove anything you do not want public.
+      render: text
+    validations:
+      required: false

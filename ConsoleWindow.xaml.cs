@@ -137,16 +137,16 @@ public partial class ConsoleWindow : Window
     private void UpdateElapsed()
     {
         var span = (_ended ?? DateTime.UtcNow) - _started;
-        ElapsedText.Text = $"console · {span:mm\\:ss} elapsed" + (_finished ? " · finished" : " · live");
+        ElapsedText.Text = $"console · {(int)span.TotalHours:00}:{span:mm\\:ss} elapsed" + (_finished ? " · finished" : " · live");
     }
 
     private void BuildCards()
     {
         var host = new StackPanel();
-        _cpuChart = AddCard(host, "CPU", out _cpuValue, "#7B5CFF");
-        _ramChart = AddCard(host, "MEMORY", out _ramValue, "#5B8DEF");
-        _gpuChart = AddCard(host, "GPU", out _gpuValue, "#9C6BFF");
-        _vramChart = AddCard(host, "GPU MEMORY", out _vramValue, "#4FC3F7");
+        _cpuChart = AddCard(host, "CPU", out _cpuValue, "Chart1");
+        _ramChart = AddCard(host, "MEMORY", out _ramValue, "Chart2");
+        _gpuChart = AddCard(host, "GPU", out _gpuValue, "Chart3");
+        _vramChart = AddCard(host, "GPU MEMORY", out _vramValue, "Chart4");
         GraphsHost.Content = host;
     }
 
@@ -191,7 +191,7 @@ public partial class ConsoleWindow : Window
         {
             Height = 56,
             Max = 100,
-            Stroke = (Color)ColorConverter.ConvertFromString(color),
+            Stroke = ((SolidColorBrush)FindResource(color)).Color,
             Grid = ((SolidColorBrush)Brush("LineBrush")).Color,
             Margin = new Thickness(0, 9, 0, 0)
         };

@@ -58,6 +58,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        PathService.InitPortable(AppContext.BaseDirectory);
+
         DispatcherUnhandledException += (_, args) =>
         {
             LogCrash(args.Exception);
@@ -74,6 +76,7 @@ public partial class App : Application
         };
 
         PathService.MigrateLocal();
+        RunnerCatalog.Load();
 
         if (e.Args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase)))
         {
@@ -130,7 +133,8 @@ public partial class App : Application
     private static void Purge()
     {
         var settings = PortStore.LoadSettings();
-        Delete(PathService.Workspace(settings));
+        if (PathService.IsWorkspaceSafe(settings, out _))
+            Delete(PathService.Workspace(settings));
         Delete(PathService.LocalRoot);
     }
 

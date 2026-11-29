@@ -18,10 +18,16 @@ public static class RecipeStore
     private static string Dir => Path.Combine(AppContext.BaseDirectory, "Recipes");
 
     /// <summary>True only when this build ships a recipe of its own, not the generic fallback.</summary>
-    public static bool HasRecipe(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
+    public static bool HasRecipe(string id) =>
+        RunnerCatalog.Has(id) || ShippedExists(id);
+
+    public static bool ShippedExists(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
 
     public static Recipe Load(string id)
     {
+        var runner = RunnerCatalog.TryRecipe(id);
+        if (runner is not null) return runner;
+
         var path = Path.Combine(Dir, id + ".json");
         if (!File.Exists(path))
         {

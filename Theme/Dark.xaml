@@ -13,6 +13,10 @@
   <SolidColorBrush x:Key="WarnBrush" Color="#C9A227"/>
   <SolidColorBrush x:Key="NvidiaBrush" Color="#76B900"/>
   <SolidColorBrush x:Key="AmdBrush" Color="#F05252"/>
+  <SolidColorBrush x:Key="Chart1" Color="#7B5CFF"/>
+  <SolidColorBrush x:Key="Chart2" Color="#5B8DEF"/>
+  <SolidColorBrush x:Key="Chart3" Color="#9C6BFF"/>
+  <SolidColorBrush x:Key="Chart4" Color="#4FC3F7"/>
 
   <LinearGradientBrush x:Key="ProgressBrush" StartPoint="0,0" EndPoint="1,0">
     <GradientStop Color="#7B5CFF" Offset="0"/>

@@ -1,0 +1,37 @@
+name: A port crashed or will not launch
+description: A port stops with an exit code, a black screen or a crash.
+labels: ["port"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Port crashes belong to the port's own repository. This tracker is for the launcher, so please open this there when possible. Still file it here if you are unsure — but include the log so it can be told apart from a launcher fault.
+  - type: input
+    id: port
+    attributes:
+      label: Port
+      placeholder: VIctory-NVIDIA
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: Exit code shown by the launcher
+      placeholder: "-1073741819 (0xC0000005)"
+    validations:
+      required: false
+  - type: textarea
+    id: log
+    attributes:
+      label: The port's log
+      description: Open the port's folder → logs, or press Copy log on its card. Remove anything you do not want public.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: Your PC
+      description: GPU, VRAM, RAM and Windows version — Settings → This PC lists them.
+    validations:
+      required: false

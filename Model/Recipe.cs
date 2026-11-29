@@ -34,6 +34,25 @@ public sealed class PrepSpec
     public string Args { get; set; } = "";
 }
 
+/// <summary>Optional "warm the shader cache" command, run before the first play.</summary>
+public sealed class ShaderPrepSpec
+{
+    public string Exe { get; set; } = "";
+    public string Args { get; set; } = "";
+    public string Env { get; set; } = "";
+    public string Label { get; set; } = "Prepare shaders";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(Exe);
+}
+
+/// <summary>A named set of environment variables and extra arguments.</summary>
+public sealed class LaunchPreset
+{
+    public string Name { get; set; } = "";
+    public Dictionary<string, string> Env { get; set; } = new();
+    public string Args { get; set; } = "";
+}
+
 public sealed class RunSpec
 {
     public string Exe { get; set; } = "";
@@ -56,4 +75,13 @@ public sealed class Recipe
     public List<FlagOption> Flags { get; set; } = new();
     public List<string> Writable { get; set; } = new();
     public string Notes { get; set; } = "";
+
+    /// <summary>Optional shader warm-up command for this port.</summary>
+    public ShaderPrepSpec ShaderPrep { get; set; } = new();
+
+    /// <summary>Where the port keeps its saves, relative to the port folder. Empty means game\Saves.</summary>
+    public string Saves { get; set; } = "";
+
+    /// <summary>Presets shipped with the recipe, beyond the user's own.</summary>
+    public List<LaunchPreset> Presets { get; set; } = new();
 }

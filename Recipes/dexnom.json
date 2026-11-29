@@ -56,5 +56,6 @@
     }
   ],
   "writable": [ "*.log", "state/**", "cache/**", "logs/**" ],
+  "shaderPrep": { "exe": "runtime\\victory-warm.exe", "args": "" },
   "notes": "Setup.cmd compiles the runtime with Rust and installs it into the port folder, not into your game folder."
 }

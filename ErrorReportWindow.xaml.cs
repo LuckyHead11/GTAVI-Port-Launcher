@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using ViceLauncher.Services;
 
@@ -10,17 +11,22 @@ public partial class ErrorReportWindow : Window
     private readonly string _title;
     private readonly string _body;
     private readonly string? _externalUrl;
+    private readonly Func<string, string?>? _saveDiagnostics;
 
     public ErrorReportWindow(string title, string body, string subtitle,
                              bool offerIssue = true,
                              string? externalUrl = null,
-                             string header = "Something went wrong")
+                             string header = "Something went wrong",
+                             Func<string, string?>? saveDiagnostics = null)
     {
         InitializeComponent();
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
         _title = title;
         _body = body;
         _externalUrl = offerIssue ? null : externalUrl;
+        _saveDiagnostics = saveDiagnostics;
+
+        if (saveDiagnostics is null) DiagnosticsButton.Visibility = Visibility.Collapsed;
 
         HeaderText.Text = header;
         SubtitleText.Text = subtitle;
@@ -32,6 +38,7 @@ public partial class ErrorReportWindow : Window
         Title = header;
         DetailsLabel.Text = "DETAILS";
         ExportNote.Visibility = Visibility.Collapsed;
+        SearchButton.Visibility = Visibility.Collapsed;
 
         if (string.IsNullOrWhiteSpace(externalUrl)) IssueButton.Visibility = Visibility.Collapsed;
         else IssueButton.Content = "Open port page";
@@ -62,6 +69,41 @@ public partial class ErrorReportWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = "Could not open the browser: " + ex.Message;
+        }
+    }
+
+    private void Search_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var line = _body.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? _title;
+            if (line.Length > 80) line = line[..80];
+
+            var url = "https://github.com/LuckyHead11/ViceLauncher/issues?q=" +
+                      Uri.EscapeDataString("is:issue " + line);
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            StatusText.Text = "Opened the issue search — check the list before filing a new one.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not open the browser: " + ex.Message;
+        }
+    }
+
+    private void Diagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        if (_saveDiagnostics is null) return;
+
+        try
+        {
+            var path = _saveDiagnostics(_body);
+            StatusText.Text = string.IsNullOrWhiteSpace(path)
+                ? "Could not write the diagnostics file."
+                : "Saved to " + path;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not save diagnostics: " + ex.Message;
         }
     }
 

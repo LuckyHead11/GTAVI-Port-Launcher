@@ -1,0 +1,2027 @@
+"""MainWindow: the sortable port table, the selected port's detail pane, install and launch."""
+
+from __future__ import annotations
+
+import collections
+import datetime as _dt
+import os
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional
+
+from gi.repository import GLib, Gtk
+
+from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
+                     utc_now)
+from ..services import (app_updater, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner, fs_util,
+                        gamecheck, hardlinker, history, install_engine, launcher, paths, port_store, prefs, proton,
+                        recipe_store, reports, runners, saves, score, shaders, system_info, tracker_client,
+                        update_checker)
+from ..services.cancel import CancelToken, OperationCancelled
+from ..services.install_engine import InstallEngine, InstallProgress
+from ..services.notifier import Notifier
+from ..services.port_store import RUNTIME_KEY
+from . import theme
+from .app_update_window import AppUpdateWindow
+from .console_window import ConsoleWindow
+from .error_report_window import ErrorReportWindow
+from .port_row import AVAILABLE, CHECKING, COLS, CURRENT, PortRow, sized
+from .runner_window import RunnerWindow
+from .settings_window import SettingsWindow
+from .tools_window import ToolsWindow
+from .widgets import (Bar, PrimaryButton, background, box, button, confirm, copy_text, divider, field_label,
+                      inform, label, logo, margins, open_uri, scrolled, segmented, style_window, text_view, ui)
+
+RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
+QUESTION_RX = re.compile(r"\[[Yy]/[Nn]\]|\([yYnN]/[yYnN]\)|press any key|continue\?", re.I)
+
+
+@dataclass
+class LaunchAttempt:
+    exit_code: int
+    elapsed: float
+    output: str
+
+
+def _clear(container: Gtk.Box) -> None:
+    child = container.get_first_child()
+    while child is not None:
+        nxt = child.get_next_sibling()
+        container.remove(child)
+        child = nxt
+
+
+class MainWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application) -> None:
+        super().__init__(application=app, title="ViceLauncher")
+        style_window(self)
+        self.set_default_size(1240, 800)
+        self.set_size_request(980, 640)
+
+        self.settings = port_store.load_settings()
+        self.rows: List[PortRow] = []
+        self.row_of: Dict[Gtk.ListBoxRow, PortRow] = {}
+        self.log: List[str] = []
+        self.log_chars = 0
+        self.flags: List[FlagOption] = []
+        self.rig = Rig()
+        self.scan: Optional[GameFolderScan] = None
+        self.notifier: Optional[Notifier] = None
+        self.app_release: Optional[app_updater.AppRelease] = None
+        self.protons: Optional[List[proton.ProtonInstall]] = None
+
+        self.options: Dict[str, str] = {}
+        self.effort: Optional[Effort] = None
+        self.row: Optional[PortRow] = None
+        self.recipe: Optional[Recipe] = None
+        self.state = PortState()
+        self.install_cancel: Optional[CancelToken] = None
+        self.run_cancel: Optional[CancelToken] = None
+        self.busy = False
+        self.running = False
+        self.restoring = False
+        self.installing_id: Optional[str] = None
+        self.launch_owner: Optional[Effort] = None
+        self.current_runner: Optional[launcher.Runner] = None
+        self.current_plan: Optional[proton.LaunchPlan] = None
+        self.ports_checking = False
+        self.ports_checked = self.ports_outdated = self.ports_unknown = 0
+        self.app_checked = False
+        self.app_outdated = False
+        self.list_note: Optional[str] = None
+        self.auto_updating = False
+        self.console: Optional[ConsoleWindow] = None
+        self.port_sizes: Dict[str, int] = {}
+        self.sort_key = "fit"
+        self.sort_desc = True
+        self.log_visible = False
+
+        self._queue: List[tuple] = []
+        self._queue_lock = threading.Lock()
+        self._check_timer = 0
+        self._log_dirty = False
+
+        # detail widgets (rebuilt with the detail pane)
+        self.bar: Optional[Bar] = None
+        self.phase_text: Optional[Gtk.Label] = None
+        self.primary: Optional[PrimaryButton] = None
+        self.cancel_button: Optional[Gtk.Button] = None
+        self.uninstall_button: Optional[Gtk.Button] = None
+        self.log_view: Optional[Gtk.TextView] = None
+        self.log_scroll: Optional[Gtk.ScrolledWindow] = None
+        self.log_toggle: Optional[Gtk.Button] = None
+        self.copy_log_button: Optional[Gtk.Button] = None
+        self.options_host: Optional[Gtk.Box] = None
+        self.runtime_badge: Optional[Gtk.Label] = None
+        self.prep: Optional[shaders.ShaderPrep] = None
+        self.prep_button: Optional[Gtk.Button] = None
+        self.tools_button: Optional[Gtk.Button] = None
+        self.install_all_button: Optional[Gtk.Button] = None
+        self.runner_button: Optional[Gtk.Button] = None
+        self.mode_switch: Optional[Gtk.Box] = None
+        self.queued: List[str] = []
+
+        self._build_chrome()
+        self._update_sort_heads()
+
+        GLib.timeout_add(120, self._flush_queue)
+        GLib.timeout_add_seconds(30, lambda: (self._update_check_text(), True)[1])
+        self.connect("close-request", self._on_close)
+        GLib.idle_add(self._loaded)
+
+    # ================================================================================== chrome
+
+    def _build_chrome(self) -> None:
+        header = Gtk.HeaderBar()
+        header.set_title_widget(Gtk.Box())
+        brand = box(False, 0)
+        brand.append(logo(26))
+        names = box(False, 8)
+        names.set_margin_start(11)
+        names.append(label("VICE", "brand"))
+        sub = label("LAUNCHER", "brand-sub")
+        sub.set_valign(Gtk.Align.CENTER)
+        names.append(sub)
+        brand.append(names)
+        header.pack_start(brand)
+
+        # Simple / Advanced, always on the main window so the switch itself is never hidden.
+        self.mode_switch = segmented(("Simple", "Advanced"), 1 if self.settings.advanced_mode else 0,
+                                     self._mode_changed)
+        self.mode_switch.set_valign(Gtk.Align.CENTER)
+        self.mode_switch.set_margin_start(18)
+        self.mode_switch.set_tooltip_text("Simple hides Tools, custom runners, Install all and the per-port options.")
+        header.pack_start(self.mode_switch)
+
+        self.install_all_button = button("Install all", "secondary", self._install_all_clicked, )
+        self.install_all_button.set_margin_start(14)
+        header.pack_start(self.install_all_button)
+        self.runner_button = button("+ Runner", "ghost", self._add_runner_clicked)
+        self.runner_button.set_margin_start(8)
+        header.pack_start(self.runner_button)
+        self._apply_mode()
+
+        self.refresh_button = button("Refresh", "ghost", self._refresh_clicked)
+        self.settings_button = button("Settings", "ghost", self._settings_clicked)
+        self.app_update_button = button("Update app", "secondary", self._app_update_clicked)
+        self.app_update_button.set_visible(False)
+        self.app_update_button.set_margin_end(8)
+        check_host = box(True, 4)
+        check_host.set_size_request(170, -1)
+        check_host.set_valign(Gtk.Align.CENTER)
+        check_host.set_margin_end(14)
+        self.check_text = label("", "meta", "small", xalign=1, ellipsize=True)
+        self.check_bar = Bar("thin")
+        self.check_bar.set_visible(False)
+        check_host.append(self.check_text)
+        check_host.append(self.check_bar.widget)
+        header.pack_end(self.refresh_button)
+        header.pack_end(self.settings_button)
+        header.pack_end(self.app_update_button)
+        header.pack_end(check_host)
+        self.set_titlebar(header)
+
+        root = box(True)
+        self.set_child(root)
+
+        table = box(True, 0, "tablehead")
+        top = box(False, 0)
+        top.set_size_request(-1, 28)
+        margins(top, left=16, right=10)
+        t = label("ALL PORTS", "h2")
+        t.set_hexpand(True)
+        top.append(t)
+        self.port_count = label("", "mono", "muted", "tiny", xalign=1)
+        top.append(self.port_count)
+        table.append(top)
+
+        heads = box(False, 0)
+        heads.set_size_request(-1, 28)
+        margins(heads, left=16, right=10)
+        self.sort_buttons: Dict[str, Gtk.Button] = {}
+        spec = [("#", None), ("PORT", None), ("GPU", None), ("FIT", "fit"), ("SPEED", "speed"),
+                ("GRAPHICS", "graphics"), ("PROGRESS", "progress"), ("VERSION", None), ("SIZE", None), ("", None)]
+        for (text, key), width in zip(spec, COLS):
+            if key is None:
+                cell = label(text, "colhead", xalign=1 if text == "SIZE" else 0)
+                if text == "VERSION":
+                    cell.set_margin_start(10)
+                    cell.set_size_request(width - 10, -1)
+                if text == "SIZE":
+                    cell.set_tooltip_text("Space the port adds: its own files, downloaded archive, Proton prefix and "
+                                          "logs. Game files are hardlinked and share your game folder.")
+                heads.append(sized(cell, width) if text != "VERSION" else cell)
+            else:
+                b = button(text, "ghost", lambda k=key: self._sort_clicked(k))
+                b.add_css_class("sortable")
+                b.add_css_class("colhead")
+                b.set_size_request(width, -1)
+                b.set_hexpand(False)
+                if isinstance(b.get_child(), Gtk.Label):
+                    b.get_child().set_xalign(1)
+                heads.append(b)
+                self.sort_buttons[key] = b
+        table.append(heads)
+
+        self.port_list = Gtk.ListBox()
+        self.port_list.add_css_class("ports")
+        self.port_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.port_list.set_sort_func(lambda a, b: self.row_of[a].order - self.row_of[b].order
+                                     if a in self.row_of and b in self.row_of else 0)
+        self.port_list.connect("row-selected", self._row_selected)
+        list_scroll = scrolled(self.port_list)
+        list_scroll.set_max_content_height(270)
+        list_scroll.set_propagate_natural_height(True)
+        margins(list_scroll, left=0, right=0)
+        table.append(list_scroll)
+        root.append(table)
+
+        self.detail = margins(box(True, 0), 16, 28, 24, 28)
+        self.detail_scroll = scrolled(self.detail)
+        self.detail_scroll.set_vexpand(True)
+        root.append(self.detail_scroll)
+
+        status = box(False, 0, "statusbar")
+        self.status_text = label("", "meta", ellipsize=True)
+        self.status_text.set_hexpand(True)
+        self.status_text.set_margin_end(140)
+        status.append(self.status_text)
+        self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)
+        status.append(self.tracker_text)
+        root.append(status)
+
+    def _mode_changed(self, index: int) -> None:
+        advanced = index == 1
+        if self.settings.advanced_mode != advanced:
+            self.settings.advanced_mode = advanced
+            port_store.save_settings(self.settings)
+        self._apply_mode()
+        if self.effort is not None:
+            self.build_detail()
+
+    def _apply_mode(self) -> None:
+        """Simple hides the expert surface; the switch itself always stays visible."""
+        advanced = bool(self.settings.advanced_mode)
+        for widget in (self.install_all_button, self.runner_button):
+            if widget is not None:
+                widget.set_visible(advanced)
+
+    def _sync_mode(self) -> None:
+        """After Settings changed the mode, put the header switch back in step."""
+        self._apply_mode()
+        if self.mode_switch is None:
+            return
+        wanted = 1 if self.settings.advanced_mode else 0
+        child = self.mode_switch.get_first_child()
+        index = 0
+        while child is not None:
+            if isinstance(child, Gtk.ToggleButton) and child.get_active() != (index == wanted):
+                child.set_active(index == wanted)
+            child = child.get_next_sibling()
+            index += 1
+
+    def _is_current(self, effort: Optional[Effort]) -> bool:
+        """The selected port is this one. Compared by id: a tracker refresh rebuilds the Effort objects."""
+        return effort is not None and self.effort is not None and self.effort.id == effort.id
+
+    def _row_for(self, effort: Effort) -> Optional[PortRow]:
+        return next((r for r in self.rows if r.effort.id == effort.id), None)
+
+    def set_status(self, text: str) -> None:
+        self.status_text.set_text(text)
+        self.status_text.set_tooltip_text(text or None)
+
+    # ================================================================================== startup
+
+    def _loaded(self):
+        def detect():
+            return system_info.detect(), proton.discover_protons()
+
+        def done(result):
+            self.rig, self.protons = result
+            debug_log.write("system", f"{self.rig.gpu_name} · {self.rig.vram_gb} GB VRAM · {self.rig.cpu} · "
+                                      f"{self.rig.ram_gb} GB RAM · {self.rig.os}")
+            for line in proton.describe(self.protons) or ["no Proton found"]:
+                debug_log.write("proton", line)
+            self._apply_check_timer()
+            self.tracker_text.set_text("")
+            self.load_ports(self.settings.check_on_start, True, self._scan_game_folder)
+        background(detect, done, lambda ex: done((Rig(), [])))
+        return False
+
+    def _scan_game_folder(self) -> None:
+        # After the list, not before: the summary is cosmetic and the game tree can take seconds.
+        folder = self.settings.game_folder
+        if not folder:
+            return
+
+        def done(scan):
+            self.scan = scan
+            if not self.busy and not self.running:
+                self.build_detail()
+        background(lambda: system_info.scan(folder), done)
+
+    def _apply_check_timer(self) -> None:
+        if self._check_timer:
+            GLib.source_remove(self._check_timer)
+            self._check_timer = 0
+        if self.settings.check_interval_minutes <= 0:
+            return
+        minutes = max(5, self.settings.check_interval_minutes)
+
+        def tick():
+            self.load_ports(True, True)
+            return True
+        self._check_timer = GLib.timeout_add_seconds(minutes * 60, tick)
+
+    # ================================================================================== tracker
+
+    def load_ports(self, force: bool, notify: bool, on_done: Optional[Callable[[], None]] = None) -> None:
+        if self.effort is None and not self.rows:
+            self.list_note = "Checking the tracker…" if force else "Loading ports…"
+            self.build_detail()
+        self._show_check(True, "Checking the tracker…" if force else "Loading…")
+
+        def finish():
+            self._show_check(False, None)
+            if on_done is not None:
+                on_done()
+
+        def done(result: tracker_client.TrackerResult):
+            try:
+                self._apply_tracker(result, notify, finish)
+            except Exception as ex:  # noqa: BLE001
+                self.set_status("Tracker failed: " + str(ex))
+                self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
+                if self.effort is None:
+                    self.build_detail()
+                finish()
+
+        def failed(ex):
+            self.set_status("Tracker failed: " + str(ex))
+            self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
+            if self.effort is None:
+                self.build_detail()
+            finish()
+
+        background(lambda: tracker_client.load(force), done, failed)
+
+    def _apply_tracker(self, result, notify: bool, finish: Callable[[], None]) -> None:
+        ordered = [e for e in result.top if e.fps > 0 or port_store.port_exists(self.settings, e.id)]
+
+        # Runners the tracker does not carry: shipped, cached from the remote list, or added here.
+        known = {e.id.lower() for e in ordered}
+        for entry in runners.all_entries():
+            if entry.id.lower() in known:
+                continue
+            ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
+                                  repo=(entry.recipe.repo or entry.repo),
+                                  approach=entry.approach, summary=entry.notes,
+                                  gpu=list(entry.gpu or [])))
+            known.add(entry.id.lower())
+
+        for e in ordered:
+            e.fit = score.fit(e, self.rig)
+        ordered.sort(key=lambda e: (-e.fit, -e.percent))
+        for i, e in enumerate(ordered):
+            e.rank = i + 1
+
+        selected_id = self.effort.id if self.effort is not None else self.settings.selected_port
+        self.restoring = True
+        for r in self.rows:
+            self.port_list.remove(r.row)
+        self.rows = []
+        self.row_of = {}
+        for i, e in enumerate(ordered):
+            r = PortRow(e, port_store.load_state(self.settings, e.id), i == 0 and e.fit > 0)
+            self.rows.append(r)
+            self.row_of[r.row] = r
+            self.port_list.append(r.row)
+        self.restoring = False
+        self._apply_sort()
+        self._load_port_sizes()
+        self.port_count.set_text(f"{len(ordered)} playable")
+
+        now = result.fetched_at or utc_now()
+        self.list_note = None
+        debug_log.write("tracker", f"{'offline' if result.offline else 'online'} · {len(result.top)} efforts · "
+                                   f"{len(ordered)} listed" + (f" · {result.error}" if result.error else ""))
+        self.settings.last_check_utc = utc_iso(now)
+        fresh = self._detect_new_ports(ordered)
+        port_store.save_settings(self.settings)
+        self.tracker_text.set_text(f"offline · last data {ago(now)}" if result.offline else f"checked {ago(now)}")
+        self.set_status(f"Could not read the tracker: {result.error}" if not result.top else
+                        f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}")
+
+        pick = next((r for r in self.rows if r.effort.id == selected_id), self.rows[0] if self.rows else None)
+        if pick is not None:
+            self.restoring = True
+            self.port_list.select_row(pick.row)
+            self.restoring = False
+            if self.effort is not pick.effort:
+                self._select(pick)
+        else:
+            self.effort = None
+            self.build_detail()
+
+        def after_ports():
+            def after_app():
+                if notify:
+                    self._notify_new_ports(fresh)
+                finish()
+            self._check_app_update(after_app)
+        self.check_port_updates(after_ports)
+
+    def _sort_clicked(self, key: str) -> None:
+        if self.sort_key == key:
+            self.sort_desc = not self.sort_desc
+        else:
+            self.sort_key, self.sort_desc = key, True
+        self._apply_sort()
+        debug_log.write("app", f"sorted ports by {self.sort_key} {'desc' if self.sort_desc else 'asc'}")
+
+    def _apply_sort(self) -> None:
+        key = {"speed": lambda r: r.effort.fps, "graphics": lambda r: r.effort.render,
+               "progress": lambda r: r.effort.percent}.get(self.sort_key, lambda r: r.effort.fit)
+        # A stable sort keeps the tracker order for ties, like List.Sort on the previous order.
+        items = sorted(self.rows, key=key, reverse=self.sort_desc)
+        for i, r in enumerate(items):
+            r.order = i
+            r.set_rank(i + 1)
+        self.rows = items
+        self.port_list.invalidate_sort()
+        self._update_sort_heads()
+
+    def _update_sort_heads(self) -> None:
+        arrow = " ▾" if self.sort_desc else " ▴"
+        for key, text in (("fit", "FIT"), ("speed", "SPEED"), ("graphics", "GRAPHICS"), ("progress", "PROGRESS")):
+            self.sort_buttons[key].set_label(text + (arrow if self.sort_key == key else ""))
+
+    def _load_port_sizes(self) -> None:
+        for r in list(self.rows):
+            pid = r.effort.id
+            if not port_store.port_exists(self.settings, pid):
+                r.set_size(-1)
+                continue
+            if pid in self.port_sizes:
+                r.set_size(self.port_sizes[pid])
+                continue
+            d = paths.port_dir(self.settings, pid)
+
+            def work(d=d):
+                # The game folder is links, not extra space: count only the port's own files.
+                return sum(fs_util.dir_size(os.path.join(d, sub)) for sub in ("app", "archive", "logs", "runtime",
+                                                                               "compatdata"))
+
+            def done(n, pid=pid, r=r):
+                self.port_sizes[pid] = n
+                r.set_size(n)
+            background(work, done)
+
+    def _detect_new_ports(self, ordered: List[Effort]) -> List[Effort]:
+        ids = [e.id for e in ordered]
+        known = self.settings.known_ports
+        if not known:
+            self.settings.known_ports = ids
+            return []
+        fresh = [e for e in ordered if e.id not in known]
+        for i in ids:
+            if i not in known:
+                known.append(i)
+        return fresh
+
+    def _notify_new_ports(self, fresh: List[Effort]) -> None:
+        if not self.settings.notify_new_ports:
+            return
+        interesting = sorted((e for e in fresh if e.fit >= 70), key=lambda e: -e.fit)[:3]
+        if not interesting:
+            return
+        title = "New GTA VI port" if len(interesting) == 1 else f"{len(interesting)} new GTA VI ports"
+        body = "\n".join(f"{e.name} — fit {e.fit}/100, {fmt0(e.fps)} fps ({e.gpu_text})" for e in interesting)
+        try:
+            self.notifier = self.notifier or Notifier()
+            self.notifier.notify(title, body)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _show_check(self, checking: bool, text: Optional[str]) -> None:
+        if checking:
+            self.check_bar.set_visible(True)
+            self.check_bar.set_indeterminate(True)
+            self.check_text.set_text(text or "Checking…")
+            self.check_text.remove_css_class("muted")
+        else:
+            self.check_bar.set_visible(False)
+            self._update_check_text()
+
+    def _update_check_text(self) -> None:
+        if self.check_bar.widget.get_visible():
+            return
+        last = parse_utc(self.settings.last_check_utc)
+        self.check_text.set_text("not checked yet" if last is None else "checked " + ago(last))
+        self.check_text.add_css_class("muted")
+
+    def _refresh_clicked(self) -> None:
+        self.refresh_button.set_sensitive(False)
+        self.settings_button.set_sensitive(False)
+
+        def done():
+            self.refresh_button.set_sensitive(True)
+            self.settings_button.set_sensitive(True)
+        self.load_ports(True, True, done)
+
+    # ================================================================================== selection
+
+    def _row_selected(self, _lb, row) -> None:
+        if row is None or row not in self.row_of:
+            return
+        port = self.row_of[row]
+        if self.restoring:
+            return
+        self._select(port)
+
+    def _select(self, port: PortRow) -> None:
+        try:
+            if self.prep is not None and not self.prep.finished:
+                # A warm-up belongs to the port whose card is open.
+                self.prep.stop()
+                self.prep = None
+            self.row = port
+            self.effort = port.effort
+            if not self.restoring:
+                self.settings.selected_port = self.effort.id
+                port_store.save_settings(self.settings)
+            self.state = port_store.load_state(self.settings, self.effort.id)
+            self.recipe = recipe_store.load(self.effort.id)
+            debug_log.write("app", f"selected {self.effort.id} · phase={self.state.phase} ready={self.state.is_ready} "
+                                   f"canLaunch={self.state.can_launch}")
+            if not self.recipe.repo.strip():
+                self.recipe.repo = self.effort.repo
+            self._refresh_state_paths(self.effort, self.recipe, self.state)
+            self._load_flags()
+            self.build_detail()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status(f"Could not open {port.name}: {ex}")
+
+    def _refresh_state_paths(self, effort: Effort, recipe: Recipe, state: PortState) -> None:
+        """A workspace move leaves stored absolute paths stale; the recipe decides where a port lives."""
+        exe = install_engine.resolve_path(self.settings, effort.id, recipe.run.exe)
+        if not exe or not os.path.isfile(exe):
+            return
+        work = install_engine.resolve_path(self.settings, effort.id, recipe.run.working_dir) or state.work_dir
+        changed = state.exe != exe or state.work_dir != work
+        state.exe, state.work_dir = exe, work
+        if changed:
+            port_store.save_state(self.settings, effort.id, state)
+
+    def _load_flags(self) -> None:
+        if self.effort is None or self.recipe is None:
+            return
+        cached = port_store.load_flag_cache(self.settings, self.effort.id)
+        self.flags = flag_scanner.merge(self.recipe.flags, cached)
+        self.options = port_store.load_options(self.settings, self.effort.id)
+        for f in self.flags:
+            on = self.options[f.key] == "1" if f.key in self.options else f.default == "1"
+            value = self.options.get(f.key + ":value", f.default)
+            f.is_checked = on
+            f.value = None if f.kind == "Switch" else value
+        # An install from an older build may predate the scanner: fill the gap once.
+        if self.state.is_ready and not port_store.flag_cache_exists(self.settings, self.effort.id):
+            self._rescan_flags()
+
+    # ================================================================================== detail
+
+    def build_detail(self) -> None:
+        _clear(self.detail)
+        self.bar = self.phase_text = self.primary = self.cancel_button = self.uninstall_button = None
+        self.log_view = self.log_scroll = self.log_toggle = self.copy_log_button = None
+        self.options_host = self.runtime_badge = None
+        self.prep_button = self.tools_button = None
+
+        if self.effort is None:
+            self.detail.append(label(self.list_note or "Choose a port above.", "muted", wrap=True))
+            return
+        if self.recipe is None:
+            self.detail.append(label("No install recipe for this port in this build.", "muted", wrap=True))
+            return
+        e = self.effort
+        self.detail.append(self._build_header(e))
+        if not recipe_store.has_recipe(e.id):
+            self.detail.append(self._build_unsupported())
+        self.detail.append(self._build_actions())
+        self.detail.append(self._build_progress())
+        self.detail.append(self._build_band(e))
+        if self.row is not None and self.row.needs_update:
+            self.detail.append(self._build_update_box())
+        self.detail.append(self._build_body(e))
+        self.detail.append(margins(divider(), top=20, bottom=20))
+        self._build_options()
+        if self.recipe.notes.strip():
+            notes = margins(label(self.recipe.notes, "meta", wrap=True, max_chars=110), top=10)
+            notes.set_halign(Gtk.Align.START)
+            self.detail.append(notes)
+        self.detail.append(self._build_log())
+        self._update_actions()
+        self._update_progress(None)
+        self._refresh_log_box()
+        GLib.idle_add(lambda: (self.detail_scroll.get_vadjustment().set_value(0), False)[1])
+
+    def _build_header(self, e: Effort) -> Gtk.Widget:
+        stack = margins(box(True, 0), bottom=10)
+        row = box(False, 0)
+        name = label(e.name, "h1", wrap=True)
+        name.set_hexpand(True)
+        row.append(name)
+        rank = label(self.row.rank if self.row else f"{e.rank:02d}", "mono", "muted")
+        rank.set_valign(Gtk.Align.END)
+        row.append(rank)
+        stack.append(row)
+        meta = [e.gpu_text]
+        if e.approach.strip():
+            meta.append(e.approach)
+        meta.append(f"{e.stars} ★")
+        meta.append(e.repo)
+        stack.append(margins(label("   ·   ".join(meta), "meta", ellipsize=True), top=7))
+        return stack
+
+    def _build_unsupported(self) -> Gtk.Widget:
+        card = box(False, 12, "warn-card")
+        card.set_halign(Gtk.Align.START)
+        margins(card, bottom=14)
+        tri = label("▲", "warn-tri")
+        tri.set_valign(Gtk.Align.START)
+        card.append(tri)
+        col = box(True, 2)
+        col.append(label("This port has not been officially supported by this Launcher", "semibold", wrap=True))
+        col.append(label("Expect issues and wait for an update.", "meta"))
+        card.append(col)
+        return card
+
+    def _build_actions(self) -> Gtk.Widget:
+        row = margins(box(False, 0), bottom=14)
+        self.primary = PrimaryButton("", self._primary_clicked, big=True)
+        self.primary.button.set_size_request(138, -1)
+        row.append(self.primary.widget)
+        self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
+        self.cancel_button.set_visible(False)
+        row.append(self.cancel_button)
+
+        # Right beside Launch: only for an installed port whose warm-up command is known.
+        self.prep_button = margins(button("Prepare shaders", "secondary", self._prepare_clicked), left=8)
+        self.prep_button.set_visible(self._can_prepare())
+        row.append(self.prep_button)
+
+        row.append(margins(button("Open folder", "secondary",
+                                  lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))), left=8))
+        self.uninstall_button = margins(button("Uninstall", "ghost", self._uninstall_clicked), left=8)
+        self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+        row.append(self.uninstall_button)
+        row.append(margins(button("Repository", "ghost",
+                                  lambda: open_uri(self, "https://github.com/" + (self.effort.repo or ""))), left=4))
+        self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=4)
+        self.log_toggle.set_sensitive(False)
+        row.append(self.log_toggle)
+
+        if self.settings.advanced_mode:
+            self.tools_button = margins(button("Tools", "secondary", self._open_tools), left=8)
+            row.append(self.tools_button)
+            if runners.is_user_entry(self.effort.id):
+                row.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=4))
+
+        spacer = box(False)
+        spacer.set_hexpand(True)
+        row.append(spacer)
+        badge = box(False, 0, "runtime-chip")
+        badge.set_valign(Gtk.Align.CENTER)
+        self.runtime_badge = label("", "text")
+        badge.append(self.runtime_badge)
+        badge.set_tooltip_text("How this port runs on Linux. Change it under Options → Runtime.")
+        row.append(badge)
+        self._update_runtime_badge()
+        return row
+
+    def _build_progress(self) -> Gtk.Widget:
+        stack = margins(box(True, 0), bottom=10)
+        stack.set_size_request(720, -1)
+        stack.set_halign(Gtk.Align.START)
+        self.bar = Bar()
+        self.bar.set_visible(False)
+        stack.append(self.bar.widget)
+        self.phase_text = margins(label("", "meta", xalign=0.5, ellipsize=True), top=6)
+        stack.append(self.phase_text)
+        return stack
+
+    def _build_band(self, e: Effort) -> Gtk.Widget:
+        has_build = e.fps > 0
+        grid = Gtk.Grid()
+        grid.set_column_homogeneous(True)
+        grid.attach(self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "–",
+                                    score.fit_label(e.fit) if has_build else "no playable build", has_build, True),
+                    0, 0, 1, 1)
+        bar = Bar("bar4")
+        bar.set_value(e.percent)
+        bar.widget.set_size_request(200, -1)
+        bar.widget.set_halign(Gtk.Align.START)
+        margins(bar.widget, top=6, bottom=4)
+        grid.attach(self._band_cell("PROGRESS", f"{fmt1(e.percent)}%", "to a finished port", True, False, bar.widget),
+                    1, 0, 1, 1)
+        grid.attach(self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "–",
+                                    "on the test rig" if has_build else "no playable build", has_build, False), 2, 0, 1, 1)
+        grid.attach(self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "–",
+                                    score.render_label(e.render) if has_build else "no playable build", has_build,
+                                    False), 3, 0, 1, 1)
+        stack = box(True, 0, "band")
+        margins(stack, bottom=16)
+        stack.append(grid)
+        stack.append(margins(label(score.fit_reason(e, self.rig, e.fit), "meta", wrap=True), top=10))
+        return stack
+
+    def _band_cell(self, title, value, sub, strong, first, extra=None) -> Gtk.Widget:
+        cell = box(True, 0, "band-cell")
+        if first:
+            cell.add_css_class("first")
+        cell.append(field_label(title))
+        v = label(value, "bigvalue")
+        if not strong:
+            v.add_css_class("muted")
+        cell.append(v)
+        if extra is not None:
+            cell.append(extra)
+        cell.append(margins(label(sub, "meta", "small", wrap=True), top=2))
+        return cell
+
+    def _build_update_box(self) -> Gtk.Widget:
+        card = box(True, 0, "warn-card")
+        card.set_halign(Gtk.Align.START)
+        margins(card, bottom=16)
+        card.append(label("An update is available", "semibold"))
+        installed = (update_checker.short(self.state.installed_ref) if self.state.installed_ref
+                     else "an older release")
+        card.append(margins(label(f"installed {installed} · latest {update_checker.short(self.row.latest_ref)}",
+                                  "meta"), top=3, bottom=10))
+        buttons = box(False, 8)
+        buttons.append(button("Open release", "secondary",
+                              lambda: open_uri(self, self.row.update_url or "https://github.com/" + self.effort.repo)))
+        go = PrimaryButton("Update now", self.install)
+        buttons.append(go.widget)
+        card.append(buttons)
+        return card
+
+    def _build_body(self, e: Effort) -> Gtk.Widget:
+        grid = box(False, 32)
+        margins(grid, top=2)
+        left = box(True, 0)
+        left.set_hexpand(True)
+        left.append(label("ABOUT THIS BUILD", "h2"))
+        left.append(margins(label(e.summary, wrap=True, max_chars=100), top=8))
+        pros = box(False, 28)
+        margins(pros, top=18)
+        works = self._build_list("WORKS", e.highlights)
+        limits = self._build_list("LIMITS", e.blockers)
+        works.set_hexpand(True)
+        limits.set_hexpand(True)
+        pros.append(works)
+        pros.append(limits)
+        left.append(pros)
+        grid.append(left)
+        side = self._build_side_card()
+        side.set_size_request(300, -1)
+        side.set_valign(Gtk.Align.START)
+        grid.append(side)
+        return grid
+
+    def _build_list(self, header: str, lines: List[str]) -> Gtk.Box:
+        stack = box(True, 0)
+        stack.append(margins(label(header, "h2"), bottom=8))
+        for line in lines[:4]:
+            row = margins(box(False, 0), bottom=6)
+            dash = label("–", "accent-text")
+            dash.set_size_request(12, -1)
+            dash.set_valign(Gtk.Align.START)
+            row.append(dash)
+            body = label(line, wrap=True)
+            body.set_hexpand(True)
+            row.append(body)
+            stack.append(row)
+        if len(lines) > 4:
+            stack.append(margins(label(f"+{len(lines) - 4} more", "meta"), left=12))
+        return stack
+
+    def _build_side_card(self) -> Gtk.Widget:
+        card = box(True, 0, "card")
+        folder = self.settings.game_folder
+        card.append(field_label("GAME FOLDER"))
+        g = label(folder or "not set — open Settings and pick it", "mono", "tiny",
+                  "warn-text" if not folder else "muted", wrap=True)
+        card.append(margins(g, bottom=2))
+        if self.scan is not None and self.scan.looks_like_game:
+            card.append(label(f"{self.scan.file_count} files · {fmt0(self.scan.total_bytes / 1024 ** 3)} GB",
+                              "meta", "tiny"))
+        card.append(margins(divider(), top=12, bottom=10))
+        card.append(field_label("RUNTIME"))
+        rt, detail = self._runtime_text()
+        card.append(label(rt, "meta", wrap=True))
+        if detail:
+            card.append(margins(label(detail, "meta", "tiny", wrap=True), top=2))
+        card.append(margins(divider(), top=12, bottom=10))
+        card.append(field_label("UPDATES"))
+        card.append(label(self._update_text(), "meta", wrap=True))
+        card.append(margins(divider(), top=12, bottom=10))
+        card.append(field_label("STATE"))
+        card.append(label(self._state_text(), "meta", wrap=True))
+        return card
+
+    def _update_text(self) -> str:
+        r = self.row
+        if r is None:
+            return "No update information yet."
+        if r.update_state == CHECKING:
+            return "Checking this port's repository…"
+        if r.update_state == CURRENT:
+            return f"{r.version_detail} · checked just now" if r.version_detail else "Up to date · checked just now"
+        if r.update_state == AVAILABLE:
+            return "A newer build is available above."
+        return r.version_detail or "Not checked yet."
+
+    def _state_text(self) -> str:
+        line = {"NotInstalled": "Not installed", "Ready": "Ready to launch", "Running": "Running",
+                "Stopped": "Stopped", "Failed": "Last install failed",
+                "Cancelled": "Install cancelled"}.get(self.state.phase, self.state.phase)
+        at = self.state.installed_at_dt()
+        if at is not None:
+            line += " · installed " + ago(at)
+        if self.state.installed_ref:
+            line += "\n" + update_checker.short(self.state.installed_ref)
+        return line
+
+    # ---------------------------------------------------------------------------------- runtime
+
+    def _runtime_mode(self) -> str:
+        return port_store.runtime_mode(self.options)
+
+    def _resolved_exe(self) -> Optional[str]:
+        if self.effort is None or self.recipe is None:
+            return None
+        exe = install_engine.resolve_path(self.settings, self.effort.id, self.recipe.run.exe)
+        if exe and os.path.isfile(exe):
+            return exe
+        return self.state.exe if self.state.exe and os.path.isfile(self.state.exe) else None
+
+    def _will_use_proton(self) -> Optional[bool]:
+        mode = self._runtime_mode()
+        exe = self._resolved_exe()
+        if exe:
+            return proton.needs_proton(exe, mode)
+        if mode in ("proton", "native"):
+            return mode == "proton"
+        if not self.recipe or not self.recipe.run.exe.strip():
+            return None
+        return self.recipe.run.exe.lower().endswith(proton.WINDOWS_EXTENSIONS)
+
+    def _runtime_text(self):
+        use = self._will_use_proton()
+        mode = self._runtime_mode()
+        suffix = "" if mode == "auto" else f" (forced: {mode})"
+        if use is None:
+            return "Decided at launch from the executable" + suffix, ""
+        if not use:
+            return "Native Linux" + suffix, "Runs directly, without Proton."
+        if self.protons is None:
+            return "Proton · detecting…" + suffix, ""
+        p = proton.pick_proton(self.settings, self.protons)
+        if p is None:
+            return "Proton · not installed" + suffix, "Install Proton Experimental in Steam, then Rescan in Settings."
+        container = (p.runtime.name if p.runtime and p.runtime.present and self.settings.proton_use_slr
+                     else "no container")
+        pfx = os.path.join(paths.compat_dir(self.settings, self.effort.id), "pfx")
+        prefix = "prefix ready" if os.path.isdir(pfx) else "prefix is created on first launch"
+        return f"Proton · {p.name}{suffix}", f"{p.version or '?'} · {container} · {prefix}"
+
+    def _update_runtime_badge(self) -> None:
+        if self.runtime_badge is None:
+            return
+        text, detail = self._runtime_text()
+        self.runtime_badge.set_text(text)
+        self.runtime_badge.get_parent().set_tooltip_text(
+            (detail + "\n" if detail else "") + "How this port runs on Linux. Change it under Options → Runtime.")
+
+    # ---------------------------------------------------------------------------------- options
+
+    def _build_options(self) -> None:
+        header = box(False, 0)
+        h = label("OPTIONS · APPLIED AT LAUNCH", "h2")
+        h.set_hexpand(True)
+        header.append(h)
+        self.copy_log_button = button("Copy log", "ghost", lambda: self.log and copy_text(self, "\n".join(self.log)))
+        self.copy_log_button.set_sensitive(bool(self.log))
+        header.append(self.copy_log_button)
+        self.detail.append(header)
+
+        rt = margins(box(False, 10), top=4, bottom=14)
+        rt.append(label("Runtime", "mono12"))
+        drop = Gtk.DropDown.new_from_strings([t for _k, t in RUNTIME_CHOICES])
+        mode = self._runtime_mode()
+        drop.set_selected(next(i for i, (k, _t) in enumerate(RUNTIME_CHOICES) if k == mode))
+
+        def changed(d, _p):
+            key = RUNTIME_CHOICES[d.get_selected()][0]
+            if key == "auto":
+                self.options.pop(RUNTIME_KEY, None)
+            else:
+                self.options[RUNTIME_KEY] = key
+            port_store.save_options(self.settings, self.effort.id, self.options)
+            self._update_runtime_badge()
+        drop.connect("notify::selected", changed)
+        rt.append(drop)
+        rt.append(label("Auto picks Proton for Windows (.exe / PE) builds and runs Linux builds natively.", "meta",
+                        wrap=True))
+        self.detail.append(rt)
+
+        self.options_host = margins(box(True, 0), top=4)
+        self.detail.append(self.options_host)
+        self._fill_flags()
+
+    def _fill_flags(self) -> None:
+        _clear(self.options_host)
+        if not self.flags:
+            self.options_host.append(label("No documented flags found for this build.", "muted"))
+            return
+        for f in self.flags:
+            self.options_host.append(self._flag_row(f, self.effort))
+
+    def _flag_row(self, flag: FlagOption, effort: Effort) -> Gtk.Widget:
+        stack = margins(box(True, 0), bottom=12)
+        line = box(False, 8)
+        cb = Gtk.CheckButton()
+        cb.set_child(label(flag.label or flag.key, "mono12"))
+        cb.set_active(flag.is_checked)
+        if flag.desc.strip():
+            cb.set_tooltip_text(flag.desc)
+        cb.set_hexpand(True)
+        line.append(cb)
+        entry = None
+        if flag.kind != "Switch":
+            entry = Gtk.Entry()
+            entry.set_text(flag.value or "")
+            entry.set_size_request(150, -1)
+            entry.set_hexpand(False)
+            entry.set_sensitive(flag.is_checked)
+
+            def value_changed(e):
+                flag.value = e.get_text()
+                self.options[flag.key + ":value"] = e.get_text()
+                port_store.save_options(self.settings, effort.id, self.options)
+            entry.connect("changed", value_changed)
+            line.append(entry)
+
+        def toggled(b):
+            on = b.get_active()
+            flag.is_checked = on
+            self.options[flag.key] = "1" if on else "0"
+            port_store.save_options(self.settings, effort.id, self.options)
+            if entry is not None:
+                entry.set_sensitive(on)
+        cb.connect("toggled", toggled)
+        stack.append(line)
+        if flag.desc.strip():
+            stack.append(margins(label(flag.desc, "meta", wrap=True, max_chars=90), top=3, left=24))
+        return stack
+
+    def _build_log(self) -> Gtk.Widget:
+        self.log_view = text_view("log")
+        self.log_scroll = scrolled(self.log_view, h=True)
+        self.log_scroll.set_size_request(-1, 168)
+        self.log_scroll.add_css_class("logframe")
+        margins(self.log_scroll, top=14)
+        self.log_scroll.set_visible(self.log_visible)
+        return self.log_scroll
+
+    def _rescan_flags(self) -> None:
+        effort, recipe = self.effort, self.recipe
+        if effort is None or recipe is None:
+            return
+
+        def done(readme):
+            if self.effort is not effort or self.recipe is not recipe:
+                return
+            if not readme or not readme.strip():
+                if not port_store.flag_cache_exists(self.settings, effort.id):
+                    port_store.save_flag_cache(self.settings, effort.id, recipe.flags)
+                return
+            merged = flag_scanner.scan(recipe, readme)
+            self.flags = merged
+            for f in self.flags:
+                f.is_checked = self.options[f.key] == "1" if f.key in self.options else f.default == "1"
+                if f.kind != "Switch" and not (f.value or "").strip():
+                    f.value = f.default
+            port_store.save_flag_cache(self.settings, effort.id, self.flags)
+            if self.options_host is not None:
+                self._fill_flags()
+        background(lambda: flag_scanner.fetch_readme(recipe), done)
+
+    # ================================================================================== actions
+
+    def _primary_clicked(self) -> None:
+        if self.effort is None or self.recipe is None:
+            return
+        if self.running:
+            self.stop_current_process()
+            return
+        if self.busy:
+            return
+        if (not self.state.is_ready and not self.state.can_launch) or self.state.phase in ("Failed", "Cancelled",
+                                                                                            "NotInstalled"):
+            self.install()
+            return
+        self.launch()
+
+    def _cancel_install(self) -> None:
+        if self.install_cancel is not None:
+            self.install_cancel.cancel()
+
+    # ---------------------------------------------------------------------------------- 1.1 actions
+
+    def _can_prepare(self) -> bool:
+        if self.effort is None or self.recipe is None or not self.state.is_ready:
+            return False
+        return shaders.available(self.settings, self.effort.id, self.recipe)
+
+    def _prepare_clicked(self) -> None:
+        if self.prep is not None and not self.prep.finished:
+            self.prep.stop()
+            return
+        if self.effort is None or self.recipe is None or self.prep_button is None:
+            return
+        self.prep_button.set_label("Stop shaders")
+        prep = shaders.ShaderPrep(self.settings, self.effort.id, self.recipe,
+                                  lambda line: ui(self.append_log, line),
+                                  lambda status: ui(self._shader_status, status))
+        self.prep = prep
+        try:
+            prep.start()
+        except Exception as ex:  # noqa: BLE001
+            self.prep = None
+            self.prep_button.set_label("Prepare shaders")
+            self.set_status(str(ex))
+            return
+        GLib.timeout_add(500, self._watch_shader_prep, prep)
+
+    def _watch_shader_prep(self, prep) -> bool:
+        if self.prep is not prep:
+            return False
+        if not prep.finished:
+            return True
+        self.prep = None
+        if self.prep_button is not None:
+            self.prep_button.set_label("Prepare shaders")
+        if self.bar is not None:
+            self.bar.set_visible(False)
+        if self.phase_text is not None and self.phase_text.get_text().lower().startswith(("warming", "paused")):
+            self.phase_text.set_visible(False)
+        return False
+
+    def _shader_status(self, text: str) -> None:
+        self.set_status(text)
+        if self.phase_text is not None:
+            self.phase_text.set_text(text)
+            self.phase_text.set_visible(True)
+            self.phase_text.remove_css_class("danger-text")
+        if self.bar is not None:
+            self.bar.set_visible(True)
+            self.bar.set_indeterminate(True)
+
+    def _open_tools(self) -> None:
+        if self.effort is None or self.recipe is None:
+            return
+        try:
+            dlg = ToolsWindow(self, self.settings, self.effort, self.recipe, self.state, self.scan,
+                              lambda line: self.append_log(line), self.busy or self.running)
+            dlg.connect("close-request", lambda *_: (self.build_detail(), False)[1])
+            dlg.present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status("Could not open Tools: " + str(ex))
+
+    def _add_runner_clicked(self) -> None:
+        RunnerWindow(self, [r.effort.id for r in self.rows], None,
+                     on_saved=lambda: self.load_ports(False, notify=False)).present()
+
+    def _edit_runner_clicked(self) -> None:
+        if self.effort is None:
+            return
+        entry = runners.find(self.effort.id)
+        if entry is None:
+            return
+        RunnerWindow(self, [r.effort.id for r in self.rows], entry,
+                     on_saved=lambda: self.load_ports(False, notify=False)).present()
+
+    def _install_all_clicked(self) -> None:
+        if self.busy or self.running:
+            return
+        todo = [r.effort.id for r in self.rows
+                if not port_store.load_state(self.settings, r.effort.id).is_ready]
+        if not todo:
+            self.set_status("Every listed port is already installed.")
+            return
+        self.queued = todo
+        self.set_status(f"Installing {len(todo)} port(s), one at a time.")
+        self._install_next_queued()
+
+    def _install_next_queued(self) -> None:
+        if self.busy or self.running:
+            return
+        while self.queued:
+            pid = self.queued.pop(0)
+            row = self._row_for_id(pid)
+            if row is None or port_store.load_state(self.settings, pid).is_ready:
+                continue
+            self._select(row)
+            self.install(on_finished=self._install_next_queued)
+            return
+        self.set_status("Install queue finished.")
+
+    def _row_for_id(self, pid: str) -> Optional[PortRow]:
+        return next((r for r in self.rows if r.effort.id == pid), None)
+
+    # ---------------------------------------------------------------------------------- install
+
+    def install(self, on_finished: Optional[Callable[[], None]] = None) -> None:
+        if self.busy:
+            return
+        effort, recipe, row = self.effort, self.recipe, self.row
+        if effort is None or recipe is None:
+            return
+        if not self.settings.game_folder or not os.path.isdir(self.settings.game_folder):
+            self.set_status("Set your GTA VI folder in Settings first.")
+            return
+
+        # Work on a copy of the state: the user may select another port while this runs.
+        state = port_store.load_state(self.settings, effort.id)
+        state.phase = "Fetching"
+        port_store.save_state(self.settings, effort.id, state)
+
+        self.busy = True
+        self.installing_id = effort.id
+        cancel = self.install_cancel = CancelToken()
+        self.log, self.log_chars = [], 0
+        self.log_visible = False
+        self.append_log(f"Installing {effort.name} from {effort.repo}")
+        self._update_actions()
+        engine = InstallEngine(self.settings, effort, recipe)
+
+        def progress(p: InstallProgress):
+            def apply():
+                if not self._is_current(effort):
+                    return
+                self._update_progress(p)
+                current = self._row_for(effort) or row
+                if current is not None:
+                    current.set_phase(p.phase)
+            ui(apply)
+
+        def finish():
+            self.busy = False
+            self.installing_id = None
+            self.install_cancel = None
+            self._save_install_log(effort)
+            self.port_sizes.pop(effort.id, None)
+            self._load_port_sizes()
+            if self._is_current(effort):
+                self._update_actions()
+            if on_finished is not None:
+                on_finished()
+
+        def done(new_state: PortState):
+            self._flush_queue()
+            port_store.save_state(self.settings, effort.id, new_state)
+            current = self._row_for(effort) or row
+            if current is not None:
+                current.update(new_state)
+            if self._is_current(effort):
+                self.state = new_state
+                self._rescan_flags()
+                self._update_progress(InstallProgress("Ready", 100, "Installed · " + ago(new_state.installed_at_dt())))
+                self.set_status(f"{effort.name} is installed.")
+                if self.uninstall_button is not None:
+                    self.uninstall_button.set_visible(True)
+                if current is not None:
+                    current.set_unknown()
+                self._update_runtime_badge()
+                self.check_port_updates()
+            else:
+                self.set_status(f"{effort.name} finished installing.")
+            finish()
+
+        def failed(ex: BaseException):
+            self._flush_queue()
+            cancelled = isinstance(ex, OperationCancelled)
+            state.phase = "Cancelled" if cancelled else "Failed"
+            state.last_error = "Cancelled." if cancelled else str(ex)
+            port_store.save_state(self.settings, effort.id, state)
+            current = self._row_for(effort) or row
+            if current is not None:
+                current.update(state)
+            self.log_visible = True
+            self.append_log("Cancelled." if cancelled else "FAILED: " + str(ex))
+            if self._is_current(effort):
+                self.state = state
+                self._update_progress(InstallProgress(state.phase, None, state.last_error or ""))
+                if not cancelled:
+                    self.set_status("Install failed: " + str(ex))
+                    self._explain_failure(str(ex))
+                    self._offer_issue("Install failed", effort, str(ex))
+            finish()
+
+        background(lambda: engine.install(state, progress, lambda line: self.enqueue(line), cancel), done, failed)
+
+    def check_port_updates(self, on_done: Optional[Callable[[], None]] = None) -> None:
+        installed = []
+        for r in self.rows:
+            st = port_store.load_state(self.settings, r.effort.id)
+            if st.is_ready or st.can_launch:
+                installed.append((r, st))
+            else:
+                r.set_unknown()
+        self.ports_checked = self.ports_outdated = self.ports_unknown = 0
+        if not installed:
+            self._update_summary()
+            if on_done:
+                on_done()
+            return
+        for r, _st in installed:
+            r.set_checking()
+        self.ports_checking = True
+        self._show_check(True, f"Checking {len(installed)} installed ports…")
+        self.set_status(f"Checking {len(installed)} installed ports for updates…")
+        settings = self.settings
+
+        def one(r: PortRow, st: PortState):
+            recipe = recipe_store.load(r.effort.id)
+            if not recipe.repo.strip():
+                return r, None, True
+            status = update_checker.check(r.effort, recipe, st, paths.port_dir(settings, r.effort.id))
+            return r, status, False
+
+        def apply(item):
+            r, status, no_repo = item
+            if status is None:
+                r.set_unknown()
+                self.ports_unknown += 1
+            else:
+                r.set_update(status.available, status.url, status.latest_ref, status.version_line,
+                             status.version_detail)
+                if status.available:
+                    self.ports_outdated += 1
+            self.ports_checked += 1
+            debug_log.write("updates", f"{r.effort.id}: " + ("could not check" if status is None else
+                                                             ("behind · " if status.available else "current · ")
+                                                             + status.version_line))
+            if self._is_current(r.effort) and not self.busy and not self.running:
+                self.build_detail()
+
+        def work():
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(one, r, st) for r, st in installed]
+                for f in futures:
+                    try:
+                        ui(apply, f.result())
+                    except Exception:  # noqa: BLE001
+                        pass
+
+        def done(_):
+            self.ports_checking = False
+            self._show_check(False, None)
+            self._update_summary()
+            debug_log.write("updates", f"ports: checked={self.ports_checked} behind={self.ports_outdated} "
+                                       f"unknown={self.ports_unknown}")
+            if self.settings.auto_update_ports:
+                self._auto_update_ports()
+            if on_done:
+                on_done()
+        background(work, done, lambda _ex: done(None))
+
+    def _auto_update_ports(self) -> None:
+        if self.auto_updating or self.busy or self.running:
+            return
+        outdated = [r for r in self.rows if r.needs_update]
+        if not outdated:
+            return
+        self.auto_updating = True
+
+        def step(i: int):
+            if i >= len(outdated) or self.busy or self.running:
+                self.auto_updating = False
+                return
+            r = outdated[i]
+            self.set_status(f"Updating {r.name} automatically…")
+            self.port_list.select_row(r.row)
+            GLib.timeout_add(150, lambda: (self.install(lambda: step(i + 1)), False)[1])
+        step(0)
+
+    def _update_summary(self) -> None:
+        if self.ports_checking:
+            return
+        parts = []
+        if self.ports_checked > 0:
+            if self.ports_outdated > 0:
+                parts.append(f"{self.ports_outdated} of {self.ports_checked} installed ports need an update")
+            elif self.ports_unknown > 0:
+                parts.append(f"{self.ports_checked - self.ports_unknown} ports up to date, "
+                             f"{self.ports_unknown} could not be checked")
+            else:
+                parts.append(f"all {self.ports_checked} installed ports up to date")
+        if self.app_checked:
+            parts.append("app update available" if self.app_outdated else "app up to date")
+        if not parts:
+            return
+        text = " · ".join(parts) + " · checked just now"
+        self.set_status(text[0].upper() + text[1:])
+
+    def _check_app_update(self, on_done: Optional[Callable[[], None]] = None) -> None:
+        if self.app_release is not None:
+            self.app_checked = self.app_outdated = True
+            self._update_summary()
+            if on_done:
+                on_done()
+            return
+
+        def done(release):
+            self.app_checked = True
+            if release is None:
+                self.app_outdated = False
+                debug_log.write("updates", "app: up to date")
+            else:
+                self.app_outdated = True
+                self.app_release = release
+                debug_log.write("updates", f"app: {release.tag} available")
+                self.app_update_button.set_label("Update · " + release.tag)
+                self.app_update_button.set_visible(True)
+                if self.settings.auto_update_app:
+                    self.notifier = self.notifier or Notifier()
+                    self.notifier.notify("ViceLauncher " + release.tag, "A new release is available. "
+                                         + app_updater.update_hint())
+            self._update_summary()
+            if on_done:
+                on_done()
+
+        def failed(_ex):
+            self.app_checked = True
+            debug_log.write("updates", "app: could not check")
+            self._update_summary()
+            if on_done:
+                on_done()
+        background(app_updater.latest, done, failed)
+
+    def _app_update_clicked(self) -> None:
+        if self.app_release is None:
+            return
+        AppUpdateWindow(self, self.app_release).present()
+
+    def _save_install_log(self, effort: Effort) -> None:
+        try:
+            d = paths.logs_dir(self.settings, effort.id)
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, f"install-{_dt.datetime.now():%Y%m%d-%H%M%S}.log"), "w", encoding="utf-8") as f:
+                f.write("\n".join(self.log) + "\n")
+        except OSError:
+            pass
+
+    # ---------------------------------------------------------------------------------- uninstall
+
+    def _uninstall_clicked(self) -> None:
+        effort = self.effort
+        if effort is None:
+            return
+        if self.busy or self.running:
+            self.set_status("Stop the port first, then uninstall it.")
+            return
+
+        def answer(ok: bool):
+            if not ok:
+                return
+            d = paths.port_dir(self.settings, effort.id)
+            compat = paths.compat_dir(self.settings, effort.id)
+            self.set_status(f"Removing {effort.name}…")
+            protons = self.protons
+
+            def work():
+                # A Wine server still holding the prefix would recreate files while we delete them.
+                if os.path.isdir(os.path.join(compat, "pfx")):
+                    best = proton.pick_proton(self.settings, protons or [])
+                    if best is not None and best.wineserver:
+                        plan = proton.LaunchPlan([], dict(os.environ), True, best, compat, best.wineserver, "proton")
+                        proton.kill_wineserver(plan)
+                if os.path.lexists(d):
+                    fs_util.delete_tree(d)
+                return not os.path.exists(d)
+
+            def done(gone: bool):
+                self._after_uninstall(effort, d, gone)
+
+            def failed(ex):
+                debug_log.write("error", f"uninstall: {ex}")
+                self._after_uninstall(effort, d, not os.path.exists(d))
+                inform(self, "Could not remove it", str(ex))
+            background(work, done, failed)
+
+        confirm(self, f"Remove {effort.name} from this PC?",
+                "This deletes its workspace (the port's files, its downloaded release, its Proton prefix and its "
+                "saves) but never your GTA VI folder.", "Uninstall", answer)
+
+    def _after_uninstall(self, effort: Effort, d: str, gone: bool) -> None:
+        if self._is_current(effort):
+            self.state = PortState()
+        r = next((x for x in self.rows if x.effort.id == effort.id), None)
+        if r is not None:
+            r.update(PortState())
+            r.set_unknown()
+        self.port_sizes.pop(effort.id, None)
+        self._load_port_sizes()
+        self.log, self.log_chars = [], 0
+        self.log_visible = False
+        debug_log.write("app", f"uninstall {effort.id} · {d} removed={gone}")
+        self.set_status(f"{effort.name} uninstalled — its folder, links, prefix and downloads are gone." if gone else
+                        f"{effort.name} is partly removed — some files in {d} were in use.")
+        if self._is_current(effort):
+            self.build_detail()
+
+    # ---------------------------------------------------------------------------------- launch
+
+    def stop_current_process(self) -> None:
+        if self.run_cancel is not None:
+            self.run_cancel.cancel()
+
+    def launch(self) -> None:
+        effort, recipe, state = self.effort, self.recipe, self.state
+        if effort is None or recipe is None:
+            return
+        exe = install_engine.resolve_path(self.settings, effort.id, recipe.run.exe)
+        if not exe or not os.path.isfile(exe):
+            exe = state.exe
+        if not exe or not os.path.isfile(exe):
+            found = self._find_port_executable(effort)
+            if found is not None:
+                exe = found
+                self.append_log(f"Auto-fix: the recipe path was missing, using {os.path.basename(found)} from the "
+                                "port folder.")
+        if not exe or not os.path.isfile(exe):
+            self.set_status("No executable for this port yet. Install it first.")
+            return
+
+        work = (install_engine.resolve_path(self.settings, effort.id, recipe.run.working_dir) or state.work_dir
+                or paths.port_dir(self.settings, effort.id))
+        mode = self._runtime_mode()
+        use_proton = proton.needs_proton(exe, mode)
+        game_dir = paths.game_dir(self.settings, effort.id)
+        game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
+        # If the user added a missing file (such as game_scarlett_master.exe) to their game folder
+        # after installing this port, link any newly added files into the workspace before launching.
+        if (game_exe is None and self.settings.game_folder
+                and os.path.isdir(self.settings.game_folder)
+                and os.path.isdir(game_dir)):
+            try:
+                res = hardlinker.link(self.settings.game_folder, game_dir, recipe.writable)
+                if res.linked + res.symlinked + res.copied > 0:
+                    self.append_log(
+                        f"Synced {res.linked + res.symlinked + res.copied} newly added game file(s) into workspace.")
+                    state.snapshot = hardlinker.snapshot(self.settings.game_folder)
+                    port_store.save_state(self.settings, effort.id, state)
+                    game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
+            except Exception as ex:
+                self.append_log("Could not sync new game files: " + str(ex))
+        mapper = proton.to_wine_path if use_proton else None
+        try:
+            argv = launcher.build_argv(recipe, self.flags, game_dir, game_exe, map_path=mapper)
+        except RuntimeError as ex:
+            self.set_status(str(ex))
+            self.append_log("Cannot launch: " + str(ex))
+            return
+        flag_env = launcher.build_env(self.flags)
+
+        self.running = True
+        self.launch_owner = effort
+        cancel = self.run_cancel = CancelToken()
+        if self.settings.minimise_on_launch:
+            self.minimize()
+        if self.settings.show_console:
+            if self.console is not None:
+                self.console.close_without_prompt()
+            self.console = ConsoleWindow(self.get_application(), effort.name, self.rig.vram_gb, self.rig.ram_gb,
+                                         self.stop_current_process)
+            self.console.present()
+        self._update_actions()
+        self._set_launch_status("Starting…")
+        settings, protons, stdin = self.settings, self.protons, recipe.run.stdin
+        port_dir = paths.port_dir(settings, effort.id)
+
+        def plan_for(target: str, args: List[str]) -> proton.LaunchPlan:
+            if use_proton:
+                return proton.build_proton_command(
+                    target, args, settings=settings, port_dir=port_dir, workdir=work,
+                    game_folder=settings.game_folder, workspace_root=paths.workspace(settings), flag_env=flag_env,
+                    protons=protons, nvidia=(self.rig.gpu_vendor == "NVIDIA") or None)
+            env = dict(os.environ)
+            env.update(flag_env)
+            return proton.LaunchPlan([target, *args], env, False)
+
+        def run_once(plan: proton.LaunchPlan) -> LaunchAttempt:
+            for n in plan.notes:
+                self.enqueue(n)
+            if plan.setup_argv:
+                self.enqueue(f"Preparing the Proton prefix with {plan.proton.name} (once per Proton version)…")
+                code = launcher.run(plan.setup_argv, work, plan.env, lambda l: self.enqueue(l, True), cancel)
+                if code != 0:
+                    raise RuntimeError(f"Proton could not prepare the prefix (exit code {code}). See the log.")
+                if not proton.mark_prefix_ready(plan) and plan.classic_argv:
+                    self.enqueue("Could not read Proton's DLL overrides; launching through steam.exe this time "
+                                 "(the port's own output is not shown).")
+                    plan.argv = plan.classic_argv
+            if plan.uses_proton and plan.compatdata:
+                proton.ensure_dxc_in_prefix(plan.compatdata, log=lambda l: self.enqueue(l, True))
+            self.enqueue(f"> [{plan.label}] " + launcher.display(plan.target_argv))
+            runner = launcher.Runner(plan.argv, work, plan.env, stdin)
+            cancel.throw_if_cancelled()
+            runner.start()
+            self.current_runner, self.current_plan = runner, plan
+            cancel.on_cancel(lambda: runner.stop(after=lambda: proton.kill_wineserver(plan)))
+            output: collections.deque = collections.deque(maxlen=4000)
+            started = time.monotonic()
+            watch = threading.Thread(target=self._watch_process, args=(runner, output, effort, plan), daemon=True)
+            watch.start()
+
+            def on_line(line: str):
+                output.append(line)
+                self.enqueue(line, True)
+            code = runner.wait(on_line)
+            if cancel.cancelled:
+                raise OperationCancelled()
+            return LaunchAttempt(code, time.monotonic() - started, "\n".join(output))
+
+        def work_fn() -> LaunchAttempt:
+            attempt = run_once(plan_for(exe, argv))
+            # A fast failure with a command-line complaint: these packages often ship a launcher and a
+            # separate engine binary. Retry once against the engine, which is what runs a title.
+            if attempt.exit_code != 0 and attempt.elapsed < 25:
+                retry = self._find_engine_fallback(effort, attempt.output, exe, game_exe, mapper)
+                if retry is not None:
+                    self.enqueue("Auto-fix: that command was rejected, so this build runs its engine directly. "
+                                 f"Starting {os.path.basename(retry[0])} run …")
+                    attempt = run_once(plan_for(*retry))
+            if (attempt.exit_code != 0 and attempt.elapsed < 25 and game_exe is not None
+                    and "beside this program" in attempt.output.lower()):
+                self.enqueue("Auto-fix: this build needs the game executable as an argument. Retrying with it.")
+                attempt = run_once(plan_for(exe, ["play", mapper(game_exe) if mapper else game_exe]))
+            return attempt
+
+        def done(attempt: LaunchAttempt):
+            self._flush_queue()
+            state.phase = "Stopped"
+            if attempt.exit_code == 0:
+                self._set_launch_status("Closed")
+            else:
+                failure = failure_classifier.classify(attempt.exit_code, attempt.output)
+                reason = failure.reason[:1].upper() + failure.reason[1:]
+                self._set_launch_status(f"Exited after {attempt.elapsed:.0f}s (code {attempt.exit_code})"
+                                        if failure.offer_issue else reason)
+                self._explain_failure(attempt.output)
+                if failure.offer_issue:
+                    last = next((l.strip() for l in reversed(failure_classifier.strip(attempt.output).split("\n"))
+                                 if l.strip()), "no output")
+                    self._offer_issue("Launch failed", effort, f"Exit code {attempt.exit_code}: {last}")
+                else:
+                    self._show_port_failure(effort, attempt, failure)
+            if self.console is not None:
+                self.console.mark_finished(attempt.exit_code)
+            self._launch_finished(effort, state, attempt)
+
+        def failed(ex: BaseException):
+            self._flush_queue()
+            if isinstance(ex, OperationCancelled):
+                self.append_log("Stopped.")
+                state.phase = "Stopped"
+                if self.console is not None:
+                    self.console.mark_stopped()
+                self._set_launch_status("Stopped")
+            else:
+                self.append_log("Could not start: " + str(ex))
+                self.log_visible = True
+                self._refresh_log_box()
+                self.set_status("Launch failed: " + str(ex))
+                self._explain_failure(str(ex))
+                if self.console is not None:
+                    self.console.mark_finished(-1)
+                if "no proton was found" in str(ex).lower():
+                    inform(self, "Proton is needed", str(ex))
+                else:
+                    self._offer_issue("Launch failed", effort, str(ex))
+            self._launch_finished(effort, state, None)
+
+        background(work_fn, done, failed)
+
+    def _watch_process(self, runner: launcher.Runner, output, effort: Effort, plan: proton.LaunchPlan) -> None:
+        """Wayland has no window titles to watch: 'still alive' means running; a silent prompt is reported."""
+        warned = False
+        for i in range(300):
+            time.sleep(1)
+            if runner.proc is None or runner.proc.poll() is not None:
+                return
+            if i == 2:
+                ui(self._set_launch_status, "Running · " + plan.label)
+            if not warned and i >= 30:
+                warned = True
+                tail = "\n".join(list(output)[-12:])
+                if QUESTION_RX.search(tail):
+                    self.enqueue("This build is asking a question. The launcher already closed its input, so it is "
+                                 "using the default answer.")
+                    self.enqueue('If it stays here, add a "stdin" answer to the recipe for this port.')
+                    self.enqueue("Log: " + paths.logs_dir(self.settings, effort.id))
+
+    def _launch_finished(self, effort: Effort, state: PortState, attempt: Optional[LaunchAttempt]) -> None:
+        plan_label = self.current_plan.label if self.current_plan is not None else "native"
+        self.running = False
+        self.launch_owner = None
+        self.current_runner = None
+        self.current_plan = None
+        self.run_cancel = None
+        changed = install_engine.verify_game_folder(state)
+        if changed:
+            self.append_log(f"WARNING: {len(changed)} game file(s) changed since the last check: "
+                            + ", ".join(changed[:3]))
+            self.set_status(f"{len(changed)} game file(s) changed — the port wrote through a link.")
+            if state.game_root:
+                state.snapshot = hardlinker.snapshot(state.game_root)
+        if attempt is not None and attempt.exit_code != 0:
+            self.log_visible = True
+            history.record(effort.id, effort.name, "Launch failed", attempt.output[-400:])
+        self._save_launch_log(effort)
+        if attempt is not None:
+            written = reports.write_run(self.settings, effort, recipe_store.load(effort.id), attempt.exit_code,
+                                        attempt.elapsed, attempt.output, plan_label)
+            if written:
+                self.append_log("Run report: " + written)
+        port_store.save_state(self.settings, effort.id, state)
+        if self._is_current(effort):
+            self.state = state
+            if self.row is not None:
+                self.row.update(state)
+            self._update_actions()
+            self._update_runtime_badge()
+            self._refresh_log_box()
+
+    def _find_port_executable(self, effort: Effort) -> Optional[str]:
+        port = paths.port_dir(self.settings, effort.id)
+        if not os.path.isdir(port):
+            return None
+        noise = ("unins", "vcredist", "vc_redist", "unitycrash", "crashreport", "dxsetup", "dotnet")
+
+        def guess(name: str) -> int:
+            n = name.lower()
+            s = 0
+            if "engine" in n:
+                s += 4
+            if "play" in n:
+                s += 3
+            if "victory" in n or "kelvar" in n or "dexnom" in n:
+                s += 2
+            if n in ("kelvaroq.exe", "setup.exe"):
+                s -= 3
+            return s
+        found = []
+        for root, dirs, files in os.walk(port):
+            dirs[:] = [d for d in dirs if d not in ("game", "compatdata", ".git", "archive")]
+            for f in files:
+                if f.lower().endswith(".exe") and not any(x in f.lower() for x in noise):
+                    p = os.path.join(root, f)
+                    try:
+                        found.append((guess(f), os.path.getsize(p), p))
+                    except OSError:
+                        pass
+        return max(found)[2] if found else None
+
+    def _find_engine_fallback(self, effort: Effort, log: str, current: str, game_exe: Optional[str], mapper):
+        low = log.lower()
+        if not ("unrecognized subcommand" in low or "usage:" in low or "unknown command" in low):
+            return None
+        if game_exe is None:
+            return None
+        arg = mapper(game_exe) if mapper else game_exe
+        app = paths.app_dir(self.settings, effort.id)
+        if os.path.isdir(app):
+            for root, _dirs, files in os.walk(app):
+                for f in files:
+                    fl = f.lower()
+                    if "engine" in fl and fl.endswith(".exe") and "desktop" not in fl:
+                        return os.path.join(root, f), ["run", arg, "--execute"]
+        # No separate engine: this binary is the engine, it just has no play subcommand.
+        return current, ["run", arg, "--execute"]
+
+    def _explain_failure(self, text: str) -> None:
+        low = text.lower()
+        if "vcruntime140" in low or "msvcp140" in low or "0xc000007b" in low:
+            self.append_log("Fix: run the port with a current Proton (Settings → Proton & compatibility); Proton "
+                            "bundles the Visual C++ runtime. Proton Experimental has the newest one.")
+        if "not on path" in low or ("cargo" in low and "not found" in low) or "rust is not installed" in low:
+            self.append_log("Fix: install Rust with rustup (https://rustup.rs), then press Retry install.")
+        if "mingw" in low and "missing" in low:
+            self.append_log("Fix: install the MinGW cross-compiler named above, then press Retry install.")
+        if "no such file" in low and "game_scarlett_master" in low:
+            self.append_log("Fix: the folder in Settings does not hold the game executable. Point it at the folder "
+                            "that does.")
+        if "storage" in low and "denied" in low:
+            self.append_log(f"Fix: a port could not write its cache. Check that {paths.local_root()} is writable.")
+        if "vk_error" in low or "vkcreateinstance" in low or "no adapters found" in low:
+            self.append_log("Fix: Proton needs Vulkan. Install your GPU's Vulkan driver and check `vulkaninfo "
+                            "--summary`.")
+
+    def _show_port_failure(self, effort: Effort, attempt: LaunchAttempt, failure) -> None:
+        code = attempt.exit_code & 0xFFFFFFFF
+        body = (f"Launch failed for {effort.name} ({effort.repo}).\n"
+                f"Exit code {attempt.exit_code} (0x{code:08X}) — {failure.reason}.\n"
+                f"Ran for {attempt.elapsed:.0f} seconds.\n\n{failure.explanation}\n\n{failure.advice}\n\n"
+                f"Last output, colour codes removed:\n{failure_classifier.tail(attempt.output)}\n")
+        try:
+            ErrorReportWindow(self, f"Launch failed for {effort.name}", body, failure.explanation + " " + failure.advice,
+                              offer_issue=False,
+                              external_url=("https://github.com/" + effort.repo) if effort.repo.strip() else None,
+                              header=("This is the port, not the launcher" if failure.kind == "Port"
+                                      else "A dependency is missing, not a launcher bug"),
+                              settings=self.settings, effort=effort).present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status(failure.reason + ".")
+            self.append_log("Could not show the failure details: " + str(ex))
+
+    def _offer_issue(self, stage: str, effort: Effort, error: str) -> None:
+        try:
+            t = error_reporter.title(stage, effort.name)
+            b = error_reporter.body(stage, effort, error, self._log_tail(40), self.settings, self.rig)
+            earlier = history.earlier(effort.id, error)
+            if earlier is not None:
+                when = str(earlier.get("utc") or "")[:19].replace("T", " ")
+                b = f"This port failed the same way before, on {when} (launcher history).\n\n" + b
+            ErrorReportWindow(self, t, b, f"{stage} for {effort.name}. A prefilled report is ready — nothing is sent "
+                                          "until you submit it on GitHub.", settings=self.settings,
+                              effort=effort).present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status("Could not prepare the report: " + str(ex))
+
+    def _log_tail(self, n: int) -> str:
+        return "\n".join(self.log[-n:]).rstrip()
+
+    def _save_launch_log(self, effort: Effort) -> None:
+        try:
+            d = paths.logs_dir(self.settings, effort.id)
+            os.makedirs(d, exist_ok=True)
+            path = os.path.join(d, f"launch-{_dt.datetime.now():%Y%m%d-%H%M%S}.log")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(self.log) + "\n")
+            self.append_log("Log saved: " + path)
+        except OSError:
+            pass
+
+    def _set_launch_status(self, text: str) -> None:
+        if self.launch_owner is not None and not self._is_current(self.launch_owner):
+            return
+        self.set_status(text)
+        if self.phase_text is not None:
+            self.phase_text.set_text(text)
+            self.phase_text.set_visible(True)
+            self.phase_text.remove_css_class("danger-text")
+        if self.bar is not None:
+            self.bar.set_visible(False)
+
+    def _update_actions(self) -> None:
+        if self.primary is None:
+            return
+        this_busy = self.busy and self.effort is not None and self.installing_id == self.effort.id
+        self.primary.set_sensitive(True)
+        self.cancel_button.set_visible(this_busy)
+        if self.prep_button is not None:
+            self.prep_button.set_visible(self._can_prepare() and not self.busy and not self.running
+                                         and self.prep is None)
+        if self.uninstall_button is not None and self.effort is not None:
+            self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+        if this_busy:
+            self.primary.set_label("Working…")
+            self.primary.set_sensitive(False)
+            return
+        if self.busy:
+            self.primary.set_label("Installing…")
+            self.primary.set_sensitive(False)
+            return
+        if self.running:
+            self.primary.set_label("Stop")
+            return
+        if self.state.can_launch or self.state.is_ready:
+            self.primary.set_label("Launch")
+            return
+        if not self.settings.game_folder:
+            self.primary.set_label("Install")
+            self.primary.set_sensitive(False)
+            return
+        if self.state.phase in ("Failed", "Cancelled"):
+            self.primary.set_label("Retry install")
+        else:
+            self.primary.set_label("Install" if recipe_store.has_recipe(self.effort.id) else "Install anyway")
+
+    def _update_progress(self, p: Optional[InstallProgress]) -> None:
+        if self.bar is None or self.phase_text is None:
+            return
+        self.phase_text.remove_css_class("danger-text")
+        if p is None:
+            if self.state.phase in ("Failed", "Cancelled"):
+                self.bar.set_visible(True)
+                self.bar.set_value(0)
+                self.phase_text.set_text(self.state.last_error or "")
+                self.phase_text.set_visible(True)
+                self.phase_text.add_css_class("danger-text")
+            else:
+                self.bar.set_visible(False)
+                self.phase_text.set_text("")
+                self.phase_text.set_visible(False)
+            return
+        self.bar.set_visible(True)
+        if p.percent is None and p.phase not in ("Failed", "Cancelled"):
+            self.bar.set_indeterminate(True)
+        else:
+            self.bar.set_value(p.percent or 0)
+        self.phase_text.set_text(p.detail)
+        self.phase_text.set_visible(True)
+        if p.phase in ("Failed", "Cancelled"):
+            self.phase_text.add_css_class("danger-text")
+
+    # ================================================================================== settings
+
+    def _settings_clicked(self) -> None:
+        try:
+            dlg = SettingsWindow(self, self.settings, self.rig, self.scan, self._apply_game_folder,
+                                 self._apply_ports_folder, self.protons)
+
+            def theme_changed(dark: bool):
+                theme.install(dark)
+                if self.effort is not None:
+                    self.build_detail()
+
+            def protons_changed(found):
+                self.protons = found
+                self._update_runtime_badge()
+            dlg.theme_changed = theme_changed
+            dlg.protons_changed = protons_changed
+            dlg.check_now = lambda finished: self.load_ports(True, True, finished)
+
+            def closed(*_):
+                port_store.save_settings(self.settings)
+                self._sync_mode()
+                self._apply_check_timer()
+                self._update_check_text()
+                if self.effort is not None and not self.busy:
+                    self.build_detail()
+                for r in self.rows:
+                    r.refresh()
+                return False
+            dlg.connect("close-request", closed)
+            dlg.present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status("Settings failed: " + str(ex))
+            debug_log.write("error", "settings: " + repr(ex))
+
+    def _apply_game_folder(self, folder: str) -> None:
+        if not folder:
+            return
+        if not os.path.isdir(folder):
+            self.set_status("That folder does not exist.")
+            return
+        full = os.path.abspath(folder)
+        if full == "/" or paths.mount_root(full) == full:
+            inform(self, "Pick the game's folder, not a whole drive",
+                   "Pick the folder that holds the game files, not the root of a drive — the ports folder has to sit "
+                   "beside it on the same filesystem.")
+            return
+        self.settings.game_folder = folder
+        self.settings.workspace_root = None
+        port_store.save_settings(self.settings)
+        self.set_status(f"Scanning {folder}…")
+
+        def done(scan):
+            self.scan = scan
+            self.set_status("Game folder: found " + scan.summary if scan.looks_like_game
+                            else "No GTA VI files found in that folder.")
+            # Every stored state holds absolute paths from the old folder: an install no longer matches.
+            for r in self.rows:
+                st = port_store.load_state(self.settings, r.effort.id)
+                if st.game_root != folder:
+                    st.phase, st.last_error, st.exe, st.work_dir, st.game_root = "NotInstalled", None, None, None, None
+                    st.snapshot = []
+                    if port_store.port_exists(self.settings, r.effort.id):
+                        port_store.save_state(self.settings, r.effort.id, st)
+                r.update(st)
+            if self.effort is not None:
+                self.state = port_store.load_state(self.settings, self.effort.id)
+                self.build_detail()
+        background(lambda: system_info.scan(folder), done)
+
+    def _apply_ports_folder(self, folder: str) -> None:
+        if not folder or not os.path.isdir(folder):
+            return
+        if self.settings.game_folder and not paths.same_filesystem(self.settings.game_folder, folder):
+            inform(self, "That folder is on another filesystem",
+                   "The ports folder has to be on the game's filesystem, because port files are hardlinked to it.")
+            return
+        if self.settings.game_folder and paths.is_inside(folder, self.settings.game_folder):
+            inform(self, "That folder is inside your game folder", "Choose a folder beside the game instead.")
+            return
+        self.settings.workspace_root = folder
+        port_store.save_settings(self.settings)
+        self.set_status("Ports folder set · " + folder)
+        for r in self.rows:
+            r.update(port_store.load_state(self.settings, r.effort.id))
+        if self.effort is not None:
+            self.state = port_store.load_state(self.settings, self.effort.id)
+            if self.recipe is not None:
+                self._refresh_state_paths(self.effort, self.recipe, self.state)
+            self.build_detail()
+        self.check_port_updates()
+
+    # ================================================================================== logging
+
+    def enqueue(self, line: str, console: bool = False) -> None:
+        """Thread-safe: a line for the log (and the console), flushed on the main loop every 120 ms."""
+        with self._queue_lock:
+            self._queue.append((line, console))
+
+    def _flush_queue(self):
+        with self._queue_lock:
+            items, self._queue = self._queue, []
+        for line, to_console in items:
+            self.append_log(line)
+            if to_console and self.console is not None:
+                self.console.append(line)
+        if self._log_dirty:
+            self._log_dirty = False
+            self._refresh_log_box()
+        return True
+
+    def append_log(self, line: str) -> None:
+        text = line[:400]
+        debug_log.write("launcher", text)
+        self.log.append(text)
+        self.log_chars += len(text) + 1
+        if self.log_chars > 200_000:
+            while self.log and self.log_chars > 150_000:
+                self.log_chars -= len(self.log.pop(0)) + 1
+        if self.log_visible:
+            self._log_dirty = True
+        else:
+            if self.log_toggle is not None:
+                self.log_toggle.set_sensitive(True)
+            if self.copy_log_button is not None:
+                self.copy_log_button.set_sensitive(True)
+
+    def _toggle_log(self) -> None:
+        self.log_visible = not self.log_visible
+        self._refresh_log_box()
+
+    def _refresh_log_box(self) -> None:
+        has = bool(self.log)
+        if self.log_toggle is not None:
+            self.log_toggle.set_sensitive(has)
+            self.log_toggle.set_label("Hide log" if self.log_visible else "Log")
+        if self.copy_log_button is not None:
+            self.copy_log_button.set_sensitive(has)
+        if self.log_view is None or self.log_scroll is None:
+            return
+        show = has and self.log_visible
+        self.log_scroll.set_visible(show)
+        if not show:
+            return
+        buf = self.log_view.get_buffer()
+        buf.set_text("\n".join(self.log))
+        adj = self.log_scroll.get_vadjustment()
+        GLib.idle_add(lambda: (adj.set_value(adj.get_upper()), False)[1])
+
+    # ================================================================================== closing
+
+    def _on_close(self, *_):
+        debug_log.write("app", f"closing · busy={self.busy} running={self.running} "
+                               f"port={self.effort.id if self.effort else 'none'}")
+        if self.console is not None:
+            self.console.close_without_prompt()
+        runner, plan = self.current_runner, self.current_plan
+        if runner is not None and runner.proc is not None and runner.proc.poll() is None:
+            launcher.kill_tree(runner.proc)
+            if plan is not None:
+                proton.kill_wineserver(plan)
+        if self.busy:
+            if self.install_cancel is not None:
+                self.install_cancel.cancel()
+            if self.installing_id is not None:
+                st = port_store.load_state(self.settings, self.installing_id)
+                st.phase, st.last_error = "Failed", "interrupted"
+                # The link may be half done; a retry has to relink rather than trust the old snapshot.
+                st.snapshot = []
+                port_store.save_state(self.settings, self.installing_id, st)
+        if self._check_timer:
+            GLib.source_remove(self._check_timer)
+            self._check_timer = 0
+        return False

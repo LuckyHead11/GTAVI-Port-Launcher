@@ -1,0 +1,254 @@
+"""FailureClassifier: reads an exit code and the output the way a support engineer would.
+
+A crash inside the port (an NTSTATUS access violation, a Rust panic, a SIGSEGV, a Wine page fault)
+is not the launcher failing, and must not send the user to the launcher's issue tracker.
+
+Exit codes on Linux:
+  * Python reports a child killed by signal N as -N; shells (and Proton scripts) report 128+N.
+  * Wine truncates a Windows exit code to its low byte, so 0xC0000005 arrives as 5 under Proton.
+    The full 32-bit NTSTATUS table still applies to native runs and to codes read from logs.
+"""
+
+from __future__ import annotations
+
+import re
+import signal as _signal
+from dataclasses import dataclass
+
+ANSI = re.compile(r"\x1B\[[0-9;?]*[A-Za-z]")
+
+PORT, ENVIRONMENT, UNKNOWN = "Port", "Environment", "Unknown"
+
+
+@dataclass
+class FailureInfo:
+    kind: str
+    reason: str
+    explanation: str
+    advice: str
+
+    @property
+    def offer_issue(self) -> bool:
+        return self.kind == UNKNOWN
+
+
+def strip(text: str) -> str:
+    return ANSI.sub("", text or "")
+
+
+def _port(r, e, a):
+    return FailureInfo(PORT, r, e, a)
+
+
+def _env(r, e, a):
+    return FailureInfo(ENVIRONMENT, r, e, a)
+
+
+NTSTATUS = {
+    0xC0000005: lambda: _port(
+        "the game crashed with an access violation",
+        "The port read or wrote memory it does not own. This happens inside the game: a missing shader, a "
+        "renderer path, or running out of video memory. The launcher only starts the process and reads its "
+        "output, so it cannot prevent or catch this.",
+        "Look for a newer build of the port, and try a different port if it happens again."),
+    0xC000001D: lambda: _port(
+        "the game used a CPU instruction this PC cannot run",
+        "The port was built for a newer instruction set than this processor provides.",
+        "Use another build of the port; nothing on the launcher side can change this."),
+    0xC0000094: lambda: _port("the game divided by zero",
+                              "A calculation inside the port failed. That is a bug in the port.",
+                              "Try a newer build of the port."),
+    0xC00000FD: lambda: _port("the game ran out of stack",
+                              "The port recursed until Windows stopped it. That is a bug in the port.",
+                              "Try a newer build of the port."),
+    0xC0000374: lambda: _port("the game corrupted its own heap",
+                              "The port damaged its memory bookkeeping and Windows terminated it.",
+                              "Try a newer build of the port; this is not something the launcher causes."),
+    0xC0000409: lambda: _port(
+        "the game aborted itself",
+        "Windows stopped the port with a fail-fast abort — the same exit code a Rust panic produces. Something "
+        "inside the port decided it could not continue.",
+        "Try a newer build of the port; its log has the line that stopped it."),
+    0xC000041D: lambda: _port("the game threw an exception in a callback and was stopped",
+                              "The port reported a fatal error to Windows itself.",
+                              "Try a newer build of the port."),
+    0xC000007B: lambda: _port("the game binary has the wrong architecture",
+                              "The port is a 32-bit or otherwise incompatible binary for this system.",
+                              "Use another build of the port."),
+    0xC0000135: lambda: _env(
+        "a DLL the port needs is missing",
+        "Windows could not find a library the port links against, usually the Microsoft Visual C++ x64 runtime.",
+        "Under Proton, make sure the port runs with a current Proton (Settings → Proton & compatibility); "
+        "Proton bundles the Visual C++ runtime. Natively, install the runtime the port names."),
+    0xC0000142: lambda: _env("a DLL failed to start", "A library the port loads could not initialise.",
+                             "Try another Proton version in Settings, and reboot if it repeats."),
+    0xC0000006: lambda: _env("a file could not be read from disk",
+                             "The system hit an I/O error while the game was reading its files.",
+                             "Check the drive for errors and verify the game folder."),
+    0x80000003: lambda: _port(
+        "the game hit a debug break and stopped",
+        "The port called a debug break - an assertion, a guard in its own code, or its crash handler deciding it "
+        "could not continue. Windows reports that as 0x80000003. Nothing outside the port asked for it.",
+        "Try a newer build of the port; the line before the break in the log names what failed."),
+    0x80000004: lambda: _port(
+        "the game stopped itself on a single-step trap",
+        "Windows ended the port on a debug trap it raised itself, usually from its crash handler.",
+        "Try a newer build of the port."),
+    0xC0000096: lambda: _port(
+        "the game tried an instruction Windows does not allow here",
+        "The port executed a privileged instruction, which a normal user process cannot do.",
+        "Try a newer build of the port."),
+    0xC0000602: lambda: _port(
+        "the game failed fast",
+        "The port's runtime decided it could not continue and asked Windows to end it immediately.",
+        "Try a newer build of the port; its log has the line that stopped it."),
+    0xC0000017: lambda: _env(
+        "the PC ran out of memory",
+        "Windows could not give the port any more memory. Close what is running and try again.",
+        "Close other games and browsers, keep swap enabled, then launch again."),
+    0xC0000139: lambda: _env(
+        "a DLL the port needs is the wrong version",
+        "A library the port loads was found but does not export what the port expects, usually a mismatched "
+        "Visual C++ runtime or an old copy beside the exe.",
+        "Try another Proton version in Settings, and remove stray DLLs from the port folder."),
+    0xFFFFFFFF: lambda: _env("the port stopped with -1", "The port reported a failure of its own.",
+                             "Check the port's log in its folder for the first error line."),
+}
+
+
+def _signal_info(sig: int) -> FailureInfo:
+    try:
+        name = _signal.Signals(sig).name
+    except ValueError:
+        name = f"signal {sig}"
+    if sig == _signal.SIGSEGV:
+        return _port("the game crashed with a segmentation fault (SIGSEGV)",
+                     "The port touched memory it does not own and Linux stopped it. This happens inside the game "
+                     "or its graphics driver path, not in the launcher.",
+                     "Look for a newer build of the port, or try another Proton version in Settings.")
+    if sig == _signal.SIGABRT:
+        return _port("the game aborted itself (SIGABRT)",
+                     "Something inside the port (or a library it loaded) decided it could not continue and called "
+                     "abort().", "Try a newer build of the port; its log has the line that stopped it.")
+    if sig == _signal.SIGILL:
+        return _port("the game used a CPU instruction this PC cannot run (SIGILL)",
+                     "The port was built for a newer instruction set than this processor provides.",
+                     "Use another build of the port.")
+    if sig == _signal.SIGFPE:
+        return _port("the game divided by zero (SIGFPE)", "A calculation inside the port failed.",
+                     "Try a newer build of the port.")
+    if sig == _signal.SIGBUS:
+        return _env("the game hit a bus error (SIGBUS)",
+                    "A memory-mapped file disappeared or the disk returned an error while the game read it.",
+                    "Check the drive and the game folder, and keep the ports folder on a local disk.")
+    if sig == _signal.SIGKILL:
+        return _env("the game was killed (SIGKILL)",
+                    "Something outside the port ended it at once — most often the kernel's out-of-memory killer "
+                    "when RAM and swap ran out.",
+                    "Close other programs, add swap, or pick a port profile that uses less memory. "
+                    "`journalctl -k | grep -i oom` shows whether memory ran out.")
+    if sig in (_signal.SIGTERM, _signal.SIGINT, _signal.SIGHUP):
+        return _env(f"the game was stopped from outside ({name})",
+                    "The process received a request to quit from the system or another program.",
+                    "Launch it again; if it keeps happening, check what else is closing it.")
+    return _port(f"the game was stopped by {name}",
+                 "The process ended on a signal rather than exiting by itself.",
+                 "Try a newer build of the port.")
+
+
+_PROTON_PORT = re.compile(r"Unhandled (page fault|exception)|wine: Unhandled|Assertion .* failed", re.I)
+_DLL_MISSING = re.compile(r"err:module:import_dll.*not found|Library \S+ \(which is needed by .*\) not found", re.I)
+_VULKAN = re.compile(r"vkCreateInstance|VK_ERROR_[A-Z_]+|vkEnumeratePhysicalDevices|"
+                     r"DXVK: No adapters found|Failed to create Vulkan|vkd3d.*(failed|error)|"
+                     r"err:vulkan|No Vulkan|ERROR_INCOMPATIBLE_DRIVER", re.I)
+_CONTAINER = re.compile(r"pressure-vessel.*(error|failed)|bwrap: |_v2-entry-point.*(error|not found)", re.I)
+
+
+def classify(exit_code: int, output: str) -> FailureInfo:
+    text = strip(output)
+
+    # A Rust panic is the port explaining itself; Windows then reports fail-fast (0xC0000409).
+    if exit_code != 0 and ("panicked at" in text.lower() or "rust_backtrace=1" in text.lower()):
+        return _port(
+            "the port panicked and aborted",
+            "The port's own Rust code hit a panic — an unexpected value, a failed check, or memory it could not "
+            "allocate — and aborted the process. Windows records an abort as 0xC0000409 (\"fail fast\"), and "
+            "Linux as SIGABRT, which is why the exit code looks alarming. It is a bug in the port.",
+            "Try a newer build of the port. The line just above the RUST_BACKTRACE note names the panic, and "
+            "that port's own issue tracker is the right place to send it.")
+
+    # The port's own crash reporter ran: Backtrace/Breakpad/Crashpad live inside the runtime.
+    if exit_code != 0 and ("backtracebreakpad" in text.lower() or "crashpad" in text.lower()
+                           or "breakpad" in text.lower() or "minidump written" in text.lower()):
+        return _port(
+            "the port crashed inside its own runtime",
+            "The port's own crash reporter (Backtrace/Breakpad, built into the runtime) wrote its report, then "
+            "the process ended with an exception. The crash is inside the port.",
+            "Look for the crash report in the port's folder, try a newer build, and send it to that port's tracker.")
+
+    if exit_code != 0:
+        if _CONTAINER.search(text):
+            return _env("the Steam Linux Runtime container could not start",
+                        "pressure-vessel, the container Proton runs in, reported an error before the port started.",
+                        "Turn off \"Run Proton inside the Steam Linux Runtime\" in Settings, or verify the runtime "
+                        "in Steam (Library → Tools → Steam Linux Runtime → Properties → Verify).")
+        if _VULKAN.search(text):
+            return _env("Vulkan could not start for Proton",
+                        "DXVK/VKD3D need a working Vulkan driver. The output shows Vulkan failing to create a "
+                        "device, which is a driver or library setup problem on this PC, not the port.",
+                        "Install your GPU's Vulkan driver (NVIDIA: the proprietary driver and its 32/64-bit "
+                        "libraries; AMD/Intel: Mesa's Vulkan drivers), then check `vulkaninfo --summary`.")
+        if _DLL_MISSING.search(text):
+            return _env("a library the port needs is missing",
+                        "Wine could not load a DLL or shared library the port links against.",
+                        "Try Proton Experimental (Settings → Proton & compatibility); it bundles the most "
+                        "runtimes. If the missing file belongs to the port, reinstall the port.")
+        if _PROTON_PORT.search(text):
+            return _port("the game crashed inside Proton",
+                         "Wine reported an unhandled exception or page fault in the port's own code. The "
+                         "launcher and Proton started it correctly; the crash happened in the game.",
+                         "Look for a newer build of the port, and try another Proton version in Settings.")
+
+    # Signals: Python's -N, or the shell convention 128+N.
+    if -64 <= exit_code <= -2:
+        return _signal_info(-exit_code)
+    if 129 <= exit_code <= 128 + 64:
+        try:
+            _signal.Signals(exit_code - 128)
+            return _signal_info(exit_code - 128)
+        except ValueError:
+            pass
+
+    code = exit_code & 0xFFFFFFFF
+    factory = NTSTATUS.get(code)
+    if factory is not None:
+        return factory()
+    return _unknown(exit_code, text)
+
+
+def _unknown(exit_code: int, text: str) -> FailureInfo:
+    if "panicked at" in text.lower():
+        return _port("the port panicked", "The port's own code hit a panic and stopped itself. "
+                     "Panics are bugs in the port.", "Try a newer build of the port.")
+    code = exit_code & 0xFFFFFFFF
+    if 0 < code <= 0xFFFF:
+        return _port(f"the game stopped itself with code {code}",
+                     "The process ended on its own with a normal exit code; the launcher did not stop it. Ports "
+                     "use this for missing files, bad settings or an unhandled error.",
+                     "Open the port's log in its folder and read the first error, then try another build.")
+    # 0x8000xxxx and 0xC000xxxx are NTSTATUS exception codes: produced by the child, or by the OS because
+    # of it. The launcher never returns those, so they are never the launcher's fault.
+    if code >= 0x80000000:
+        return _port(f"the game was stopped by the system (0x{code:08X})",
+                     "The system ended the game process with an exception status. The launcher only starts the "
+                     "process and reads its output, so the fault is inside the port or a library it loads.",
+                     "Read the first error line in the port's log, then try a newer build of the port.")
+    return FailureInfo(UNKNOWN, f"exit code {exit_code} (0x{code:08X})",
+                       "The launcher does not recognise this exit code, so it may be its own fault.",
+                       "A report with the log below is the fastest way to find out.")
+
+
+def tail(output: str, lines: int = 20) -> str:
+    """Last few meaningful lines, with terminal colour codes removed."""
+    kept = [l.rstrip() for l in strip(output).split("\n") if l.strip()]
+    return "\n".join(kept[-lines:])

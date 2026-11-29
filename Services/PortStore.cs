@@ -20,7 +20,7 @@ public static class PortStore
     /// <summary>Writes beside the target and swaps, so a crash mid-write cannot truncate the file.</summary>
     private static void WriteAtomic(string path, string json)
     {
-        var tmp = path + ".tmp";
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(tmp, json);
         if (!File.Exists(path))
         {
@@ -62,14 +62,31 @@ public static class PortStore
         }
     }
 
+    private static T WithDefaults<T>(T value) where T : class
+    {
+        if (value is Settings settings) settings.KnownPorts ??= new List<string>();
+        if (value is PortState state) state.Snapshot ??= new List<FileStamp>();
+        return value;
+    }
+
     public static Settings LoadSettings()
     {
         // A bad read used to return defaults, which the next save then wrote over the real settings.
         var settings = ReadJson<Settings>(PathService.SettingsFile);
-        if (settings is not null) return settings;
+        if (settings is not null) return WithDefaults(settings);
 
         var backup = ReadJson<Settings>(PathService.SettingsFile + ".bak");
-        return backup ?? new Settings();
+        if (backup is null) return new Settings();
+
+        // Keep the corrupt file, but out of the way: the next save would move it over the good backup.
+        try
+        {
+            if (File.Exists(PathService.SettingsFile))
+                File.Move(PathService.SettingsFile, PathService.SettingsFile + ".broken", true);
+        }
+        catch { }
+
+        return WithDefaults(backup);
     }
 
     public static void SaveSettings(Settings s)
@@ -81,7 +98,8 @@ public static class PortStore
     public static PortState LoadState(Settings s, string id)
     {
         var path = Path.Combine(PathService.PortDir(s, id), "state.json");
-        return ReadJson<PortState>(path) ?? new PortState();
+        var state = ReadJson<PortState>(path) ?? new PortState();
+        return WithDefaults(state);
     }
 
     public static void SaveState(Settings s, string id, PortState state)

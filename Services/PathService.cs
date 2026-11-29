@@ -11,8 +11,28 @@ public static class PathService
     private static readonly string[] LegacyFolders = { "GTAVI Port Launcher", "VIPorts" };
     private static readonly HashSet<string> MigratedVolumes = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string LocalRoot =>
+    private static string _localRoot =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductFolder);
+
+    public static bool IsPortable { get; private set; }
+
+    public static string LocalRoot => _localRoot;
+
+    /// <summary>A portable copy keeps its data beside the exe; the published zip ships portable.txt.</summary>
+    public static void InitPortable(string baseDirectory)
+    {
+        try
+        {
+            if (!File.Exists(Path.Combine(baseDirectory, "portable.txt"))) return;
+
+            IsPortable = true;
+            _localRoot = Path.Combine(baseDirectory, "data");
+        }
+        catch
+        {
+            IsPortable = false;
+        }
+    }
 
     /// <summary>Renames the old data folder once, so an existing install keeps its settings and ports.</summary>
     public static void MigrateLocal()
@@ -46,6 +66,43 @@ public static class PathService
         var productRoot = Path.Combine(root, ProductFolder);
         MigrateWorkspace(root, productRoot);
         return Path.Combine(productRoot, "ports");
+    }
+
+    /// <summary>False when the workspace would be the game folder, contain it, or be a drive root.</summary>
+    public static bool IsWorkspaceSafe(Settings s, out string reason)
+    {
+        reason = "";
+        string ws;
+        try { ws = Path.GetFullPath(Workspace(s)).TrimEnd('\\'); }
+        catch { reason = "That ports folder path is not valid."; return false; }
+
+        var root = (Path.GetPathRoot(ws) ?? "").TrimEnd('\\');
+        if (root.Length > 0 && string.Equals(ws, root, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Pick a folder for ports, not a whole drive.";
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(s.GameFolder))
+        {
+            string game;
+            try { game = Path.GetFullPath(s.GameFolder!).TrimEnd('\\'); }
+            catch { return true; }
+
+            if (string.Equals(ws, game, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "The ports folder cannot be the game folder.";
+                return false;
+            }
+
+            if (game.StartsWith(ws + "\\", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "The ports folder cannot contain the game folder.";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void MigrateWorkspace(string volumeRoot, string productRoot)

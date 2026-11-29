@@ -1,0 +1,72 @@
+﻿[
+  {
+    "id": "vice-tay",
+    "name": "Vice-Tay",
+    "repo": "TaynanGT/Vice-Tay",
+    "branch": "main",
+    "approach": "Compatibility layer",
+    "gpu": [ "NVIDIA" ],
+    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21 fps rendered, and ran the prologue, the boat section and on-foot traversal.",
+    "recipe": {
+      "id": "vice-tay",
+      "repo": "TaynanGT/Vice-Tay",
+      "branch": "main",
+      "readme": "README.md",
+      "source": { "type": "git", "asset": "*", "dest": "app" },
+      "prep": { "type": "cargo", "args": "--locked -p victory --features diagnostics" },
+      "run": {
+        "exe": "app\\target\\release\\victory.exe",
+        "args": "run \"{gameExe}\" --console series-x --execute",
+        "workingDir": "app"
+      },
+      "flags": [
+        {
+          "key": "VICTORY_PANEL",
+          "label": "Performance panel",
+          "desc": "Shows the rendered fps, frame times and memory use in the corner of the screen. F3 hides it while playing.",
+          "kind": "Env",
+          "section": "On screen",
+          "default": "1"
+        },
+        {
+          "key": "VICTORY_BVH_BUILDER",
+          "label": "Ray-traced lighting",
+          "desc": "1 turns on the title's ray-traced indirect light, so interiors are lit. About a third slower per the README.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_DLSS",
+          "label": "DLSS (NVIDIA)",
+          "desc": "quality, balanced or performance. Needs nvngx_dlss.dll from NVIDIA's DLSS SDK beside the exe or in VICTORY_DLSS_DIR.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_FSR",
+          "label": "FSR (AMD or cross-vendor)",
+          "desc": "quality, balanced or performance. Needs amd_fidelityfx_upscaler_dx12.dll in VICTORY_FIDELITYFX_DIR.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_FRAMEGEN",
+          "label": "Frame generation",
+          "desc": "1 enables 2x frame generation. Needs the SDK 2.4.0 files (amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_framegeneration_dx12.dll) in VICTORY_FFX_FG_DIR.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        }
+      ],
+      "writable": [ "Saves/**", "*.log", "*.cfg" ],
+      "shaderPrep": {
+        "exe": "app\\target\\release\\victory.exe",
+        "args": "shaders --if-needed \"{game}\""
+      },
+      "notes": "Builds from source with Rust and MSVC build tools, so the first install takes a while. The Series X profile is used at launch; the runtime pretranslates shaders itself when the cache is cold, and Prepare shaders does the same scan ahead of time. Its README reports RDNA2 world-load resets on Windows 11 that need a relay-mode override, so NVIDIA is the tested path. Development was paused by its author on 27 November 2026."
+    }
+  }
+]

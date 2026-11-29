@@ -1,0 +1,145 @@
+"""Saves: where a port keeps them, export/import as a zip or a folder, and a backup before import.
+
+The rules match PortTools on Windows: an export is a zip of the port's save folder, an import backs
+the current saves up first, and an import never writes outside the save folder (no `..`, no absolute
+paths in the archive).
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import os
+import shutil
+import zipfile
+from typing import Callable, List, Optional
+
+from ..model import Recipe, Settings
+from . import fs_util, paths
+
+
+def saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
+    """One shared folder for every port when the setting is on, else this port's own."""
+    if s.shared_saves:
+        return paths.shared_saves_dir(s)
+    rel = ((recipe.saves if recipe else "") or "").strip().replace("\\", "/")
+    base = paths.port_dir(s, pid)
+    root = os.path.normpath(os.path.join(base, rel)) if rel else os.path.join(base, "saves")
+    # A recipe must not point the save folder outside the port.
+    if not paths.is_inside(root, base):
+        return os.path.join(base, "saves")
+    return root
+
+
+def _stamp() -> str:
+    return _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def export_zip(s: Settings, pid: str, name: str, recipe: Optional[Recipe],
+               log: Callable[[str], None] = lambda _l: None) -> str:
+    """Zips the port's saves and returns the archive path."""
+    root = saves_root(s, pid, recipe)
+    out_dir = paths.exports_dir(s)
+    os.makedirs(out_dir, exist_ok=True)
+    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name) or pid
+    archive = os.path.join(out_dir, f"{safe}-saves-{_stamp()}.zip")
+    count = 0
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for base, _dirs, files in os.walk(root):
+            for f in files:
+                full = os.path.join(base, f)
+                if not os.path.isfile(full) or os.path.islink(full):
+                    continue
+                rel = os.path.relpath(full, root).replace(os.sep, "/")
+                z.write(full, rel)
+                count += 1
+    log(f"Exported {count} save file(s) to {archive}")
+    return archive
+
+
+def _backup(s: Settings, pid: str, name: str, recipe: Optional[Recipe], log) -> Optional[str]:
+    root = saves_root(s, pid, recipe)
+    if not os.path.isdir(root) or not os.listdir(root):
+        return None
+    out_dir = os.path.join(paths.exports_dir(s), "backups")
+    os.makedirs(out_dir, exist_ok=True)
+    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name) or pid
+    archive = os.path.join(out_dir, f"{safe}-before-import-{_stamp()}.zip")
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for base, _dirs, files in os.walk(root):
+            for f in files:
+                full = os.path.join(base, f)
+                if os.path.isfile(full) and not os.path.islink(full):
+                    z.write(full, os.path.relpath(full, root).replace(os.sep, "/"))
+    log("Previous saves backed up to " + archive)
+    return archive
+
+
+def _safe_member(name: str) -> bool:
+    norm = name.replace("\\", "/")
+    if norm.startswith("/") or ":" in norm.split("/")[0]:
+        return False
+    return not any(part == ".." for part in norm.split("/"))
+
+
+def import_zip(s: Settings, pid: str, name: str, archive: str, recipe: Optional[Recipe],
+               log: Callable[[str], None] = lambda _l: None) -> int:
+    if not os.path.isfile(archive):
+        raise RuntimeError("That file is not there.")
+    if not zipfile.is_zipfile(archive):
+        raise RuntimeError("That is not a zip archive.")
+    _backup(s, pid, name, recipe, log)
+    root = saves_root(s, pid, recipe)
+    os.makedirs(root, exist_ok=True)
+    count = 0
+    with zipfile.ZipFile(archive) as z:
+        for member in z.namelist():
+            if member.endswith("/"):
+                continue
+            if not _safe_member(member):
+                log("Skipped an unsafe path in the archive: " + member)
+                continue
+            target = os.path.normpath(os.path.join(root, member.replace("\\", "/")))
+            if not paths.is_inside(target, root):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.lexists(target):
+                fs_util.delete_tree(target)
+            with z.open(member) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            count += 1
+    log(f"Imported {count} save file(s).")
+    return count
+
+
+def import_folder(s: Settings, pid: str, name: str, folder: str, recipe: Optional[Recipe],
+                  log: Callable[[str], None] = lambda _l: None) -> int:
+    if not os.path.isdir(folder):
+        raise RuntimeError("That folder is not there.")
+    _backup(s, pid, name, recipe, log)
+    root = saves_root(s, pid, recipe)
+    os.makedirs(root, exist_ok=True)
+    count = 0
+    for base, _dirs, files in os.walk(folder):
+        for f in files:
+            full = os.path.join(base, f)
+            if not os.path.isfile(full):
+                continue
+            rel = os.path.relpath(full, folder)
+            target = os.path.normpath(os.path.join(root, rel))
+            if not paths.is_inside(target, root):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.lexists(target):
+                fs_util.delete_tree(target)
+            shutil.copy2(full, target)
+            count += 1
+    log(f"Imported {count} save file(s).")
+    return count
+
+
+def list_exports(s: Settings) -> List[str]:
+    out = paths.exports_dir(s)
+    if not os.path.isdir(out):
+        return []
+    return sorted((os.path.join(out, n) for n in os.listdir(out) if n.endswith(".zip")),
+                  key=os.path.getmtime, reverse=True)

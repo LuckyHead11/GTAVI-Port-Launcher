@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using ViceLauncher.Model;
+
+namespace ViceLauncher.Services;
+
+/// <summary>A runner the tracker does not list: shipped remotely or added by the user.</summary>
+public sealed class RunnerEntry
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Repo { get; set; } = "";
+    public string Branch { get; set; } = "main";
+    public string Approach { get; set; } = "Custom runner";
+    public string[] Gpu { get; set; } = Array.Empty<string>();
+    public string Notes { get; set; } = "";
+    public Recipe Recipe { get; set; } = new();
+}
+
+/// <summary>
+/// Runners come from three places, later ones winning: the copy shipped next to the exe, the
+/// cached remote list, and the user's own additions. A refresh only replaces the remote layer.
+/// </summary>
+public static class RunnerCatalog
+{
+    private const string RemoteUrl =
+        "https://raw.githubusercontent.com/LuckyHead11/ViceLauncher/main/runners.json";
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
+
+    private static readonly List<RunnerEntry> Entries = new();
+    private static readonly object Gate = new();
+
+    public static string Dir => Path.Combine(PathService.LocalRoot, "runners");
+    public static string IndexFile => Path.Combine(Dir, "index.json");
+    public static string CacheFile => Path.Combine(PathService.LocalRoot, "cache", "runners.json");
+
+    public static List<RunnerEntry> All()
+    {
+        lock (Gate) return Entries.ToList();
+    }
+
+    public static RunnerEntry? Find(string id)
+    {
+        lock (Gate) return Entries.FirstOrDefault(e => Id(e).Equals(id, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool Has(string id) => Find(id) is not null;
+
+    /// <summary>Rebuilds the merged list from disk. Cheap; call at startup and after edits.</summary>
+    public static void Load()
+    {
+        lock (Gate)
+        {
+            Entries.Clear();
+            Merge(Path.Combine(AppContext.BaseDirectory, "runners.json"));
+            Merge(CacheFile);
+            Merge(IndexFile);
+        }
+    }
+
+    private static void Merge(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            var list = JsonSerializer.Deserialize<List<RunnerEntry>>(File.ReadAllText(path), Json);
+            if (list is null) return;
+
+            foreach (var entry in list)
+            {
+                if (entry is null || string.IsNullOrWhiteSpace(entry.Id)) continue;
+                if (!SafeId(entry.Id)) continue;
+
+                entry.Name ??= "";
+                entry.Repo ??= "";
+                entry.Notes ??= "";
+                entry.Gpu ??= Array.Empty<string>();
+                entry.Recipe ??= new Recipe();
+                entry.Recipe.Id = entry.Id;
+                entry.Recipe.Flags ??= new List<FlagOption>();
+                entry.Recipe.Writable ??= new List<string>();
+                entry.Recipe.Run ??= new RunSpec();
+                entry.Recipe.Presets ??= new List<LaunchPreset>();
+                entry.Recipe.Repo ??= "";
+                if (string.IsNullOrWhiteSpace(entry.Recipe.Repo)) entry.Recipe.Repo = entry.Repo;
+                if (string.IsNullOrWhiteSpace(entry.Recipe.Branch)) entry.Recipe.Branch = entry.Branch;
+
+                var existing = Entries.FindIndex(e => Id(e).Equals(entry.Id, StringComparison.OrdinalIgnoreCase));
+                if (existing >= 0) Entries[existing] = entry;
+                else Entries.Add(entry);
+            }
+        }
+        catch
+        {
+            // a broken list is skipped; the other layers still load
+        }
+    }
+
+    /// <summary>An id becomes a folder name, so it has to be a plain name.</summary>
+    private static bool SafeId(string id) =>
+        id.Length is > 0 and <= 64 &&
+        id.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+        !id.Contains('\\') && !id.Contains('/') &&
+        id is not "." and not ".." &&
+        id == id.Trim().TrimEnd('.') &&
+        !Reserved.Contains(id.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] Reserved =
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    private static string Id(RunnerEntry entry) => entry.Id ?? "";
+
+    public static Recipe? TryRecipe(string id)
+    {
+        var entry = Find(id);
+        if (entry is null) return null;
+
+        var recipe = entry.Recipe;
+        recipe.Id = entry.Id;
+        if (string.IsNullOrWhiteSpace(recipe.Repo)) recipe.Repo = entry.Repo;
+        if (string.IsNullOrWhiteSpace(recipe.Branch)) recipe.Branch = entry.Branch;
+        return recipe;
+    }
+
+    /// <summary>Downloads the maintained list. Failure keeps whatever is cached or shipped.</summary>
+    public static async Task<bool> RefreshAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/" + SelfVersion());
+
+            var text = await http.GetStringAsync(RemoteUrl, ct);
+            var list = JsonSerializer.Deserialize<List<RunnerEntry>>(text, Json);
+            if (list is null) return false;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(CacheFile)!);
+            File.WriteAllText(CacheFile, text);
+            Load();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string SelfVersion() =>
+        typeof(RunnerCatalog).Assembly.GetName().Version?.ToString(3) ?? "1.1";
+
+    public static void SaveUserEntry(RunnerEntry entry)
+    {
+        if (!SafeId(entry.Id)) throw new InvalidOperationException("That name cannot be used as a runner id.");
+        var list = ReadUserList();
+        var index = list.FindIndex(e => Id(e).Equals(entry.Id, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0) list[index] = entry;
+        else list.Add(entry);
+
+        Directory.CreateDirectory(Dir);
+        WriteAtomic(IndexFile, JsonSerializer.Serialize(list, Json));
+        Load();
+    }
+
+    public static void RemoveUserEntry(string id)
+    {
+        var list = ReadUserList();
+        list.RemoveAll(e => Id(e).Equals(id, StringComparison.OrdinalIgnoreCase));
+        Directory.CreateDirectory(Dir);
+        WriteAtomic(IndexFile, JsonSerializer.Serialize(list, Json));
+        Load();
+    }
+
+    public static bool IsUserEntry(string id) =>
+        ReadUserList().Any(e => Id(e).Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    private static List<RunnerEntry> ReadUserList()
+    {
+        try
+        {
+            if (!File.Exists(IndexFile)) return new List<RunnerEntry>();
+            return JsonSerializer.Deserialize<List<RunnerEntry>>(File.ReadAllText(IndexFile), Json)
+                   ?? new List<RunnerEntry>();
+        }
+        catch
+        {
+            return new List<RunnerEntry>();
+        }
+    }
+
+    private static void WriteAtomic(string path, string text)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, text);
+        if (File.Exists(path)) File.Replace(tmp, path, null);
+        else File.Move(tmp, path);
+    }
+}

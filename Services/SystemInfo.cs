@@ -198,6 +198,13 @@ public static class SystemInfo
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
 
+    /// <summary>Free physical memory right now, or -1 when it cannot be read.</summary>
+    public static double FreeRamGb()
+    {
+        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref status) ? status.AvailPhys / 1024.0 / 1024 / 1024 : -1;
+    }
+
     private static double TotalRamGb()
     {
         var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };

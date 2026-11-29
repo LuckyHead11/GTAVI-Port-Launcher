@@ -1,0 +1,153 @@
+<Window x:Class="ViceLauncher.PortToolsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Port tools" Icon="app.ico"
+        Width="640" Height="700" MinWidth="540" MinHeight="480" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        UseLayoutRounding="True">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Margin="24,18,24,0">
+      <TextBlock x:Name="TitleText" FontSize="19" FontWeight="SemiBold"/>
+      <TextBlock Style="{StaticResource Meta}" FontSize="11.5" Margin="0,4,0,0"
+                 Text="Presets, saves, shader warm-up and file checks for this port."/>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,14,24,0">
+      <StackPanel>
+
+        <TextBlock Text="LAUNCH" Style="{StaticResource H2}"/>
+
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="150"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="Preset" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <ComboBox x:Name="PresetBox" Grid.Column="1" Height="28"
+                    SelectionChanged="Preset_Changed"/>
+          <TextBox x:Name="PresetNameBox" Grid.Column="2" Height="28" Margin="8,0,0,0"
+                   ToolTip="Name for a new preset"/>
+          <Button x:Name="SavePresetBtn" Grid.Column="3" Style="{StaticResource Ghost}" Content="Save"
+                  Click="SavePreset_Click" Margin="8,0,0,0"/>
+          <Button x:Name="DeletePresetBtn" Grid.Column="4" Style="{StaticResource Ghost}" Content="Delete"
+                  Click="DeletePreset_Click" Margin="4,0,0,0"/>
+        </Grid>
+
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,4"
+                   Text="Variables sent to the port, one KEY=value per line. Applied on top of the preset."/>
+        <TextBox x:Name="EnvBox" Height="84" AcceptsReturn="True" TextWrapping="NoWrap"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                 FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,0,0,8"/>
+
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,4"
+                   Text="Extra arguments appended to the launch command"/>
+        <TextBox x:Name="PresetArgsBox" Height="26" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+                 Margin="0,0,0,10"/>
+
+        <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <CheckBox x:Name="SharedSaves" Style="{StaticResource Check}"
+                      Content="One save folder for every port"/>
+            <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="24,2,0,0"
+                       Text="Saves are copied in before launch and back out after exit."/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+            <TextBlock Text="Log (all ports)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox x:Name="LogBox" Width="96" Height="26"/>
+          </StackPanel>
+        </Grid>
+
+        <Border Style="{StaticResource Divider}"/>
+
+        <TextBlock Text="SAVES" Style="{StaticResource H2}"/>
+        <TextBlock x:Name="SavesPath" Style="{StaticResource Mono}" FontSize="10.5"
+                   Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                   Margin="0,0,0,8"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+          <Button x:Name="ExportBtn" Style="{StaticResource Secondary}" Content="Export zip" Click="ExportSaves_Click"/>
+          <Button x:Name="ImportZipBtn" Style="{StaticResource Secondary}" Content="Import zip" Click="ImportZip_Click"
+                  Margin="8,0,0,0"/>
+          <Button x:Name="ImportFolderBtn" Style="{StaticResource Ghost}" Content="Import folder" Click="ImportFolder_Click"
+                  Margin="8,0,0,0"/>
+          <Button Style="{StaticResource Ghost}" Content="Open folder" Click="OpenSaves_Click"
+                  Margin="8,0,0,0"/>
+        </StackPanel>
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,4"
+                   Text="An import backs up the current saves first."/>
+
+        <Border Style="{StaticResource Divider}"/>
+
+        <TextBlock Text="SHADERS" Style="{StaticResource H2}"/>
+        <TextBlock x:Name="ShaderText" Style="{StaticResource Meta}" FontSize="11.5"
+                   TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="180"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="WARM-UP PROGRAM, RELATIVE TO THE PORT" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
+            <TextBox x:Name="ShaderExeBox" Height="26" FontFamily="Cascadia Mono, Consolas" FontSize="11"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="ARGUMENTS" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
+            <TextBox x:Name="ShaderArgsBox" Height="26" FontFamily="Cascadia Mono, Consolas" FontSize="11"/>
+          </StackPanel>
+          <Button x:Name="SaveShaderBtn" Grid.Column="3" Style="{StaticResource Ghost}" Content="Save command"
+                  Click="SaveShader_Click" Margin="8,18,0,0"/>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+          <Button x:Name="ShaderButton" Style="{StaticResource Secondary}" Content="Prepare shaders"
+                  Click="Prepare_Click"/>
+          <Button x:Name="PauseButton" Style="{StaticResource Ghost}" Content="Pause"
+                  Click="Pause_Click" Margin="8,0,0,0" Visibility="Collapsed"/>
+          <Button x:Name="StopButton" Style="{StaticResource Ghost}" Content="Stop"
+                  Click="Stop_Click" Margin="8,0,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+
+        <Border Style="{StaticResource Divider}"/>
+
+        <TextBlock Text="FILES" Style="{StaticResource H2}"/>
+        <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource Secondary}" Content="Check game files" Click="Check_Click"/>
+          <Button x:Name="RepairBtn" Style="{StaticResource Ghost}" Content="Repair install"
+                  Click="Repair_Click" Margin="8,0,0,0"/>
+        </StackPanel>
+        <TextBlock x:Name="CheckText" Style="{StaticResource Meta}" FontSize="11.5"
+                   TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,0">
+      <Grid Margin="24,12">
+        <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" MaxWidth="380"/>
+        <Button Style="{StaticResource Primary}" Content="Done" HorizontalAlignment="Right"
+                MinWidth="100" Click="Done_Click"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

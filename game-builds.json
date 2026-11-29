@@ -1,0 +1,12 @@
+{
+  "builds": [
+    {
+      "name": "Xbox Series · 1.0.2.1",
+      "exe": "game_scarlett_master.exe",
+      "exeSize": 120181760,
+      "rpfCount": 22,
+      "totalBytes": 224001114630,
+      "tolerancePercent": 0.5
+    }
+  ]
+}

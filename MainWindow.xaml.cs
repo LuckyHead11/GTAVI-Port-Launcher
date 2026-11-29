@@ -53,11 +53,17 @@ public partial class MainWindow : Window
     private bool _appChecked;
     private bool _appOutdated;
     private string? _listNote;
+    private string? _recipeError;
     private bool _autoUpdating;
     private ConsoleWindow? _console;
 
     private ProgressBar? _bar;
     private TextBlock? _phaseText;
+    private DispatcherTimer? _shaderTimer;
+    private DateTime _shaderStart;
+    private string? _shaderLine;
+    private bool _shaderPrepRunning;
+    private CancellationTokenSource? _shaderCts;
     private Button? _primary;
     private Button? _cancel;
     private Button? _uninstall;
@@ -66,6 +72,7 @@ public partial class MainWindow : Window
     private Button? _copyLog;
     private bool _logVisible;
     private StackPanel? _optionsHost;
+    private TextBlock? _securityText;
     private string _sortKey = "fit";
     private bool _sortDesc = true;
 
@@ -77,6 +84,8 @@ public partial class MainWindow : Window
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
+
+        ApplyMode();
 
         SourceInitialized += (_, _) => ApplyWindowTheme();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
@@ -94,6 +103,11 @@ public partial class MainWindow : Window
             await Task.Run(() => { _rig = SystemInfo.Detect(); });
             DebugLog.Write("system", _rig.GpuName + " · " + _rig.VramGb + " GB VRAM · " + _rig.Cpu
                                       + " · " + _rig.RamGb + " GB RAM · " + _rig.Os);
+
+            // Best effort: the shipped or cached list is already loaded; this only freshens it.
+            using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(3)))
+                await RunnerCatalog.RefreshAsync(cts.Token);
+
             ApplyCheckTimer();
             _clockTimer.Start();
             TrackerText.Text = "";
@@ -134,10 +148,30 @@ public partial class MainWindow : Window
         {
             var result = await TrackerClient.LoadAsync(force);
 
-            foreach (var effort in result.Top) effort.Fit = Score.Fit(effort, _rig);
+            var candidates = result.Top
+                .Where(e => e.Fps > 0 || PortStore.PortExists(_settings, e.Id) || RunnerCatalog.Has(e.Id))
+                .ToList();
 
-            var ordered = result.Top
-                .Where(e => e.Fps > 0 || PortStore.PortExists(_settings, e.Id))
+            // Runners the tracker does not know: shipped remotely or added on this PC.
+            foreach (var runner in RunnerCatalog.All())
+            {
+                if (candidates.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                candidates.Add(new Effort
+                {
+                    Id = runner.Id,
+                    Name = runner.Name,
+                    Repo = runner.Recipe.Repo.Length > 0 ? runner.Recipe.Repo : runner.Repo,
+                    Approach = runner.Approach,
+                    Gpu = runner.Gpu,
+                    Summary = runner.Notes
+                });
+            }
+
+            foreach (var effort in candidates) effort.Fit = Score.Fit(effort, _rig);
+
+            var ordered = candidates
                 .OrderByDescending(e => e.Fit)
                 .ThenByDescending(e => e.Percent)
                 .ToList();
@@ -145,14 +179,21 @@ public partial class MainWindow : Window
 
             var selectedId = (_effort?.Id) ?? _settings.SelectedPort;
             _restoring = true;
-            _rows.Clear();
-            for (var i = 0; i < ordered.Count; i++)
-                _rows.Add(new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), i == 0 && ordered[i].Fit > 0));
-            _restoring = false;
+            try
+            {
+                _rows.Clear();
+                for (var i = 0; i < ordered.Count; i++)
+                    _rows.Add(new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), i == 0 && ordered[i].Fit > 0));
+            }
+            finally
+            {
+                _restoring = false;
+            }
+
             ApplySort();
             LoadPortSizes();
 
-            PortCountText.Text = ordered.Count + " playable";
+            PortCountText.Text = ordered.Count + " ports";
 
             var now = result.FetchedAt ?? DateTime.UtcNow;
             _listNote = null;
@@ -172,8 +213,20 @@ public partial class MainWindow : Window
                 : $"{ordered.Count} public ports · best for your rig: {ordered.FirstOrDefault()?.Name ?? "none"}";
 
             var pick = _rows.FirstOrDefault(r => r.Effort.Id == selectedId) ?? _rows.FirstOrDefault();
-            if (pick is not null) PortList.SelectedItem = pick;
-            else BuildDetail();
+            if (pick is not null)
+            {
+                PortList.SelectedItem = pick;
+
+                // The list may already hold this row as selected (the fill selected it while the
+                // guard was on), in which case no event arrives and the card would stay stale.
+                if (!ReferenceEquals(_effort, pick.Effort)) LoadPort(pick);
+            }
+            else
+            {
+                _effort = null;
+                _recipe = null;
+                BuildDetail();
+            }
 
             await CheckPortUpdatesAsync();
             await CheckAppUpdateAsync();
@@ -210,7 +263,10 @@ public partial class MainWindow : Window
         DebugLog.Write("app", "sorted ports by " + _sortKey + (_sortDesc ? " desc" : " asc"));
     }
 
-    private void ApplySort()    {
+    private void ApplySort()
+    {
+        var selected = PortList.SelectedItem as PortRow;
+
         Comparison<PortRow> compare = _sortKey switch
         {
             "speed" => (a, b) => a.Effort.Fps.CompareTo(b.Effort.Fps),
@@ -222,11 +278,25 @@ public partial class MainWindow : Window
         var items = _rows.ToList();
         items.Sort((a, b) => _sortDesc ? compare(b, a) : compare(a, b));
 
-        for (var i = 0; i < items.Count; i++)
+        _restoring = true;
+        try
         {
-            var from = _rows.IndexOf(items[i]);
-            if (from != i) _rows.Move(from, i);
-            items[i].SetRank(i + 1);
+            for (var i = 0; i < items.Count; i++)
+            {
+                var from = _rows.IndexOf(items[i]);
+                if (from != i) _rows.Move(from, i);
+                items[i].SetRank(i + 1);
+            }
+        }
+        finally
+        {
+            _restoring = false;
+        }
+
+        if (selected is not null)
+        {
+            PortList.SelectedItem = selected;
+            if (!ReferenceEquals(_effort, selected.Effort)) LoadPort(selected);
         }
 
         UpdateSortHeads();
@@ -375,8 +445,16 @@ public partial class MainWindow : Window
 
     private void PortList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Sorting and refilling move rows about; those intermediate selections are not the user.
+        if (_restoring) return;
         if (PortList.SelectedItem is not PortRow row) return;
 
+        LoadPort(row);
+    }
+
+    /// <summary>The card always follows the row, whether the event fired or a reload picked it.</summary>
+    private void LoadPort(PortRow row)
+    {
         try
         {
             _row = row;
@@ -387,21 +465,40 @@ public partial class MainWindow : Window
                 PortStore.SaveSettings(_settings);
             }
 
+            _recipeError = null;
             _state = PortStore.LoadState(_settings, _effort.Id);
-            _recipe = RecipeStore.Load(_effort.Id);
+
+            try
+            {
+                _recipe = RecipeStore.Load(_effort.Id);
+            }
+            catch (Exception ex)
+            {
+                // A broken recipe must not leave the previous port's card on screen.
+                _recipe = null;
+                _recipeError = "This port's recipe could not be read, so the launcher cannot install it: " + ex.Message;
+                DebugLog.Write("app", "recipe " + _effort.Id + " unreadable: " + ex.Message);
+            }
             DebugLog.Write("app", "selected " + _effort.Id + " · phase=" + _state.Phase
                                   + " ready=" + _state.IsReady + " canLaunch=" + _state.CanLaunch);
-            if (string.IsNullOrWhiteSpace(_recipe.Repo)) _recipe.Repo = _effort.Repo;
+            if (_recipe is not null && string.IsNullOrWhiteSpace(_recipe.Repo)) _recipe.Repo = _effort.Repo;
 
-            RefreshStatePaths(_effort, _recipe, _state);
+            if (_recipe is not null)
+            {
+                RefreshStatePaths(_effort, _recipe, _state);
+                LoadFlags();
+            }
 
-            LoadFlags();
             BuildDetail();
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Could not open " + row.Name + ": " + ex.Message;
+            _recipe = null;
+            _recipeError = "Could not open " + row.Name + ": " + ex.Message;
+            StatusText.Text = _recipeError;
         }
+
+        BuildDetail();
     }
 
     /// <summary>
@@ -465,13 +562,13 @@ public partial class MainWindow : Window
 
         if (_effort is null)
         {
-            DetailPanel.Children.Add(Muted(_listNote ?? "Choose a port on the left."));
+            DetailPanel.Children.Add(Muted(_listNote ?? "Choose a port above."));
             return;
         }
 
         if (_recipe is null)
         {
-            DetailPanel.Children.Add(Muted("No install recipe for this port in this build."));
+            DetailPanel.Children.Add(Muted(_recipeError ?? "No install recipe for this port in this build."));
             return;
         }
 
@@ -490,8 +587,11 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(BuildBody(e));
 
-        DetailPanel.Children.Add(new Border { Style = (Style)FindResource("Divider") });
-        BuildOptionsBlock();
+        if (_settings.AdvancedMode)
+        {
+            DetailPanel.Children.Add(new Border { Style = (Style)FindResource("Divider") });
+            BuildOptionsBlock();
+        }
 
         if (!string.IsNullOrWhiteSpace(_recipe.Notes))
         {
@@ -527,7 +627,9 @@ public partial class MainWindow : Window
 
         var left = new StackPanel();
         left.Children.Add(BuildAbout(e));
-        left.Children.Add(BuildProsCons(e));
+
+        var prosCons = BuildProsCons(e);
+        if (prosCons is not null) left.Children.Add(prosCons);
         grid.Children.Add(left);
 
         var side = BuildSideCard();
@@ -608,6 +710,23 @@ public partial class MainWindow : Window
         _cancel.Click += (_, _) => _installCts?.Cancel();
         row.Children.Add(_cancel);
 
+        // Right beside Launch: only for an installed port that documents a warm-up command.
+        // There is nothing to warm before the port's own files exist.
+        var shaderRecipe = _recipe;
+        if (shaderRecipe is not null && _state.IsReady &&
+            (shaderRecipe.ShaderPrep.IsConfigured ||
+             !string.IsNullOrWhiteSpace(PortTools.ShaderCommand(_settings, _effort!.Id, shaderRecipe).Exe)))
+        {
+            var prep = new Button
+            {
+                Style = (Style)FindResource("Secondary"),
+                Content = "Prepare shaders",
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            prep.Click += async (_, _) => await PrepareShadersAsync(prep);
+            row.Children.Add(prep);
+        }
+
         var open = new Button
         {
             Style = (Style)FindResource("Secondary"),
@@ -650,14 +769,231 @@ public partial class MainWindow : Window
         };
         row.Children.Add(_logToggle);
 
+        if (_settings.AdvancedMode)
+        {
+            var tools = new Button
+            {
+                Style = (Style)FindResource("Secondary"),
+                Content = "Tools",
+                Margin = new Thickness(4, 0, 0, 0)
+            };
+            tools.Click += (_, _) => OpenPortTools();
+            row.Children.Add(tools);
+        }
+
+
+        if (RunnerCatalog.IsUserEntry(_effort!.Id))
+        {
+            var edit = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "Edit runner",
+                Margin = new Thickness(4, 0, 0, 0)
+            };
+            edit.Click += (_, _) =>
+            {
+                var entry = RunnerCatalog.Find(_effort!.Id);
+                if (entry is null) return;
+
+                new RunnerWindow(() => { }, entry, _rows.Select(r => r.Effort.Id).ToList(), _settings)
+                {
+                    Owner = this
+                }.ShowDialog();
+
+                _ = LoadPortsAsync(false, notify: false);
+            };
+            row.Children.Add(edit);
+        }
+
         return row;
+    }
+
+    /// <summary>A simple queue: install every port in the list that is not installed, one at a time.</summary>
+    private async void InstallAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _running) return;
+
+        var missing = _rows.Where(r => !PortStore.PortExists(_settings, r.Effort.Id)).ToList();
+        if (missing.Count == 0)
+        {
+            StatusText.Text = "Every port in the list is installed.";
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            $"Install {missing.Count} port(s) one after another?\n\nEach one downloads or builds in turn; you can stop the queue by installing nothing else.",
+            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.OK) return;
+
+        foreach (var row in missing)
+        {
+            if (_running) break;
+
+            PortList.SelectedItem = row;
+            await Task.Delay(200);
+            await InstallAsync();
+        }
+
+        StatusText.Text = "Install queue finished.";
+    }
+
+    /// <summary>Simple mode hides the expert surface; advanced shows it.</summary>
+    private void ApplyMode()
+    {
+        var advanced = _settings.AdvancedMode;
+
+        AddRunnerButton.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
+        InstallAllButton.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
+
+        // The same switch lives here and in Settings; keep both in step without firing a click.
+        ModeSimple.IsChecked = !advanced;
+        ModeAdvanced.IsChecked = advanced;
+    }
+
+    private void ModeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var advanced = ModeAdvanced.IsChecked == true;
+        if (_settings.AdvancedMode != advanced)
+        {
+            _settings.AdvancedMode = advanced;
+            PortStore.SaveSettings(_settings);
+        }
+
+        ApplyMode();
+        BuildDetail();
+    }
+
+    /// <summary>Runs the port's documented shader warm-up from the card, without opening Tools.</summary>
+    /// <summary>A warm-up runs for minutes with little output, so show it moving and how long it has taken.</summary>
+    private void ShaderPrepStart()
+    {
+        _shaderPrepRunning = true;
+        _shaderStart = DateTime.UtcNow;
+        _shaderLine = null;
+
+        if (_bar is not null)
+        {
+            _bar.Value = 0;
+            _bar.IsIndeterminate = true;
+            _bar.Visibility = Visibility.Visible;
+        }
+
+        if (_phaseText is not null)
+        {
+            _phaseText.Foreground = Brush("MutedBrush");
+            _phaseText.Text = "Warming shaders · 0:00";
+            _phaseText.Visibility = Visibility.Visible;
+        }
+
+        _shaderTimer?.Stop();
+        _shaderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _shaderTimer.Tick += (_, _) => ShaderTick();
+        _shaderTimer.Start();
+    }
+
+    private void ShaderTick()
+    {
+        if (!_shaderPrepRunning || _phaseText is null) return;
+
+        var span = DateTime.UtcNow - _shaderStart;
+        var text = $"Warming shaders · {(int)span.TotalMinutes}:{span.Seconds:00}";
+
+        if (!string.IsNullOrWhiteSpace(_shaderLine))
+        {
+            var line = _shaderLine!.Trim();
+            if (line.Length > 90) line = line[..90];
+            text += " · " + line;
+        }
+
+        _phaseText.Text = text;
+    }
+
+    private void ShaderPrepStop()
+    {
+        _shaderPrepRunning = false;
+        _shaderTimer?.Stop();
+        _shaderTimer = null;
+        UpdateProgress(null);
+    }
+
+    private async Task PrepareShadersAsync(Button button)
+    {
+        // The same button stops a warm-up that is already running.
+        if (_shaderCts is not null)
+        {
+            _shaderCts.Cancel();
+            return;
+        }
+
+        var effort = _effort;
+        var recipe = _recipe;
+        if (effort is null || recipe is null || _busy || _running) return;
+
+        _shaderCts = new CancellationTokenSource();
+        button.Content = "Stop shaders";
+        StatusText.Text = "Preparing shaders...";
+        ShaderPrepStart();
+
+        try
+        {
+            var marshal = new Action<string>(line =>
+            {
+                _shaderLine = line;
+                Dispatcher.BeginInvoke(new Action(() => AppendLog(line)));
+            });
+
+            var code = await PortTools.PrepareShadersAsync(_settings, effort.Id, recipe, marshal,
+                _shaderCts.Token);
+
+            AppendLog("Shader warm-up exited with " + code + ".");
+            StatusText.Text = code == 0 ? "Shader warm-up finished." : "Shader warm-up exited with " + code + ".";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Shader warm-up stopped.";
+            AppendLog("Shader warm-up stopped.");
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Shader warm-up failed: " + ex.Message;
+            AppendLog("Shader warm-up failed: " + ex.Message);
+        }
+        finally
+        {
+            _shaderCts?.Dispose();
+            _shaderCts = null;
+            button.Content = "Prepare shaders";
+            ShaderPrepStop();
+        }
+    }
+
+    private void AddRunner_Click(object sender, RoutedEventArgs e)    {
+        new RunnerWindow(() => { }, null, _rows.Select(r => r.Effort.Id).ToList(), _settings)
+        {
+            Owner = this
+        }.ShowDialog();
+        _ = LoadPortsAsync(false, notify: false);
+    }
+
+    private void OpenPortTools()
+    {
+        if (_effort is null || _recipe is null) return;
+
+        new PortToolsWindow(_settings, _effort, _recipe, _scan, _state,
+            line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
+            _busy || _running)
+        {
+            Owner = this
+        }.ShowDialog();
+
+        BuildDetail();
     }
 
     private UIElement BuildStatusBand(Effort e)
     {
         var hasBuild = e.Fps > 0;
 
-        var grid = new Grid();
+        var grid = new Grid { MaxWidth = 1080, HorizontalAlignment = HorizontalAlignment.Left };
         for (var i = 0; i < 4; i++)
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -697,7 +1033,7 @@ public partial class MainWindow : Window
             Style = (Style)FindResource("Meta"),
             FontSize = 11.5,
             Margin = new Thickness(0, 10, 0, 0),
-            MaxWidth = 900,
+            MaxWidth = 720,
             HorizontalAlignment = HorizontalAlignment.Left
         });
 
@@ -935,6 +1271,30 @@ public partial class MainWindow : Window
             FontSize = 11.5
         });
 
+        stack.Children.Add(SideDivider());
+
+        stack.Children.Add(FieldLabel("MALWARE CHECK"));
+        _securityText = new TextBlock
+        {
+            Text = "Not checked yet. Windows Defender scans the port's own programs.",
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11.5
+        };
+        stack.Children.Add(_securityText);
+
+        var scanNow = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Scan now",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+        scanNow.Click += (_, _) =>
+        {
+            if (_effort is not null) ScanInstalledFiles(_state, _effort);
+        };
+        stack.Children.Add(scanNow);
+
         return new Border
         {
             Background = Brush("PanelBrush"),
@@ -1033,8 +1393,12 @@ public partial class MainWindow : Window
         return stack;
     }
 
-    private UIElement BuildProsCons(Effort e)
+    private UIElement? BuildProsCons(Effort e)
     {
+        var works = e.Highlights ?? Array.Empty<string>();
+        var cons = e.Blockers ?? Array.Empty<string>();
+        if (works.Length == 0 && cons.Length == 0) return null;
+
         var grid = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -1044,11 +1408,14 @@ public partial class MainWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        grid.Children.Add(BuildList("WORKS", e.Highlights, Brush("TextBrush")));
+        if (works.Length > 0) grid.Children.Add(BuildList("WORKS", works, Brush("TextBrush")));
 
-        var cons = BuildList("LIMITS", e.Blockers, Brush("TextBrush"));
-        Grid.SetColumn(cons, 2);
-        grid.Children.Add(cons);
+        if (cons.Length > 0)
+        {
+            var limits = BuildList("LIMITS", cons, Brush("TextBrush"));
+            Grid.SetColumn(limits, works.Length > 0 ? 2 : 0);
+            grid.Children.Add(limits);
+        }
 
         return grid;
     }
@@ -1291,6 +1658,7 @@ public partial class MainWindow : Window
                 if (_uninstall is not null) _uninstall.Visibility = Visibility.Visible;
                 row?.SetUnknown();
                 _ = CheckPortUpdatesAsync();
+                ScanInstalledFiles(state, effort);
             }
             else
             {
@@ -1324,7 +1692,10 @@ public partial class MainWindow : Window
                 _state = state;
                 UpdateProgress(new InstallProgress(Phase.Failed, null, ex.Message));
                 StatusText.Text = "Install failed: " + ex.Message;
-                OfferIssue("Install failed", effort, ex.Message);
+
+                var failure = FailureClassifier.ClassifyInstall(ex.Message);
+                if (failure.OfferIssue) OfferIssue("Install failed", effort, ex.Message);
+                else ShowInstallFailure(effort, ex.Message, failure);
             }
         }
         finally
@@ -1501,7 +1872,7 @@ public partial class MainWindow : Window
             DebugLog.Write("updates", "app: " + release.Tag + " available (" + release.AssetName + ")");
             Dispatcher.Invoke(() =>
             {
-                AppUpdateButton.Content = "Update · " + release.Tag;
+                AppUpdateButton.Content = "Update launcher · " + release.Tag;
                 // A portable copy would install a second app beside itself; only the installed one updates.
                 AppUpdateButton.Visibility = IsInstalledCopy() ? Visibility.Visible : Visibility.Collapsed;
                 UpdateSummary();
@@ -1543,7 +1914,7 @@ public partial class MainWindow : Window
     {
         if (_appRelease is null) return;
 
-        if (_running)
+        if (_running || _busy)
         {
             MessageBox.Show(this,
                 "Stop the port first: updating ViceLauncher restarts it, which would close the game.",
@@ -1553,6 +1924,9 @@ public partial class MainWindow : Window
 
         var dialog = new AppUpdateWindow(_appRelease) { Owner = this };
         dialog.ShowDialog();
+
+        ApplyMode();
+        BuildDetail();
         if (dialog.Updated)
         {
             AppendLog("Updating to " + _appRelease.Tag + " and restarting…");
@@ -1562,6 +1936,7 @@ public partial class MainWindow : Window
 
     private async void UpdateNow_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy || _running) return;
         await InstallAsync();
     }
 
@@ -1750,10 +2125,26 @@ public partial class MainWindow : Window
         }
 
         var env = Runner.BuildEnv(_flags);
+        foreach (var pair in PortTools.LaunchEnv(_settings, effort.Id, recipe))
+            env[pair.Key] = pair.Value;
 
+        var preset = PortTools.ActivePreset(_settings, recipe, effort.Id);
+        if (preset is not null)
+        {
+            AppendLog("Preset: " + preset.Name);
+
+            var extra = PortTools.LaunchArgs(_settings, recipe, effort.Id);
+            if (extra.Length > 0) args = args.Length > 0 ? args + " " + extra : extra;
+        }
+
+        var marshal = new Action<string>(line =>
+            Dispatcher.BeginInvoke(new Action(() => AppendLog(line))));
         _running = true;
+        await Task.Run(() => PortTools.PullSharedSaves(_settings, effort.Id, recipe, marshal));
+
         _launchOwner = effort;
         _runCts = new CancellationTokenSource();
+        var startedAt = DateTime.UtcNow;
         if (_settings.MinimiseOnLaunch) WindowState = WindowState.Minimized;
 
         if (_settings.ShowConsole)
@@ -1799,6 +2190,19 @@ public partial class MainWindow : Window
             }
 
             state.Phase = "Stopped";
+            await Task.Run(() => PortTools.PushSharedSaves(_settings, effort.Id, recipe, marshal));
+
+            var failure = attempt.ExitCode == 0
+                ? null
+                : FailureClassifier.Classify(attempt.ExitCode, attempt.Output);
+
+            var report = PortTools.WriteRunReport(_settings, effort.Id, effort.Name,
+                attempt.ExitCode, attempt.Elapsed,
+                exe + (args.Length > 0 ? " " + args : ""), env,
+                failure?.Reason ?? "exited normally",
+                FailureClassifier.Tail(attempt.Output, 300));
+            if (report.Length > 0) AppendLog("Run report: " + report);
+
             if (attempt.Window is not null)
             {
                 SetLaunchStatus("Running · " + attempt.Window);
@@ -1808,9 +2212,8 @@ public partial class MainWindow : Window
             {
                 SetLaunchStatus("Closed");
             }
-            else
+            else if (failure is not null)
             {
-                var failure = FailureClassifier.Classify(attempt.ExitCode, attempt.Output);
                 var reason = failure.Reason.Length > 1
                     ? char.ToUpperInvariant(failure.Reason[0]) + failure.Reason[1..]
                     : failure.Reason;
@@ -1838,6 +2241,13 @@ public partial class MainWindow : Window
         {
             AppendLog("Stopped.");
             state.Phase = "Stopped";
+
+            await Task.Run(() => PortTools.PushSharedSaves(_settings, effort.Id, recipe, marshal));
+            var stoppedReport = PortTools.WriteRunReport(_settings, effort.Id, effort.Name, -1,
+                DateTime.UtcNow - startedAt, exe + (args.Length > 0 ? " " + args : ""), env,
+                "stopped by you", FailureClassifier.Tail(LogTail(300), 300));
+            if (stoppedReport.Length > 0) AppendLog("Run report: " + stoppedReport);
+
             _console?.MarkStopped();
         }
         catch (Exception ex)
@@ -2030,12 +2440,14 @@ public partial class MainWindow : Window
     private void ShowPortFailure(Effort effort, LaunchAttempt attempt, FailureInfo failure)
     {
         var code = unchecked((uint)attempt.ExitCode);
+        var history = FailureHistory.Note(attempt.ExitCode, attempt.Output);
         var body =
             $"Launch failed for {effort.Name} ({effort.Repo}).\n" +
             $"Exit code {attempt.ExitCode} (0x{code:X8}) — {failure.Reason}.\n" +
             $"Ran for {attempt.Elapsed.TotalSeconds:0} seconds.\n\n" +
             failure.Explanation + "\n\n" +
             failure.Advice + "\n\n" +
+            (history is null ? "" : history + "\n\n") +
             "Last output, colour codes removed:\n" +
             FailureClassifier.Tail(attempt.Output) + "\n";
 
@@ -2049,7 +2461,8 @@ public partial class MainWindow : Window
                 externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : "https://github.com/" + effort.Repo,
                 header: failure.Kind == FailureKind.Port
                     ? "This is the port, not the launcher"
-                    : "A dependency is missing, not a launcher bug")
+                    : "A dependency is missing, not a launcher bug",
+                saveDiagnostics: text => SaveFailureDiagnostics(effort, text))
             {
                 Owner = this
             }.ShowDialog();
@@ -2058,6 +2471,197 @@ public partial class MainWindow : Window
         {
             StatusText.Text = failure.Reason + ".";
             AppendLog("Could not show the failure details: " + ex.Message);
+        }
+    }
+
+    /// <summary>Best effort malware check of the files that were just installed.</summary>
+    private void ScanInstalledFiles(PortState state, Effort effort)
+    {
+        var files = RunnerFiles(state, effort);
+        if (files.Count == 0) return;
+
+        _ = Task.Run(() =>
+        {
+            string? infected = null;
+
+            for (var i = 0; i < files.Count; i++)
+            {
+                var index = i;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_busy || _effort?.Id != effort.Id || _bar is null || _phaseText is null) return;
+
+                    var name = Path.GetFileName(files[index]);
+                    StatusText.Text = $"Checking for malware… {index + 1} of {files.Count} · {name}";
+                    _bar.Visibility = Visibility.Visible;
+                    _bar.IsIndeterminate = true;
+                    _phaseText.Text = $"Checking for malware… {index + 1} of {files.Count}";
+                    _phaseText.Visibility = Visibility.Visible;
+                }));
+
+                var (result, text) = Checksums.DefenderScan(files[index], CancellationToken.None);
+                if (result == ScanResult.Infected) infected = Path.GetFileName(files[index]);
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    AppendLog("Security check: " + Path.GetFileName(files[index]) + " — " + text);
+
+                    if (result != ScanResult.Infected) return;
+
+                    MessageBox.Show(this,
+                        "Windows Defender reports a threat in " + Path.GetFileName(files[index]) +
+                        ".\n\nDo not run it. Uninstall the port and download it again from its own repository.",
+                        "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }));
+            }
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                StatusText.Text = "Malware check finished for " + files.Count + " file(s).";
+
+                if (_effort?.Id == effort.Id && _securityText is not null)
+                {
+                    _securityText.Text = infected is null
+                        ? $"Clean · {files.Count} file(s) · {DateTime.Now:HH:mm}"
+                        : "Threat found in " + infected;
+                    _securityText.Foreground = Brush(infected is null ? "MutedBrush" : "DangerBrush");
+                }
+
+                // Another port may have been selected meanwhile; leave its card alone.
+                if (_busy || _effort?.Id != effort.Id || _bar is null || _phaseText is null) return;
+                if (!_phaseText.Text.StartsWith("Checking for malware", StringComparison.OrdinalIgnoreCase)) return;
+
+                _bar.Visibility = Visibility.Collapsed;
+                _phaseText.Visibility = Visibility.Collapsed;
+            }));
+        });
+    }
+
+    /// <summary>The port's own programs: its launch exe, binaries beside it, and any file the
+    /// installer placed into the game folder.</summary>
+    private List<string> RunnerFiles(PortState state, Effort effort)
+    {
+        var files = new List<string>();
+
+        void Add(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try
+            {
+                if (File.Exists(path) && !files.Contains(path, StringComparer.OrdinalIgnoreCase))
+                    files.Add(path);
+            }
+            catch { }
+        }
+
+        Add(state.Exe);
+
+        var app = PathService.AppDir(_settings, effort.Id);
+        if (Directory.Exists(app))
+            foreach (var file in Directory.EnumerateFiles(app, "*", SearchOption.TopDirectoryOnly))
+                if (IsBinary(file)) Add(file);
+
+        var port = PathService.PortDir(_settings, effort.Id);
+        if (Directory.Exists(port))
+            foreach (var file in Directory.EnumerateFiles(port, "*", SearchOption.TopDirectoryOnly))
+                if (IsBinary(file)) Add(file);
+
+        var game = PathService.GameDir(_settings, effort.Id);
+        var asset = _recipe?.Source.Asset ?? "";
+        if (Directory.Exists(game) && asset.Length > 0 && asset != "*")
+            foreach (var file in Directory.EnumerateFiles(game, "*", SearchOption.TopDirectoryOnly))
+                if (IsBinary(file) && Hardlinker.GlobMatch(Path.GetFileName(file), asset)) Add(file);
+
+        return files.Take(12).ToList();
+    }
+
+    private static bool IsBinary(string path) =>
+        path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A failed install that is not the launcher's fault: no issue report.</summary>
+    private void ShowInstallFailure(Effort effort, string message, FailureInfo failure)
+    {
+        var body =
+            $"Install failed for {effort.Name} ({effort.Repo}).\n\n" +
+            failure.Reason + ".\n\n" + failure.Explanation + "\n\n" + failure.Advice + "\n\n" +
+            "Error:\n" + FailureClassifier.Strip(message);
+
+        try
+        {
+            new ErrorReportWindow(
+                $"Install failed for {effort.Name}",
+                body,
+                failure.Explanation + " " + failure.Advice,
+                offerIssue: false,
+                externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : "https://github.com/" + effort.Repo,
+                header: failure.Kind == FailureKind.Port
+                    ? "This is the project, not the launcher"
+                    : "This is the machine or the network, not the launcher",
+                saveDiagnostics: text => SaveFailureDiagnostics(effort, text))
+            {
+                Owner = this
+            }.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Could not show the failure details: " + ex.Message);
+        }
+    }
+
+    /// <summary>Zips the report, the launcher log and the port's logs into the output folder.</summary>
+    private string? SaveFailureDiagnostics(Effort effort, string body)
+    {
+        try
+        {
+            var dir = Path.Combine(PortTools.OutputRoot(_settings), "diagnostics");
+            Directory.CreateDirectory(dir);
+            var zip = Path.Combine(dir, $"{effort.Id}-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+
+            var temp = Path.Combine(Path.GetTempPath(), "vl-diagnostics-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+
+            try
+            {
+                File.WriteAllText(Path.Combine(temp, "report.txt"),
+                    ErrorReporter.Sanitize(body, effort, _settings));
+
+                var log = Directory.EnumerateFiles(DebugLog.Folder, "debug-*.log")
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (log is not null)
+                    File.WriteAllText(Path.Combine(temp, "launcher.log"),
+                        ErrorReporter.Sanitize(File.ReadAllText(log), effort, _settings));
+
+                var portLogs = PathService.LogsDir(_settings, effort.Id);
+                if (Directory.Exists(portLogs))
+                    foreach (var file in Directory.EnumerateFiles(portLogs)
+                                 .OrderByDescending(File.GetLastWriteTimeUtc).Take(4))
+                        File.WriteAllText(Path.Combine(temp, "port-" + Path.GetFileName(file)),
+                            ErrorReporter.Sanitize(File.ReadAllText(file), effort, _settings));
+
+                var state = Path.Combine(PathService.PortDir(_settings, effort.Id), "state.json");
+                if (File.Exists(state))
+                    File.WriteAllText(Path.Combine(temp, "state.json"),
+                        ErrorReporter.Sanitize(File.ReadAllText(state), effort, _settings));
+
+                if (File.Exists(zip)) File.Delete(zip);
+                System.IO.Compression.ZipFile.CreateFromDirectory(temp, zip);
+            }
+            finally
+            {
+                try { Directory.Delete(temp, true); } catch { }
+            }
+
+            return zip;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -2070,11 +2674,15 @@ public partial class MainWindow : Window
             var dialog = new ErrorReportWindow(
                 title,
                 body,
-                $"{stage} for {effort.Name}. A prefilled report is ready — nothing is sent until you submit it on GitHub.")
+                $"{stage} for {effort.Name}. A prefilled report is ready — nothing is sent until you submit it on GitHub.",
+                saveDiagnostics: text => SaveFailureDiagnostics(effort, text))
             {
                 Owner = this
             };
             dialog.ShowDialog();
+
+        ApplyMode();
+        BuildDetail();
         }
         catch (Exception ex)
         {
@@ -2180,13 +2788,15 @@ public partial class MainWindow : Window
     {
         if (_bar is null || _phaseText is null) return;
 
+        // A rebuild must not blank the warm-up bar while the warm-up is still running.
+        if (_shaderPrepRunning) return;
+
         if (p is null)
         {
             if (_state.Phase is "Failed" or "Cancelled")
             {
-                _bar.Visibility = Visibility.Visible;
+                _bar.Visibility = Visibility.Collapsed;
                 _bar.IsIndeterminate = false;
-                _bar.Value = 0;
                 _phaseText!.Text = _state.LastError ?? "";
                 _phaseText.Visibility = Visibility.Visible;
                 _phaseText.Foreground = Brush("DangerBrush");
@@ -2234,6 +2844,9 @@ public partial class MainWindow : Window
 
         dialog.ShowDialog();
 
+        ApplyMode();
+        BuildDetail();
+
             PortStore.SaveSettings(_settings);
             ApplyCheckTimer();
             UpdateCheckText();
@@ -2270,6 +2883,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        folder = Path.GetFullPath(folder).TrimEnd('\\');
         _settings.GameFolder = folder;
         _settings.WorkspaceRoot = null;
         PortStore.SaveSettings(_settings);
@@ -2284,7 +2898,11 @@ public partial class MainWindow : Window
         foreach (var row in _rows)
         {
             var st = PortStore.LoadState(_settings, row.Effort.Id);
-            if (!string.Equals(st.GameRoot, folder, StringComparison.OrdinalIgnoreCase))
+            var sameFolder = !string.IsNullOrWhiteSpace(st.GameRoot) &&
+                             string.Equals(Path.GetFullPath(st.GameRoot!).TrimEnd('\\'), folder,
+                                 StringComparison.OrdinalIgnoreCase);
+
+            if (!sameFolder)
             {
                 st.Phase = "NotInstalled";
                 st.LastError = null;
@@ -2315,6 +2933,12 @@ public partial class MainWindow : Window
             MessageBox.Show(this,
                 "The ports folder has to be on the game's drive, because port files are hardlinked to it.",
                 "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!PathService.IsWorkspaceSafe(new Settings { GameFolder = _settings.GameFolder, WorkspaceRoot = folder }, out var unsafeReason))
+        {
+            MessageBox.Show(this, unsafeReason, "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -2489,6 +3113,9 @@ public sealed class PortRow : INotifyPropertyChanged
     public string VersionLine { get; private set; } = "";
     public string VersionDetail { get; private set; } = "";
 
+    /// <summary>Version in words for the table, so a fresh port does not look blank.</summary>
+    public string VersionText => string.IsNullOrWhiteSpace(VersionShort) ? "Not installed" : VersionShort;
+
     /// <summary>Just the tag or commit, for the table column.</summary>
     public string VersionShort
     {
@@ -2595,6 +3222,7 @@ public sealed class PortRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(NeedsUpdate));
         OnPropertyChanged(nameof(VersionLine));
         OnPropertyChanged(nameof(VersionShort));
+        OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(DotBrush));
         OnPropertyChanged(nameof(DotTip));
     }
@@ -2612,6 +3240,7 @@ public sealed class PortRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(NeedsUpdate));
         OnPropertyChanged(nameof(VersionLine));
         OnPropertyChanged(nameof(VersionShort));
+        OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(DotBrush));
         OnPropertyChanged(nameof(DotTip));
     }
@@ -2627,6 +3256,7 @@ public sealed class PortRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(NeedsUpdate));
         OnPropertyChanged(nameof(VersionLine));
         OnPropertyChanged(nameof(VersionShort));
+        OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(DotBrush));
         OnPropertyChanged(nameof(DotTip));
     }

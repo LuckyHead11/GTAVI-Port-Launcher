@@ -135,10 +135,44 @@ public sealed class InstallEngine
         Directory.CreateDirectory(archive);
         var file = Path.Combine(archive, asset.Name);
 
-        if (!File.Exists(file) || new FileInfo(file).Length != asset.Size)
+        var wasCached = File.Exists(file) && new FileInfo(file).Length == asset.Size;
+        if (!wasCached)
             await DownloadAsync(asset.Url, file, asset.Size, progress, ct);
         else
             log("Using the archived copy.");
+
+        // Size and SHA-256 before anything from it is run.
+        var downloaded = new FileInfo(file);
+        if (asset.Size > 0 && downloaded.Length != asset.Size)
+        {
+            try { downloaded.Delete(); } catch { }
+            throw new InvalidOperationException(
+                $"The download is incomplete ({downloaded.Length} of {asset.Size} bytes). Nothing was installed.");
+        }
+
+        if (!Checksums.Matches(file, asset.Digest))
+        {
+            // A copy kept from an older release can be stale; fetch it once before accusing it.
+            if (wasCached)
+            {
+                log("The archived copy does not match the published checksum; downloading it again.");
+                try { downloaded.Delete(); } catch { }
+                await DownloadAsync(asset.Url, file, asset.Size, progress, ct);
+                downloaded = new FileInfo(file);
+            }
+
+            if (!Checksums.Matches(file, asset.Digest))
+            {
+                try { downloaded.Delete(); } catch { }
+                throw new InvalidOperationException(
+                    "The downloaded file does not match the checksum GitHub publishes for this release. " +
+                    "Nothing was installed — try again, and do not run that file by hand.");
+            }
+        }
+
+        log(asset.Digest is null
+            ? "No published checksum for this asset; size only."
+            : "SHA-256 matches the published digest.");
 
         var isZip = file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
         var dest = string.Equals(_recipe.Source.Dest, "game", StringComparison.OrdinalIgnoreCase)
@@ -154,7 +188,14 @@ public sealed class InstallEngine
         else
         {
             progress.Report(new InstallProgress(Phase.Extracting, null, "Placing " + asset.Name));
-            File.Copy(file, Path.Combine(dest, Path.GetFileName(asset.Name)), true);
+            var target = Path.Combine(dest, Path.GetFileName(asset.Name));
+
+            // Delete any existing entry first: if it is a hardlink into the game folder, copying
+            // over it would write through to the player's game file.
+            if (File.Exists(target)) File.Delete(target);
+            else if (Directory.Exists(target)) FsUtil.DeleteTree(target);
+
+            File.Copy(file, target, false);
         }
 
         return asset.Tag;
@@ -398,7 +439,7 @@ public sealed class InstallEngine
         return Hardlinker.Verify(state.GameRoot!, state.Snapshot);
     }
 
-    private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag);
+    private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag, string? Digest);
 
     private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, CancellationToken ct)
     {
@@ -423,7 +464,8 @@ public sealed class InstallEngine
                 a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
                 a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "",
                 a.TryGetProperty("size", out var s) ? s.GetInt64() : 0,
-                tag))
+                tag,
+                a.TryGetProperty("digest", out var d) ? d.GetString() : null))
             .Where(a => a.Name.Length > 0 && a.Url.Length > 0)
             .ToList();
 

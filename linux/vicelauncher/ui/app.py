@@ -1,0 +1,118 @@
+"""The Gtk.Application: one instance per user, Notice → FirstRun → MainWindow on first start."""
+
+from __future__ import annotations
+
+import datetime as _dt
+import os
+import sys
+import traceback
+
+from gi.repository import Gio, GLib, Gtk
+
+from .. import APP_ID
+from ..services import debug_log, paths, port_store
+from . import theme
+
+
+def _log_crash(text: str) -> None:
+    debug_log.write("error", text)
+    try:
+        paths.ensure_local()
+        path = os.path.join(paths.local_root(), "crash.log")
+        if os.path.exists(path) and os.path.getsize(path) > 1_000_000:
+            os.replace(path, path + ".old")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{_dt.datetime.now()} {text}\n")
+    except OSError:
+        pass
+
+
+class ViceLauncherApp(Gtk.Application):
+    def __init__(self) -> None:
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        GLib.set_application_name("ViceLauncher")
+        GLib.set_prgname(APP_ID)
+        self.main_window = None
+        self._starting = False
+
+    def do_startup(self) -> None:
+        Gtk.Application.do_startup(self)
+        settings = port_store.load_settings()
+        theme.install(settings.theme.lower() != "light")
+
+    def do_activate(self) -> None:
+        # A second launch lands here in the first instance: raise the window instead of opening another.
+        if self.main_window is not None:
+            self.main_window.present()
+            return
+        if self._starting:
+            return
+        self._starting = True
+        self.hold()   # nothing is on screen between the notice and the main window
+        settings = port_store.load_settings()
+        debug_log.start(settings, sys.argv)
+        smoke = os.environ.get("VICELAUNCHER_SMOKE_SECONDS")
+
+        def show_main():
+            from .main_window import MainWindow
+            self.main_window = MainWindow(self)
+            self.main_window.present()
+            self.release()
+            if smoke:
+                from .smoke import run_smoke
+                run_smoke(self, self.main_window, int(smoke))
+
+        def after_notice():
+            s = port_store.load_settings()
+            if not s.seen_hardlink_notice:
+                s.seen_hardlink_notice = True
+                port_store.save_settings(s)
+            if not (s.game_folder or "").strip():
+                from .first_run_window import FirstRunWindow
+                win = FirstRunWindow(self, s, lambda _finished: show_main())
+                win.present()
+                if smoke:
+                    shots = os.environ.get("VICELAUNCHER_SMOKE_SNAPSHOTS")
+
+                    def shoot_and_close():
+                        if shots:
+                            from .smoke import snapshot
+                            win._show(1)
+                            GLib.timeout_add(500, lambda: (snapshot(win, os.path.join(shots, "first-run.png")),
+                                                           win.close(), False)[2])
+                        else:
+                            win.close()
+                        return False
+                    GLib.timeout_add(1500, shoot_and_close)
+                return
+            show_main()
+
+        if not settings.seen_hardlink_notice:
+            from .notice_window import NoticeWindow
+            notice = NoticeWindow(self, after_notice)
+            notice.present()
+            if smoke:
+                def accept():
+                    shots = os.environ.get("VICELAUNCHER_SMOKE_SNAPSHOTS")
+                    if shots:
+                        from .smoke import snapshot
+                        snapshot(notice, os.path.join(shots, "notice.png"))
+                    notice.force_accept()
+                    return False
+                GLib.timeout_add(800, accept)
+        else:
+            after_notice()
+
+    def do_shutdown(self) -> None:
+        debug_log.stop()
+        Gtk.Application.do_shutdown(self)
+
+
+def run_app(argv) -> int:
+    def hook(kind, value, tb):
+        text = "".join(traceback.format_exception(kind, value, tb))
+        _log_crash(text)
+        sys.__excepthook__(kind, value, tb)
+    sys.excepthook = hook
+    app = ViceLauncherApp()
+    return app.run(argv)

@@ -86,8 +86,48 @@ public partial class FirstRunWindow : Window
         }
     }
 
-    private void GameBrowse_Click(object sender, RoutedEventArgs e)
+    private async void GameFind_Click(object sender, RoutedEventArgs e)
     {
+        GameFind.IsEnabled = false;
+        StageStatus("Looking for the game on your drives…");
+
+        try
+        {
+            var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var folder = await Task.Run(() => GameFolderFinder.Find(cts.Token));
+
+            if (folder is null)
+            {
+                StageStatus("Could not find it automatically. Use Browse… to point at the folder.");
+                return;
+            }
+
+            _gameFolder = folder;
+            GamePathBox.Text = folder;
+            _scanTimer.Stop();
+            _ = RefreshGameStateAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            StageStatus("The search took too long. Use Browse… to point at the folder.");
+        }
+        catch (Exception ex)
+        {
+            StageStatus("Could not search: " + ex.Message);
+        }
+        finally
+        {
+            GameFind.IsEnabled = true;
+        }
+    }
+
+    private void StageStatus(string text)
+    {
+        GameScan.Text = text;
+        GameScan.Foreground = Brush("MutedBrush");
+    }
+
+    private void GameBrowse_Click(object sender, RoutedEventArgs e)    {
         var picked = PickFolder("Select the folder that holds your GTA VI install. It is only ever read.", _gameFolder);
         if (picked is null) return;
 
@@ -215,6 +255,13 @@ public partial class FirstRunWindow : Window
             _settings.WorkspaceRoot = string.Equals(_portsFolder.TrimEnd('\\'), suggested.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
                 ? null
                 : _portsFolder;
+
+            if (!PathService.IsWorkspaceSafe(_settings, out var reason))
+            {
+                StatusText.Text = reason;
+                return;
+            }
+
             PortStore.SaveSettings(_settings);
 
             DialogResult = true;
