@@ -2,17 +2,17 @@
 
 <p align="center"><img src="logo.png" alt="ViceLauncher" width="120"></p>
 
-> **This project contains no GTA VI files, executables or assets.** It is only a launcher: it
-> starts copies of the game and third-party projects that you already have on your own PC.
-> Nothing from the game is bundled, downloaded or redistributed.
->
-> **Not affiliated with Rockstar Games or Take-Two Interactive.** Grand Theft Auto, GTA VI and
-> related marks belong to their owners.
+A launcher for the public GTA VI PC port projects tracked at
+[portwatch-vi.xyz](https://portwatch-vi.xyz), for Windows and Linux. It lists the projects the
+tracker carries, scores each one against your hardware, installs only what you pick into a workspace
+on the game's drive, and runs it with the flags that project's README documents. Projects the
+tracker does not carry can be added as runners, from the shipped catalogue or by hand.
 
-A Windows launcher for the public GTA VI PC port projects tracked at
-[portwatch-vi.xyz](https://portwatch-vi.xyz). It lists every live project, scores each one
-for your hardware, installs only what you pick into an isolated workspace, and runs it with
-the flags that project's README documents.
+It contains no game files. Every port runs against the copy of the game you already own, linked into
+the port's folder rather than copied.
+
+Windows has a WPF interface and can hand a finished install to Windows Defender. Linux has a GTK 4
+front end and runs the ports through Proton, found in your Steam install.
 
 ![ViceLauncher](screenshots/home.png)
 
