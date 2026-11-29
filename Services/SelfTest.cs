@@ -258,10 +258,95 @@ public static class SelfTest
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 
+        // The running row's turning outline: a template trigger and a storyboard aimed by name at a
+        // brush's transform. Animations only tick in a rendered window, so the probe needs one; it is
+        // parked off the desktop and closed at once.
+        System.Windows.Window? host = null;
+        try
+        {
+            var probe = new RunningProbe { IsRunning = true };
+            var item = new System.Windows.Controls.ListBoxItem
+            {
+                Style = (System.Windows.Style)System.Windows.Application.Current.FindResource("PortRow"),
+                DataContext = probe,
+                Content = "probe"
+            };
+            host = new System.Windows.Window
+            {
+                Width = 640,
+                Height = 120,
+                Left = -4000,
+                Top = -4000,
+                WindowStyle = System.Windows.WindowStyle.None,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Content = item
+            };
+            host.Show();
+            host.UpdateLayout();
+
+            var ring = item.Template?.FindName("ring", item) as System.Windows.Controls.Border;
+            Check("a running row is outlined", ring is not null &&
+                  ring.Visibility == System.Windows.Visibility.Visible,
+                  ring is null ? "no ring in the template" : ring.Visibility.ToString());
+
+            var spinner = item.Template?.FindName("spin", item) as System.Windows.Media.RotateTransform;
+            var before = spinner?.Angle ?? 0;
+            Pump(450);
+            Check("and the outline turns", spinner is not null &&
+                  Math.Abs(spinner.Angle - before) > 1,
+                  spinner is null ? "no spin transform" : $"{before:0.#} -> {spinner.Angle:0.#}");
+
+            probe.IsRunning = false;
+            Pump(150);
+            Check("and the outline goes when it stops",
+                  ring is null || ring.Visibility != System.Windows.Visibility.Visible,
+                  ring?.Visibility.ToString() ?? "no ring");
+        }
+        catch (Exception ex)
+        {
+            Check("the running row's outline animates without throwing", false, ex.Message);
+        }
+        finally
+        {
+            host?.Close();
+        }
+
         lines.Add("");
         lines.Add(failures == 0 ? "ALL PASS" : failures + " FAILED");
         Directory.CreateDirectory(PathService.LocalRoot);
         File.WriteAllLines(PathService.SelfTestLog, lines);
         return failures;
+    }
+
+    /// <summary>Lets the dispatcher and the animation clock run for a moment.</summary>
+    private static void Pump(int milliseconds)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer(
+            TimeSpan.FromMilliseconds(milliseconds), System.Windows.Threading.DispatcherPriority.Background,
+            (_, _) => frame.Continue = false, System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        timer.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        timer.Stop();
+    }
+
+    /// <summary>A row's data context for the outline check: IsRunning has to notify like the real one.</summary>
+    private sealed class RunningProbe : System.ComponentModel.INotifyPropertyChanged
+    {
+        private bool _running;
+
+        public bool IsRunning
+        {
+            get => _running;
+            set
+            {
+                if (_running == value) return;
+                _running = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsRunning)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
 }

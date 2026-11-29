@@ -196,7 +196,13 @@ public partial class MainWindow : Window
             {
                 _rows.Clear();
                 for (var i = 0; i < ordered.Count; i++)
-                    _rows.Add(new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), i == 0 && ordered[i].Fit > 0));
+                {
+                    var row = new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), i == 0 && ordered[i].Fit > 0);
+                    // A refresh during a run must not put the row back to looking idle.
+                    row.SetRunning(_launchOwner is not null &&
+                                   string.Equals(_launchOwner.Id, ordered[i].Id, StringComparison.OrdinalIgnoreCase));
+                    _rows.Add(row);
+                }
             }
             finally
             {
@@ -2232,6 +2238,7 @@ public partial class MainWindow : Window
         await Task.Run(() => PortTools.PullSharedSaves(_settings, effort.Id, recipe, marshal));
 
         _launchOwner = effort;
+        SetRowRunning(effort.Id, true);
         _runCts = new CancellationTokenSource();
         var startedAt = DateTime.UtcNow;
         if (_settings.MinimiseOnLaunch) WindowState = WindowState.Minimized;
@@ -2365,6 +2372,7 @@ public partial class MainWindow : Window
             if (attempt is not null) _console?.MarkFinished(attempt.ExitCode);
 
             _running = false;
+            SetRowRunning(effort.Id, false);
             _launchOwner = null;
             _currentProcess = null;
             _runCts?.Dispose();
@@ -3091,6 +3099,14 @@ public partial class MainWindow : Window
 
     private void ApplyWindowTheme() => WindowChrome.Apply(this);
 
+    /// <summary>Marks the port the board shows as running, so its row wears the turning outline.</summary>
+    private void SetRowRunning(string id, bool running)
+    {
+        foreach (var row in _rows)
+            if (string.Equals(row.Effort.Id, id, StringComparison.OrdinalIgnoreCase))
+                row.SetRunning(running);
+    }
+
     private void OnClosingCleanup()
     {
         DebugLog.Write("app", "closing · busy=" + _busy + " running=" + _running
@@ -3378,6 +3394,16 @@ public sealed class PortRow : INotifyPropertyChanged
         _phase = phase;
         OnPropertyChanged(nameof(DotBrush));
         OnPropertyChanged(nameof(DotTip));
+    }
+
+    /// <summary>True while this port's process is up: the row wears a turning outline then.</summary>
+    public bool IsRunning { get; private set; }
+
+    public void SetRunning(bool running)
+    {
+        if (IsRunning == running) return;
+        IsRunning = running;
+        OnPropertyChanged(nameof(IsRunning));
     }
 
     public void Update(PortState state, Effort effort)
