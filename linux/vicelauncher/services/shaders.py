@@ -15,7 +15,7 @@ import time
 from typing import Callable, Optional
 
 from ..model import Recipe, Settings
-from . import launcher, paths, prefs
+from . import launcher, paths, prefs, proton
 from .cancel import CancelToken
 
 MEM_FLOOR_GB = 1.0
@@ -56,6 +56,25 @@ def available(s: Settings, pid: str, recipe: Recipe) -> bool:
     return bool(build_argv(s, pid, recipe))
 
 
+def build_plan(s: Settings, pid: str, recipe: Recipe) -> "proton.LaunchPlan":
+    """The warm-up command as it has to run here.
+
+    A Windows warm-up is a Windows program, so it goes through Proton exactly like the port does.
+    Handing it to exec() directly is what produced "[Errno 8] Exec format error: .../victory.exe"
+    on every Linux install; a Linux binary in the same place runs as it is.
+    """
+    argv = build_argv(s, pid, recipe)
+    if not argv:
+        raise RuntimeError("This port has no warm-up command.")
+    port = paths.port_dir(s, pid)
+    workdir = os.path.dirname(argv[0]) or port
+    if proton.needs_proton(argv[0], "auto"):
+        return proton.build_proton_command(
+            argv[0], argv[1:], settings=s, port_dir=port, workdir=workdir,
+            game_folder=s.game_folder, workspace_root=paths.workspace(s))
+    return proton.LaunchPlan(argv, dict(os.environ), False)
+
+
 class ShaderPrep:
     """One warm-up run. `on_line` streams output, `on_status` gets the state line."""
 
@@ -68,6 +87,8 @@ class ShaderPrep:
         self.on_status = on_status
         self.cancel = CancelToken()
         self.runner: Optional[launcher.Runner] = None
+        self.plan: Optional[proton.LaunchPlan] = None
+        self.workdir = ""
         self.started = 0.0
         self.paused = False
         self.paused_by_memory = False
@@ -85,8 +106,25 @@ class ShaderPrep:
         if not os.path.isfile(argv[0]):
             raise RuntimeError("The warm-up program is not there yet: " + argv[0])
 
-        self.on_line("Shader warm-up: " + " ".join(shlex.quote(a) for a in argv))
-        self.runner = launcher.Runner(argv, paths.port_dir(self.settings, self.pid))
+        self.plan = build_plan(self.settings, self.pid, self.recipe)
+        self.workdir = os.path.dirname(argv[0]) or paths.port_dir(self.settings, self.pid)
+
+        for note in self.plan.notes:
+            self.on_line(note)
+
+        if self.plan.setup_argv:
+            name = self.plan.proton.name if self.plan.proton else "Proton"
+            self.on_line(f"Preparing the Proton prefix with {name} (once per Proton version)...")
+            code = launcher.run(self.plan.setup_argv, self.workdir, self.plan.env, self.on_line, self.cancel)
+            if code != 0:
+                raise RuntimeError(f"Proton could not prepare the prefix (exit code {code}). See the log.")
+            proton.mark_prefix_ready(self.plan)
+
+        if self.plan.uses_proton and self.plan.compatdata:
+            proton.ensure_dxc_in_prefix(self.plan.compatdata, log=self.on_line)
+
+        self.on_line("Shader warm-up: " + " ".join(shlex.quote(a) for a in self.plan.target_argv))
+        self.runner = launcher.Runner(self.plan.argv, self.workdir, self.plan.env)
         self.started = time.monotonic()
         self.runner.start()
         self.on_status("Warming shaders · 0:00")

@@ -16,7 +16,7 @@ from typing import List
 
 from ..model import Effort, FlagOption, PortState, Recipe, Rig, RunSpec, Settings
 from . import (error_reporter, failure_classifier, flag_scanner, hardlinker, install_engine, launcher, paths,
-               port_store, proton, recipe_store, score, system_info, system_monitor, tracker_client)
+               port_store, proton, recipe_store, score, shaders, system_info, system_monitor, tracker_client)
 
 
 def run() -> int:
@@ -547,6 +547,35 @@ def run() -> int:
         check("tail keeps the last non-empty lines", failure_classifier.tail("a\n\nb\nc\n", 2) == "b\nc")
 
     guard("classifier", classifier)
+
+    def shader_warmup_plan():
+        from ..model import ShaderPrepSpec
+        root = tempfile.mkdtemp(prefix="vl-shader-")
+        game = os.path.join(root, "probe", "game")
+        os.makedirs(game)
+        with open(os.path.join(game, "victory.exe"), "wb") as f:
+            f.write(b"MZ" + b"\x00" * 128)
+        with open(os.path.join(game, "warm.sh"), "wb") as f:
+            f.write(b"#!/bin/sh\ntrue\n")
+
+        settings = Settings(game_folder=root, workspace_root=os.path.join(root, "ports"))
+        win = Recipe(id="probe", shader_prep=ShaderPrepSpec(exe="game/victory.exe", args="warm --used"))
+        lin = Recipe(id="probe", shader_prep=ShaderPrepSpec(exe="game/warm.sh", args="--all"))
+
+        # Linux exec()s an ELF and nothing else: a Windows warm-up has to go through Proton, which is
+        # what "[Errno 8] Exec format error: .../victory.exe" was reporting.
+        try:
+            plan = shaders.build_plan(settings, "probe", win)
+            check("a Windows warm-up is run through Proton", plan.uses_proton, plan.runner)
+        except RuntimeError as ex:
+            check("a Windows warm-up without Proton names Proton, not Exec format error",
+                  "Proton" in str(ex), str(ex)[:90])
+
+        native = shaders.build_plan(settings, "probe", lin)
+        check("a Linux warm-up runs as it is",
+              not native.uses_proton and native.argv[0].endswith("warm.sh"), native.argv[0])
+
+    guard("shader warm-up plan", shader_warmup_plan)
 
     def suggestions_check():
         from . import suggestions
