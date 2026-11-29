@@ -544,8 +544,8 @@ def run() -> int:
     def toolchain_target():
         from . import toolchain
         saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
-                 toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture)
-        real_capture = toolchain.run_capture
+                 toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
+                 toolchain.run)
 
         def fake_capture(argv, workdir=None, timeout=15, env=None):
             return "release: 1.98.1" if str(argv[0]).endswith("rustc") else ""
@@ -569,6 +569,8 @@ def run() -> int:
             toolchain.find_rustup = lambda: "/usr/bin/rustup"
             toolchain.active_toolchain = lambda workdir: "1.88.0-x86_64-unknown-linux-gnu"
             toolchain.run_capture = fake_capture
+            # rustup here is a path that does not exist on the test machine; never execute it
+            toolchain.run = lambda *a, **k: 0
             pinned = ""
             try:
                 toolchain.prepare_windows_target(lambda _line: None, None, "/tmp/app")
@@ -585,7 +587,8 @@ def run() -> int:
                   os.path.basename(env.get("RUSTC", "")).startswith("rustc"), env.get("RUSTC"))
         finally:
             (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
-             toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture) = saved
+             toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
+             toolchain.run) = saved
 
     guard("toolchain target", toolchain_target)
 
