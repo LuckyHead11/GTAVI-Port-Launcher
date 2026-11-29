@@ -50,6 +50,25 @@ public static class FailureClassifier
                 "and that port's own issue tracker is the right place to send it.");
         }
 
+        // The port's own archive check, before it starts: it names the game archives that are not
+        // beside the title exe, which is almost always a file problem rather than a port bug.
+        if (text.Contains("of the game's archives are not beside", StringComparison.OrdinalIgnoreCase))
+        {
+            var listed = text;
+            var colon = listed.IndexOf("not beside", StringComparison.OrdinalIgnoreCase);
+            if (colon >= 0 && listed.IndexOf(':', colon) is var end && end >= 0)
+                listed = listed[(end + 1)..].Split('\n')[0].Trim();
+            return Port("the port cannot find the game's archives in its folder",
+                "Before starting, the port checks that the game's archives sit beside the title exe and " +
+                "stopped because " + (listed.Length > 0 ? listed : "some of them") + " are missing. The " +
+                "launcher links your game folder into the port when it installs, so this means the game " +
+                "folder did not have them then, or the port's folder is out of date. Antivirus often " +
+                "quarantines parts of a repack, which looks exactly like this.",
+                "Check your game folder for those files (Windows Security > Protection history shows " +
+                "quarantined items), then use Tools > Check game files > Repair install so they are linked " +
+                "in. If they are missing from the game folder too, re-extract them from your download.");
+        }
+
         // The port's own crash reporter ran. Backtrace/Breakpad/Crashpad live inside the runtime, so
         // whatever the process did next, the crash had already happened inside the port.
         if (code != 0 &&

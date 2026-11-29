@@ -177,6 +177,17 @@ def classify(exit_code: int, output: str) -> FailureInfo:
             "Try a newer build of the port. The line just above the RUST_BACKTRACE note names the panic, and "
             "that port's own issue tracker is the right place to send it.")
 
+    # The port's own archive check, before it starts: it names the game archives that are missing.
+    if exit_code != 0 and "of the game's archives are not beside" in text.lower():
+        return _port(
+            "the port cannot find the game's archives in its folder",
+            "Before starting, the port checks that the game's archives sit beside the title exe and stopped "
+            "because some of them are missing. The launcher links your game folder into the port at install "
+            "time, so either the game folder did not have them then or the port's folder is out of date.",
+            "Check your game folder for those files, then use Tools > Check game files > Repair install so "
+            "they are linked in. If they are missing from the game folder too, re-extract them from your "
+            "download.")
+
     # The port's own crash reporter ran: Backtrace/Breakpad/Crashpad live inside the runtime.
     if exit_code != 0 and ("backtracebreakpad" in text.lower() or "crashpad" in text.lower()
                            or "breakpad" in text.lower() or "minidump written" in text.lower()):

@@ -217,6 +217,12 @@ public static class SelfTest
         Check("a missing DLL stays an environment problem", missingDll.Kind == FailureKind.Environment &&
               !missingDll.OfferIssue, missingDll.Reason);
 
+        var archives = FailureClassifier.Classify(1,
+            "Error: 2 of the game's archives are not beside C:\\p\\game: levels.rpf; shaders.rpf. The title stops without them.");
+        Check("a missing-archive stop names the archives",
+            archives.Kind == FailureKind.Port && archives.Reason.Contains("archives") &&
+            archives.Advice.Contains("Repair install"), archives.Reason);
+
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 

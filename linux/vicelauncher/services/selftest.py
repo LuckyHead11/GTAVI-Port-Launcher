@@ -507,6 +507,10 @@ def run() -> int:
         dll = c(1, "err:module:import_dll Library VCRUNTIME140.dll (which is needed by L\"Z:\\\\x.exe\") not found")
         check("classify Wine missing DLL as environment", dll.kind == "Environment")
         check("classify small exit code as the port stopping itself", c(3).kind == "Port")
+        arch = c(1, "Error: 2 of the game's archives are not beside C:\\p\\game: levels.rpf; shaders.rpf. "
+                    "The title stops without them.")
+        check("classify a missing archive as the port's file problem",
+              arch.kind == "Port" and "archives" in arch.reason and "Repair install" in arch.advice, arch.reason)
         check("classify unknown huge code offers an issue", c(0x12345678).offer_issue)
 
         bp = c(-2147483645)  # 0x80000003 as .NET reports it, and with no output at all
