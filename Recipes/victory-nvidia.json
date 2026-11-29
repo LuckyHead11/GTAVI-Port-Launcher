@@ -2,6 +2,7 @@
   "id": "victory-nvidia",
   "repo": "trustno1-coder/VIctory-NVIDIA",
   "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
   "source": { "type": "release", "asset": "victory.exe", "dest": "game" },
   "prep": { "type": "none" },
   "run": { "exe": "game\\victory.exe", "args": "play", "workingDir": "game" },

@@ -133,6 +133,12 @@ public static class PortTools
         if (preset is not null)
             foreach (var pair in preset.Env) env[pair.Key] = pair.Value;
 
+        // The card chosen in Settings, for a port that can pick its own adapter. A value the user set
+        // by hand, or a preset's, wins over this.
+        if (!string.IsNullOrWhiteSpace(recipe.GpuEnv) && !string.IsNullOrWhiteSpace(s.GpuAdapter)
+            && !env.ContainsKey(recipe.GpuEnv))
+            env[recipe.GpuEnv] = s.GpuAdapter!;
+
         if (!s.LogLevel.Equals("normal", StringComparison.OrdinalIgnoreCase) && !env.ContainsKey("RUST_LOG"))
             env["RUST_LOG"] = s.LogLevel;
 

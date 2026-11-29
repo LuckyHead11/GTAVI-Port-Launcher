@@ -102,6 +102,12 @@ public sealed class Recipe
     /// </summary>
     public bool IsUrl => Repo.Contains("://", System.StringComparison.Ordinal);
 
+    /// <summary>
+    /// The environment variable a port reads to choose its own adapter, when it has one. The launcher
+    /// fills it with the card chosen in Settings, so the fit score and the running game agree.
+    /// </summary>
+    public string GpuEnv { get; set; } = "";
+
     public string CloneUrl => IsUrl
         ? Repo.TrimEnd('/') + (Repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
         : $"https://github.com/{Repo}.git";

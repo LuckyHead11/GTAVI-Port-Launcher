@@ -18,7 +18,7 @@ public partial class SettingsWindow : Window
     };
 
     private readonly Settings _settings;
-    private readonly Rig _rig;
+    private Rig _rig;
     private readonly Action<string> _setGameFolder;
     private readonly Action<string> _setPortsFolder;
     private GameFolderScan? _scan;
@@ -26,6 +26,9 @@ public partial class SettingsWindow : Window
 
     public Action<bool>? ThemeChanged { get; set; }
     public Func<Task>? CheckNow { get; set; }
+
+    /// <summary>Raised when the card chosen for the fit score changes, so the board can re-score.</summary>
+    public Action? GpuChanged { get; set; }
 
     public SettingsWindow(Settings settings, Rig rig, GameFolderScan? scan,
                           Action<string> setGameFolder, Action<string> setPortsFolder)
@@ -55,6 +58,7 @@ public partial class SettingsWindow : Window
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
 
         RefreshFolders();
+        FillGpuPick();
         FillHardware();
         VersionText.Text = "ViceLauncher " + AppUpdater.Current.ToString(3) + " · " + AppContext.BaseDirectory;
         UpdateLastCheck();
@@ -69,6 +73,40 @@ public partial class SettingsWindow : Window
             System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
             ? parsed.ToUniversalTime()
             : (DateTime?)null;
+    }
+
+    /// <summary>One row of the card picker: the label a person reads, and the name for the registry.</summary>
+    private sealed record GpuItem(string Label, string Value)
+    {
+        public override string ToString() => Label;
+    }
+
+    private void FillGpuPick()
+    {
+        GpuPick.Items.Clear();
+        GpuPick.Items.Add(new GpuItem("Automatic · the best card here", ""));
+        foreach (var adapter in SystemInfo.Adapters())
+            GpuPick.Items.Add(new GpuItem(
+                adapter.Name + " · " + adapter.VramGb + " GB" + (adapter.Discrete ? "" : " · integrated"),
+                adapter.Name));
+
+        var chosen = _settings.GpuAdapter ?? "";
+        var index = 0;
+        for (var i = 0; i < GpuPick.Items.Count; i++)
+            if (GpuPick.Items[i] is GpuItem item && string.Equals(item.Value, chosen, StringComparison.OrdinalIgnoreCase))
+                index = i;
+        GpuPick.SelectedIndex = index;
+    }
+
+    private void Gpu_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || GpuPick.SelectedItem is not GpuItem item) return;
+
+        _settings.GpuAdapter = string.IsNullOrWhiteSpace(item.Value) ? null : item.Value;
+        PortStore.SaveSettings(_settings);
+        _rig = SystemInfo.Detect(_settings.GpuAdapter);
+        FillHardware();
+        GpuChanged?.Invoke();
     }
 
     private void FillHardware()    {

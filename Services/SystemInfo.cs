@@ -12,10 +12,33 @@ public static class SystemInfo
 {
     private const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-    public static Rig Detect()
+    /// <summary>An adapter Windows has loaded, as the picker and the fit score need it.</summary>
+    public sealed record Adapter(string Name, int VramGb, bool Discrete);
+
+    /// <summary>Every loaded adapter, best first, so Settings can offer the real choice.</summary>
+    public static List<Adapter> Adapters()
+    {
+        var list = new List<Adapter>();
+        foreach (var a in ActiveAdapters())
+        {
+            if (string.IsNullOrWhiteSpace(a.Name)) continue;
+            var gb = a.Bytes > 1 ? (int)Math.Round(a.Bytes / 1024.0 / 1024 / 1024) : 0;
+            if (list.Any(x => string.Equals(x.Name, a.Name, StringComparison.OrdinalIgnoreCase))) continue;
+            list.Add(new Adapter(a.Name!, gb, a.Discrete));
+        }
+
+        // Discrete cards first, then the largest, which is the order the picker should read in.
+        list.Sort((x, y) => y.Discrete != x.Discrete
+            ? (y.Discrete ? 1 : -1)
+            : y.VramGb.CompareTo(x.VramGb));
+        return list;
+    }
+
+    /// <summary>The rig the fit score is worked out for: the chosen card, or the best one here.</summary>
+    public static Rig Detect(string? preferredAdapter = null)
     {
         var rig = new Rig();
-        var (name, vram) = BestGpu();
+        var (name, vram) = BestGpu(preferredAdapter);
         rig.GpuName = name;
         rig.VramGb = vram;
         rig.GpuVendor = Vendor(name);
@@ -81,8 +104,21 @@ public static class SystemInfo
         return scan;
     }
 
-    private static (string Name, int VramGb) BestGpu()
+    private static (string Name, int VramGb) BestGpu(string? preferredAdapter = null)
     {
+        if (!string.IsNullOrWhiteSpace(preferredAdapter))
+        {
+            var adaptersForPick = ActiveAdapters();
+            var chosen = adaptersForPick.FirstOrDefault(a =>
+                             string.Equals(a.Name, preferredAdapter, StringComparison.OrdinalIgnoreCase));
+            if (chosen.Name is null)
+                chosen = adaptersForPick.FirstOrDefault(a => a.Name is not null &&
+                             a.Name.Contains(preferredAdapter!, StringComparison.OrdinalIgnoreCase));
+            if (chosen.Name is not null)
+                return (chosen.Name, chosen.Bytes > 1 ? (int)Math.Round(chosen.Bytes / 1024.0 / 1024 / 1024) : 0);
+            // A card that is no longer installed: fall back to the best one rather than "Unknown".
+        }
+
         // Prefer a discrete card among the adapters Windows has loaded, not simply Video0: on a
         // laptop Video0 is the integrated GPU, which would make every NVIDIA/AMD port look like a
         // "poor match" and report 0 GB of VRAM. The class key keeps cards that were replaced, so it

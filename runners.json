@@ -15,6 +15,7 @@
       "id": "vice-tay",
       "repo": "TaynanGT/Vice-Tay",
       "branch": "main",
+      "gpuEnv": "VICTORY_D3D12_ADAPTER",
       "readme": "README.md",
       "source": { "type": "git", "asset": "*", "dest": "app" },
       "prep": { "type": "cargo", "args": "--locked -p victory --features diagnostics" },
@@ -90,6 +91,7 @@
       "id": "belobug-amd",
       "repo": "https://git.gtahub.st/github/Belobug--VIctory-Belobug-AMD.git",
       "branch": "a-publier",
+      "gpuEnv": "VICTORY_D3D12_ADAPTER",
       "readme": "README.md",
       "source": {
         "type": "git",

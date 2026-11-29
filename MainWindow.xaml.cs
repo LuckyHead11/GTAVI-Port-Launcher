@@ -100,7 +100,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
-            await Task.Run(() => { _rig = SystemInfo.Detect(); });
+            await Task.Run(() => { _rig = SystemInfo.Detect(_settings.GpuAdapter); });
             DebugLog.Write("system", _rig.GpuName + " · " + _rig.VramGb + " GB VRAM · " + _rig.Cpu
                                       + " · " + _rig.RamGb + " GB RAM · " + _rig.Os);
 
@@ -2789,8 +2789,8 @@ public partial class MainWindow : Window
             };
             dialog.ShowDialog();
 
-        ApplyMode();
-        BuildDetail();
+            ApplyMode();
+            BuildDetail();
         }
         catch (Exception ex)
         {
@@ -2964,6 +2964,8 @@ public partial class MainWindow : Window
 
         dialog.ShowDialog();
 
+        // The chosen card changes both the fit score and the adapter a port is told to use.
+        ApplySelectedGpu();
         ApplyMode();
         BuildDetail();
 
@@ -3105,6 +3107,20 @@ public partial class MainWindow : Window
         foreach (var row in _rows)
             if (string.Equals(row.Effort.Id, id, StringComparison.OrdinalIgnoreCase))
                 row.SetRunning(running);
+    }
+
+    /// <summary>Re-works the fit score after the chosen graphics card changed.</summary>
+    private void ApplySelectedGpu()
+    {
+        var before = _rig.GpuName;
+        _rig = SystemInfo.Detect(_settings.GpuAdapter);
+        if (!string.Equals(before, _rig.GpuName, StringComparison.Ordinal))
+            DebugLog.Write("system", "fit now uses " + _rig.GpuName + " · " + _rig.VramGb + " GB VRAM");
+
+        foreach (var row in _rows) row.Effort.Fit = Score.Fit(row.Effort, _rig);
+        ApplySort();
+        PortList.Items.Refresh();
+        if (_effort is not null) BuildDetail();
     }
 
     private void OnClosingCleanup()

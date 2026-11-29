@@ -172,6 +172,13 @@
 
         <TextBlock Text="THIS PC" Style="{StaticResource H2}"/>
 
+        <TextBlock Text="GRAPHICS CARD" FontSize="9.5" FontWeight="SemiBold"
+                   Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4"/>
+        <ComboBox x:Name="GpuPick" Margin="0,0,0,6" MinWidth="380" MaxWidth="440"
+                  HorizontalAlignment="Left" SelectionChanged="Gpu_Changed"/>
+        <TextBlock Text="The fit score is worked out for this card, and a port that can choose its own adapter is told to use it. Automatic takes the card this PC is most likely to run the game on."
+                   Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,14" MaxWidth="440"/>
+
         <StackPanel x:Name="HwPanel" Margin="0,0,0,8"/>
         <TextBlock Text="The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate."
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,20" MaxWidth="440"/>

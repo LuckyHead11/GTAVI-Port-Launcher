@@ -147,6 +147,29 @@ public static class SelfTest
         var setArgs = Runner.BuildArgs(new Recipe { Run = new RunSpec { Args = "play" } }, new[] { setFlag }, "g", null);
         Check("value-in-key flags substitute {value}", setArgs.Contains("--set VICTORY_BVH_BUILDER=0"), setArgs);
 
+        // Detection: the picker lists what Windows loaded, and the chosen one is what the fit uses.
+        var adapters = SystemInfo.Adapters();
+        Check("the machine's loaded adapters are listed", adapters.Count > 0, adapters.Count.ToString());
+        if (adapters.Count > 0)
+        {
+            var wanted = adapters[^1].Name;
+            var picked = SystemInfo.Detect(wanted);
+            Check("the chosen card is the one the rig reports", picked.GpuName == wanted,
+                  picked.GpuName + " vs " + wanted);
+        }
+
+        // The card chosen in Settings reaches a port that documents its own adapter switch.
+        var gpuRecipe = new Recipe { Id = "probe", GpuEnv = "VICTORY_D3D12_ADAPTER", Flags = new List<FlagOption>() };
+        var gpuSettings = new Settings { GpuAdapter = "AMD Radeon RX 9070 XT" };
+        var gpuEnv = PortTools.LaunchEnv(gpuSettings, "probe", gpuRecipe);
+        Check("the chosen card is passed to a port that can pick one",
+              gpuEnv.TryGetValue("VICTORY_D3D12_ADAPTER", out var gpuEnvValue) &&
+              gpuEnvValue == "AMD Radeon RX 9070 XT", gpuEnvValue ?? "");
+        Check("automatic passes no adapter at all",
+              !PortTools.LaunchEnv(new Settings(), "probe", gpuRecipe).ContainsKey("VICTORY_D3D12_ADAPTER"));
+        Check("a recipe without the switch passes nothing",
+              !PortTools.LaunchEnv(gpuSettings, "probe", new Recipe { Id = "probe" }).ContainsKey("VICTORY_D3D12_ADAPTER"));
+
         var quoted = Runner.Quote(@"C:\Games\GTA VI\");
         Check("quote doubles a trailing backslash", quoted == "\"C:\\Games\\GTA VI\\\\\"", quoted);
 
