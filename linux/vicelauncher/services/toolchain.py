@@ -247,8 +247,39 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
             f"port's folder run `rustup target add{' --toolchain ' + toolchain_name if toolchain_name else ''} "
             f"{WINDOWS_TARGET}` and press Retry install. Ports that ship a release .exe need no Rust at all.")
 
+    # Cargo and rustc must come from the same toolchain. A RUSTC exported in the user's shell (or a
+    # config.toml "build.rustc") can point at another compiler, and then cargo records no version for
+    # the artifacts and refuses them as "compiled by <unknown rustc version>" — forever, because every
+    # rebuild repeats it. The compiler is named explicitly here instead.
+    cargo_dir = os.path.dirname(cargo) if cargo else ""
+    toolchain_rustc = ""
+    for name in ("rustc", "rustc.exe"):
+        candidate = os.path.join(cargo_dir, name) if cargo_dir else ""
+        if candidate and os.path.isfile(candidate):
+            toolchain_rustc = candidate
+            break
+    rustc = toolchain_rustc or "rustc"
+
+    if not toolchain_rustc or not os.path.isfile(toolchain_rustc):
+        raise RuntimeError(
+            "Could not find rustc next to the cargo that will build this port, so the two could come "
+            "from different toolchains. Install Rust with rustup (`rustup default stable`) and retry; "
+            "a distribution Rust package does not provide what a Windows build needs.")
+
+    version = run_capture([rustc, "-vV"], workdir=workdir or None) or ""
+    if "release:" not in version:
+        raise RuntimeError(
+            f"{rustc} did not report a compiler version, so it is not a working rustc (or something "
+            "wraps it). If RUSTC or RUSTC_WRAPPER is set in your shell, remove it, or run "
+            "`rustup default stable` and press Retry install.")
+
+    if os.environ.get("RUSTC"):
+        log(f"Ignoring RUSTC={os.environ['RUSTC']} and building with {rustc}, the compiler of the "
+            "toolchain cargo comes from.")
+
     env = {
         "PATH": tool_path(),
+        "RUSTC": rustc,
         "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER": gcc,
         "CC_x86_64_pc_windows_gnu": gcc,
         "CXX_x86_64_pc_windows_gnu": gcc.replace("-gcc", "-g++"),

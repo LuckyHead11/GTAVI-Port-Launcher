@@ -544,9 +544,15 @@ def run() -> int:
     def toolchain_target():
         from . import toolchain
         saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
-                 toolchain.windows_std_present)
+                 toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture)
+        real_capture = toolchain.run_capture
+
+        def fake_capture(argv, workdir=None, timeout=15, env=None):
+            return "release: 1.98.1" if str(argv[0]).endswith("rustc") else ""
+
         try:
-            toolchain.find_cargo = lambda: "/usr/bin/cargo"
+            # a cargo with a real rustc beside it, no rustup, and no Windows standard library
+            toolchain.find_cargo = lambda: toolchain.which("cargo") or "/usr/bin/cargo"
             toolchain.find_rustup = lambda: None
             toolchain.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
             toolchain.windows_std_present = lambda cargo, workdir="": False
@@ -559,11 +565,10 @@ def run() -> int:
                   "x86_64-pc-windows-gnu" in message and "rustup" in message and "Retry install" in message,
                   message[:90])
 
-            # A port that pins its own toolchain needs the target added to THAT one, not to stable.
+            # a port that pins its own toolchain needs the target added to THAT one, not to stable
             toolchain.find_rustup = lambda: "/usr/bin/rustup"
             toolchain.active_toolchain = lambda workdir: "1.88.0-x86_64-unknown-linux-gnu"
-            toolchain.run_capture = lambda argv, workdir=None, timeout=15, env=None: ""
-            toolchain.run = lambda *a, **k: 0
+            toolchain.run_capture = fake_capture
             pinned = ""
             try:
                 toolchain.prepare_windows_target(lambda _line: None, None, "/tmp/app")
@@ -576,9 +581,11 @@ def run() -> int:
             env = toolchain.prepare_windows_target(lambda _line: None, None, "")
             check("the Windows target sets the MinGW linker",
                   env.get("CC_x86_64_pc_windows_gnu", "").endswith("x86_64-w64-mingw32-gcc"), env)
+            check("cargo and rustc come from the same toolchain",
+                  os.path.basename(env.get("RUSTC", "")).startswith("rustc"), env.get("RUSTC"))
         finally:
             (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
-             toolchain.windows_std_present) = saved
+             toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture) = saved
 
     guard("toolchain target", toolchain_target)
 
