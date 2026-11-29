@@ -426,10 +426,12 @@ class InstallEngine:
 
         # A source build of a port like victory needs several GB of target/ before it links.
         free = fs_util.free_gb(self.port_dir)
-        if kind == "cargo" and 0 <= free < 8:
+        if kind in ("cargo", "setup-cmd") and 0 <= free < 15:
             raise RuntimeError(
-                f"This build needs about 8 GB of free space and {self.port_dir} has {free:.1f} GB. "
-                "Free some space, or move the ports folder in Settings, then press Retry install.")
+                f"A release build of this port needs about 15 GB of free space and {self.port_dir} has "
+                f"{free:.1f} GB. Free some space, or move the ports folder in Settings, then press Retry "
+                "install. A build that runs out of space leaves a half-written cache behind, which is "
+                "what the next attempt trips over.")
 
         progress(InstallProgress("Building", None, "Checking Rust"))
         cargo = toolchain.ensure_rust(log, cancel)
@@ -440,6 +442,7 @@ class InstallEngine:
             cargo = toolchain.cargo_for_windows(app, cargo) or cargo
             env = toolchain.prepare_windows_target(log, cancel, app)
         target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
+        log("Build toolchain: " + toolchain.build_env_note(cargo, app))
         self._clear_if_toolchain_changed(app, cargo, log)
 
         last_lines: List[str] = []
@@ -456,19 +459,42 @@ class InstallEngine:
             return run([cargo, *args], app, env, line_cb, cancel)
 
         def build_or_clear(args: List[str]) -> int:
-            """A toolchain update between attempts leaves artifacts cargo refuses; clear and retry once."""
+            """A cache cargo refuses — another compiler, or one it cannot read — is dropped and retried once."""
             code = build(args)
             if code != 0 and is_stale_toolchain(last_lines):
-                log("Rust was updated since this folder was last built, so its cached artifacts are from "
-                    "another compiler. Clearing target/ and building once more.")
+                # "compiled by <unknown rustc version>" is not a version mismatch: the .rmeta is
+                # unreadable, which is what a build that ran out of disk space leaves behind.
+                corrupt = any("unknown rustc version" in line for line in last_lines)
+                cause = ("the cache is unreadable, which a build that ran out of space leaves behind"
+                         if corrupt else "its artifacts are from another compiler")
+                log(f"Cargo will not reuse this build cache: {cause}. Clearing target/ and trying once more.")
                 fs_util.delete_tree(os.path.join(app, "target"))
+
+                free = fs_util.free_gb(self.port_dir)
+                if 0 <= free < 10:
+                    raise RuntimeError(
+                        f"After clearing the build cache {self.port_dir} has {free:.1f} GB free, and a "
+                        "release build of this port needs about 15 GB. Nothing was lost; free some space "
+                        "or move the ports folder in Settings, then press Retry install.")
+
                 code = build(args)
                 if code != 0 and is_stale_toolchain(last_lines):
+                    now = fs_util.free_gb(self.port_dir)
+                    space = f" Free space now: {now:.1f} GB." if now >= 0 else ""
+                    if corrupt:
+                        raise RuntimeError(
+                            "The build cache is unreadable even after it was cleared, which is what an "
+                            "interrupted build or a full disk leaves behind — the compiler writes a "
+                            f"truncated file and every later attempt trips over it.{space} A release build "
+                            f"needs about 15 GB. {toolchain.build_env_note(cargo, app)}. Free some space, "
+                            f"then press Retry install; {os.path.join(app, 'target')} can also be deleted "
+                            "by hand first.")
                     raise RuntimeError(
-                        "Cargo still found artifacts from another compiler after the cache was cleared. "
-                        f"Delete {os.path.join(app, 'target')} by hand and press Retry install; if that "
-                        "keeps failing, the Rust toolchain itself is broken (rustup toolchain install "
-                        "--force stable).")
+                        "Cargo still found artifacts from another compiler after the cache was cleared."
+                        f"{space} {toolchain.build_env_note(cargo, app)}. Delete "
+                        f"{os.path.join(app, 'target')} by hand and press Retry install; if that keeps "
+                        "failing, the Rust toolchain itself is broken (rustup toolchain install --force "
+                        "stable).")
             return code
 
         if kind == "cargo":

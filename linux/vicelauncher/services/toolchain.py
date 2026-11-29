@@ -155,6 +155,17 @@ def cargo_for_windows(workdir: str, fallback: Optional[str]) -> Optional[str]:
     return fallback
 
 
+def build_env_note(cargo: str, workdir: str = "") -> str:
+    """What will build, so a failure can name the toolchain and a redirected target directory."""
+    rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"
+    parts = [run_capture([cargo, "--version"], workdir=workdir or None) or "cargo version unknown",
+             run_capture([rustc, "-V"], workdir=workdir or None) or "rustc version unknown"]
+    target_dir = os.environ.get("CARGO_TARGET_DIR")
+    if target_dir:
+        parts.append("CARGO_TARGET_DIR=" + target_dir)
+    return "; ".join(parts)
+
+
 def rustc_version(cargo: str, workdir: str = "") -> Optional[str]:
     """The compiler version that cargo will use here, so a change between attempts can be seen."""
     rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"
