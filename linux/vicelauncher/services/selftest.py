@@ -560,9 +560,12 @@ def run() -> int:
         rig = system_info.detect()
         lines.append(f"      rig: {rig.summary} · vendor={rig.gpu_vendor} · {rig.os}")
         check("SystemInfo.detect finds a CPU, RAM and OS", rig.cpu != "Unknown CPU" and rig.ram_gb > 0 and rig.os != "")
-        if shutil.which("nvidia-smi") or os.path.isdir("/sys/class/drm"):
+        has_gpu = bool(shutil.which("nvidia-smi")) or bool(system_info.drm_cards())
+        if has_gpu:
             check("SystemInfo.detect finds the GPU", rig.gpu_name != "Unknown GPU" and rig.gpu_vendor != "Unknown",
                   f"{rig.gpu_name} / {rig.gpu_vendor} / {rig.vram_gb} GB")
+        else:
+            lines.append("      (no GPU on this machine: the GPU check is skipped)")
         mon = system_monitor.SystemMonitor(rig.vram_gb)
         mon.sample()
         time.sleep(0.3)
