@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Security;
+using System.Security.Authentication;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +12,8 @@ using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
 
-public sealed record TrackerResult(List<Effort> Top, DateTime? FetchedAt, bool Offline, string? Error);
+public sealed record TrackerResult(List<Effort> Top, DateTime? FetchedAt, bool Offline, string? Error,
+    bool BuiltIn = false);
 
 public static class TrackerClient
 {
@@ -20,6 +23,23 @@ public static class TrackerClient
     {
         Timeout = TimeSpan.FromSeconds(25)
     };
+
+    // A proxy, a VPN or an antivirus that breaks the TLS 1.3 handshake leaves 1.2 working, and the
+    // failure looks only like "The SSL connection could not be established".
+    private static readonly HttpClient HttpTls12 = new(new SocketsHttpHandler
+    {
+        SslOptions = new SslClientAuthenticationOptions
+        {
+            EnabledSslProtocols = SslProtocols.Tls12
+        }
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(25)
+    };
+
+    /// A snapshot shipped inside the app. Without it, a first start on a network that cannot reach
+    /// the tracker shows one bundled runner and nothing else.
+    private static string FallbackPath => Path.Combine(AppContext.BaseDirectory, "Data", "tracker-fallback.json");
 
     public static async Task<TrackerResult> LoadAsync(bool force, CancellationToken ct = default)
     {
@@ -35,11 +55,17 @@ public static class TrackerClient
 
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, Url);
-            req.Headers.UserAgent.ParseAdd("ViceLauncher/1.5 (+desktop launcher)");
-            using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
-            res.EnsureSuccessStatusCode();
-            var text = await res.Content.ReadAsStringAsync(ct);
+            string text;
+            try
+            {
+                text = await FetchAsync(Http, ct);
+            }
+            catch (Exception first) when (IsTlsFailure(first))
+            {
+                DebugLog.Write("tracker", "TLS handshake failed, retrying with TLS 1.2 · " + first.Message);
+                text = await FetchAsync(HttpTls12, ct);
+            }
+
             var parsed = Parse(text);
             if (parsed.Count == 0) throw new InvalidOperationException("tracker returned no usable ports");
             Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
@@ -48,10 +74,43 @@ public static class TrackerClient
         }
         catch (Exception ex)
         {
-            var cached = File.Exists(cache) ? TryParseFile(cache) : null;
-            if (cached is not null) return Success(cache, cached, true, ex.Message);
-            return new TrackerResult(new List<Effort>(), null, true, ex.Message);
+            return Offline(ex);
         }
+    }
+
+    private static async Task<string> FetchAsync(HttpClient client, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, Url);
+        req.Headers.UserAgent.ParseAdd("ViceLauncher/1.5 (+desktop launcher)");
+        using var res = await client.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
+        res.EnsureSuccessStatusCode();
+        return await res.Content.ReadAsStringAsync(ct);
+    }
+
+    private static bool IsTlsFailure(Exception ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is AuthenticationException) return true;
+            if (e.Message.Contains("SSL", StringComparison.OrdinalIgnoreCase)
+                || e.Message.Contains("TLS", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// Cache first (it is at most as old as the last good fetch), then the snapshot we ship.
+    private static TrackerResult Offline(Exception ex)
+    {
+        var cache = PathService.TrackerCache;
+        var cached = File.Exists(cache) ? TryParseFile(cache) : null;
+        if (cached is not null) return Success(cache, cached, true, ex.Message);
+
+        var builtIn = File.Exists(FallbackPath) ? TryParseFile(FallbackPath) : null;
+        if (builtIn is not null)
+            return new TrackerResult(builtIn, File.GetLastWriteTimeUtc(FallbackPath), true,
+                ex.Message + " — showing the list that shipped with this version", true);
+
+        return new TrackerResult(new List<Effort>(), null, true, ex.Message);
     }
 
     private static TrackerResult Success(string cache, List<Effort> list, bool offline, string? error)

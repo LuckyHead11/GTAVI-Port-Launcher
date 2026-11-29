@@ -64,6 +64,13 @@ def run() -> int:
                  '{"id":"n","name":"N","repo":"x/n","tier":"tracked","stats":{},"nuked":{"keepScore":false}}]}')
         check("tracker drops nuked entries", len(tracker_client.parse(nuked)) == 1)
 
+        # The list shipped for a network that cannot reach the tracker: without it a first start
+        # shows one port and nothing else.
+        built_in = (tracker_client.parse(open(tracker_client.FALLBACK, encoding="utf-8").read())
+                    if os.path.isfile(tracker_client.FALLBACK) else [])
+        check("the app ships a fallback port list", len(built_in) > 5,
+              f"count={len(built_in)} at {tracker_client.FALLBACK}")
+
     guard("tracker", tracker)
 
     def globs():

@@ -423,9 +423,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.settings.last_check_utc = utc_iso(now)
         fresh = self._detect_new_ports(ordered)
         port_store.save_settings(self.settings)
-        self.tracker_text.set_text(f"offline · last data {ago(now)}" if result.offline else f"checked {ago(now)}")
-        self.set_status(f"Could not read the tracker: {result.error}" if not result.top else
-                        f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}")
+        self.tracker_text.set_text(
+            ("offline · built-in list" if result.built_in else f"offline · last data {ago(now)}")
+            if result.offline else f"checked {ago(now)}")
+        self.set_status(
+            f"Could not read the tracker: {result.error}" if not result.top else
+            (f"Could not reach the tracker; showing the {len(ordered)} ports that ship with this "
+             "version." if result.built_in else
+             f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}"))
 
         pick = next((r for r in self.rows if r.effort.id == selected_id), self.rows[0] if self.rows else None)
         if pick is not None:

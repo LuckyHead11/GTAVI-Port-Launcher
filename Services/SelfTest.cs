@@ -44,6 +44,12 @@ public static class SelfTest
         Check("tracker survives a missing or null stats block", tolerant.Count == 3, $"count={tolerant.Count}");
         Check("tracker drops an id that is not a folder name", tolerant.All(t => t.Id != "../evil"));
 
+        // The snapshot shipped for a network that cannot reach the tracker: if it ever stops being
+        // copied into the build, a first start would show one port and nothing else.
+        var fallback = Path.Combine(AppContext.BaseDirectory, "Data", "tracker-fallback.json");
+        var builtIn = File.Exists(fallback) ? TrackerClient.Parse(File.ReadAllText(fallback)) : new List<Effort>();
+        Check("the app ships a fallback port list", builtIn.Count > 5, $"count={builtIn.Count} at {fallback}");
+
         // globs
         Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));
         Check("glob: *.log matches at the root", Hardlinker.GlobMatch("victory.log", "*.log"));

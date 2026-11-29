@@ -218,12 +218,18 @@ public partial class MainWindow : Window
             PortStore.SaveSettings(_settings);
 
             TrackerText.Text = result.Offline
-                ? $"offline · last data {Ago(now)}"
+                ? (result.BuiltIn ? "offline · built-in list" : $"offline · last data {Ago(now)}")
                 : $"checked {Ago(now)}";
+            TrackerText.ToolTip = result.Offline
+                ? $"Could not reach portwatch-vi.xyz: {result.Error}" +
+                  (result.BuiltIn ? " — the ports below shipped with this version and may be older." : "")
+                : null;
 
             StatusText.Text = result.Top.Count == 0
                 ? $"Could not read the tracker: {result.Error}"
-                : $"{ordered.Count} public ports · best for your rig: {ordered.FirstOrDefault()?.Name ?? "none"}";
+                : result.BuiltIn
+                    ? $"Could not reach the tracker; showing the {ordered.Count} ports that ship with this version."
+                    : $"{ordered.Count} public ports · best for your rig: {ordered.FirstOrDefault()?.Name ?? "none"}";
 
             var pick = _rows.FirstOrDefault(r => r.Effort.Id == selectedId) ?? _rows.FirstOrDefault();
             if (pick is not null)

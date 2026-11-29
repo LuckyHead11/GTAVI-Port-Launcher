@@ -13,6 +13,10 @@ from . import http, paths, score
 
 URL = "https://portwatch-vi.xyz/data/tracker.json"
 
+# The list shipped with the app: a first start on a blocked network must not look empty.
+FALLBACK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data",
+                        "tracker-fallback.json")
+
 
 @dataclass
 class TrackerResult:
@@ -20,6 +24,7 @@ class TrackerResult:
     fetched_at: Optional[_dt.datetime] = None
     offline: bool = False
     error: Optional[str] = None
+    built_in: bool = False
 
 
 def _mtime_utc(path: str) -> Optional[_dt.datetime]:
@@ -55,6 +60,9 @@ def load(force: bool) -> TrackerResult:
         cached = _try_parse_file(cache) if os.path.exists(cache) else None
         if cached is not None:
             return TrackerResult(cached, _mtime_utc(cache), True, str(ex))
+        built_in = _try_parse_file(FALLBACK) if os.path.isfile(FALLBACK) else None
+        if built_in:
+            return TrackerResult(built_in, _mtime_utc(FALLBACK), True, str(ex), True)
         return TrackerResult([], None, True, str(ex))
 
 
