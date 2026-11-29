@@ -17,78 +17,100 @@ public static class PortStore
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public static Settings LoadSettings()
+    /// <summary>Writes beside the target and swaps, so a crash mid-write cannot truncate the file.</summary>
+    private static void WriteAtomic(string path, string json)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, json);
+        if (!File.Exists(path))
+        {
+            File.Move(tmp, path);
+            return;
+        }
+
+        try
+        {
+            File.Replace(tmp, path, path + ".bak");
+        }
+        catch (IOException)
+        {
+            // Some file systems refuse Replace; the copy still beats writing in place.
+            File.Copy(tmp, path, true);
+            File.Delete(tmp);
+        }
+    }
+
+    private static T? ReadJson<T>(string path)
     {
         try
         {
-            if (File.Exists(PathService.SettingsFile))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathService.SettingsFile), Opts) ?? new Settings();
+            if (!File.Exists(path)) return default;
+            var value = JsonSerializer.Deserialize<T>(File.ReadAllText(path), Opts);
+            if (value is not null) return value;
+            throw new JsonException("empty or null");
         }
-        catch { }
-        return new Settings();
+        catch (Exception ex)
+        {
+            try
+            {
+                PathService.EnsureLocal();
+                File.AppendAllText(Path.Combine(PathService.LocalRoot, "crash.log"),
+                    DateTime.Now + " could not read " + path + ": " + ex.Message + Environment.NewLine);
+            }
+            catch { }
+            return default;
+        }
+    }
+
+    public static Settings LoadSettings()
+    {
+        // A bad read used to return defaults, which the next save then wrote over the real settings.
+        var settings = ReadJson<Settings>(PathService.SettingsFile);
+        if (settings is not null) return settings;
+
+        var backup = ReadJson<Settings>(PathService.SettingsFile + ".bak");
+        return backup ?? new Settings();
     }
 
     public static void SaveSettings(Settings s)
     {
         PathService.EnsureLocal();
-        File.WriteAllText(PathService.SettingsFile, JsonSerializer.Serialize(s, Opts));
+        WriteAtomic(PathService.SettingsFile, JsonSerializer.Serialize(s, Opts));
     }
 
     public static PortState LoadState(Settings s, string id)
     {
         var path = Path.Combine(PathService.PortDir(s, id), "state.json");
-        try
-        {
-            if (File.Exists(path))
-                return JsonSerializer.Deserialize<PortState>(File.ReadAllText(path), Opts) ?? new PortState();
-        }
-        catch { }
-        return new PortState();
+        return ReadJson<PortState>(path) ?? new PortState();
     }
 
     public static void SaveState(Settings s, string id, PortState state)
     {
         var dir = PathService.PortDir(s, id);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "state.json"), JsonSerializer.Serialize(state, Opts));
+        WriteAtomic(Path.Combine(dir, "state.json"), JsonSerializer.Serialize(state, Opts));
     }
 
-    public static Dictionary<string, string> LoadOptions(Settings s, string id)
-    {
-        var path = Path.Combine(PathService.PortDir(s, id), "options.json");
-        try
-        {
-            if (File.Exists(path))
-                return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path), Opts)
-                       ?? new Dictionary<string, string>();
-        }
-        catch { }
-        return new Dictionary<string, string>();
-    }
+    public static Dictionary<string, string> LoadOptions(Settings s, string id) =>
+        ReadJson<Dictionary<string, string>>(Path.Combine(PathService.PortDir(s, id), "options.json"))
+        ?? new Dictionary<string, string>();
 
     public static void SaveOptions(Settings s, string id, Dictionary<string, string> options)
     {
         var dir = PathService.PortDir(s, id);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "options.json"), JsonSerializer.Serialize(options, Opts));
+        WriteAtomic(Path.Combine(dir, "options.json"), JsonSerializer.Serialize(options, Opts));
     }
 
-    public static List<FlagOption> LoadFlagCache(Settings s, string id)
-    {
-        var path = Path.Combine(PathService.PortDir(s, id), "flags.json");        try
-        {
-            if (File.Exists(path))
-                return JsonSerializer.Deserialize<List<FlagOption>>(File.ReadAllText(path), Opts) ?? new List<FlagOption>();
-        }
-        catch { }
-        return new List<FlagOption>();
-    }
+    public static List<FlagOption> LoadFlagCache(Settings s, string id) =>
+        ReadJson<List<FlagOption>>(Path.Combine(PathService.PortDir(s, id), "flags.json"))
+        ?? new List<FlagOption>();
 
     public static void SaveFlagCache(Settings s, string id, List<FlagOption> flags)
     {
         var dir = PathService.PortDir(s, id);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "flags.json"), JsonSerializer.Serialize(flags, Opts));
+        WriteAtomic(Path.Combine(dir, "flags.json"), JsonSerializer.Serialize(flags, Opts));
     }
 
     public static bool FlagCacheExists(Settings s, string id) =>

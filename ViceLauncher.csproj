@@ -11,7 +11,7 @@
     <RootNamespace>ViceLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.5.0</Version>
+    <Version>1.0.0</Version>
     <Product>ViceLauncher</Product>
     <AssemblyTitle>ViceLauncher</AssemblyTitle>
     <Company>ViceLauncher</Company>
@@ -34,6 +34,24 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <!--
+    Shrink the shipped build. Everything removed here is either a debugger/crash-dump helper or a
+    design-time / unused WPF side assembly: none of it is loaded by this app. The .NET runtime and
+    WPF itself stay, because a self-contained WPF app cannot be trimmed.
+  -->
+  <Target Name="PrunePublish" AfterTargets="Publish">
+    <ItemGroup>
+      <PruneFile Include="$(PublishDir)mscordaccore.dll" />
+      <PruneFile Include="$(PublishDir)mscordbi.dll" />
+      <PruneFile Include="$(PublishDir)createdump.exe" />
+      <PruneFile Include="$(PublishDir)Microsoft.DiaSymReader.Native.amd64.dll" />
+      <PruneFile Include="$(PublishDir)System.Windows.Forms.Design.dll" />
+      <PruneFile Include="$(PublishDir)System.Windows.Controls.Ribbon.dll" />
+      <PruneFile Include="$(PublishDir)ReachFramework.dll" />
+    </ItemGroup>
+    <Delete Files="@(PruneFile)" />
+  </Target>
 
 </Project>
 

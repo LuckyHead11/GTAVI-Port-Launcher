@@ -14,6 +14,7 @@ public partial class AppUpdateWindow : Window
     public AppUpdateWindow(AppRelease release)
     {
         InitializeComponent();
+        SourceInitialized += (_, _) => WindowChrome.Apply(this);
         _release = release;
 
         TitleText.Text = "ViceLauncher " + release.Tag + " is available";

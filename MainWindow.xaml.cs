@@ -46,6 +46,15 @@ public partial class MainWindow : Window
     private string? _installingId;
     private Effort? _launchOwner;
     private System.Diagnostics.Process? _currentProcess;
+    private bool _portsChecking;
+    private int _portsChecked;
+    private int _portsOutdated;
+    private int _portsUnknown;
+    private bool _appChecked;
+    private bool _appOutdated;
+    private string? _listNote;
+    private bool _autoUpdating;
+    private ConsoleWindow? _console;
 
     private ProgressBar? _bar;
     private TextBlock? _phaseText;
@@ -57,11 +66,14 @@ public partial class MainWindow : Window
     private Button? _copyLog;
     private bool _logVisible;
     private StackPanel? _optionsHost;
+    private string _sortKey = "fit";
+    private bool _sortDesc = true;
 
     public MainWindow()
     {
         InitializeComponent();
         PortList.ItemsSource = _rows;
+        UpdateSortHeads();
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
@@ -80,22 +92,43 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             await Task.Run(() => { _rig = SystemInfo.Detect(); });
+            DebugLog.Write("system", _rig.GpuName + " · " + _rig.VramGb + " GB VRAM · " + _rig.Cpu
+                                      + " · " + _rig.RamGb + " GB RAM · " + _rig.Os);
+            ApplyCheckTimer();
+            _clockTimer.Start();
+            TrackerText.Text = "";
+            await LoadPortsAsync(_settings.CheckOnStart, notify: true);
+
+            // Scan after the list, not before: the summary line is cosmetic and the game tree can
+            // take seconds on a spinning disk.
             if (!string.IsNullOrWhiteSpace(_settings.GameFolder))
             {
                 var folder = _settings.GameFolder!;
                 _scan = await Task.Run(() => SystemInfo.Scan(folder));
+                if (!_busy && !_running) BuildDetail();
             }
-            if (_settings.AutoCheckHourly) _checkTimer.Start();
-            _clockTimer.Start();
-            TrackerText.Text = "";
-            await LoadPortsAsync(true, notify: true);
         };
+    }
+
+    private void ApplyCheckTimer()
+    {
+        _checkTimer.Stop();
+        if (_settings.CheckIntervalMinutes <= 0) return;
+
+        _checkTimer.Interval = TimeSpan.FromMinutes(Math.Max(5, _settings.CheckIntervalMinutes));
+        _checkTimer.Start();
     }
 
     // ---------------------------------------------------------------- tracker
 
     private async Task LoadPortsAsync(bool force, bool notify)
     {
+        if (_effort is null && _rows.Count == 0)
+        {
+            _listNote = force ? "Checking the tracker…" : "Loading ports…";
+            BuildDetail();
+        }
+
         ShowCheck(true, force ? "Checking the tracker…" : "Loading…");
         try
         {
@@ -116,10 +149,16 @@ public partial class MainWindow : Window
             for (var i = 0; i < ordered.Count; i++)
                 _rows.Add(new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), i == 0 && ordered[i].Fit > 0));
             _restoring = false;
+            ApplySort();
+            LoadPortSizes();
 
             PortCountText.Text = ordered.Count + " playable";
 
             var now = result.FetchedAt ?? DateTime.UtcNow;
+            _listNote = null;
+            DebugLog.Write("tracker", (result.Offline ? "offline" : "online")
+                                       + " · " + result.Top.Count + " efforts · " + ordered.Count + " listed"
+                                       + (string.IsNullOrWhiteSpace(result.Error) ? "" : " · " + result.Error));
             _settings.LastCheckUtc = now.ToString("o");
             var fresh = DetectNewPorts(ordered);
             PortStore.SaveSettings(_settings);
@@ -136,19 +175,121 @@ public partial class MainWindow : Window
             if (pick is not null) PortList.SelectedItem = pick;
             else BuildDetail();
 
-            _ = CheckPortUpdatesAsync();
-            _ = CheckAppUpdateAsync();
+            await CheckPortUpdatesAsync();
+            await CheckAppUpdateAsync();
 
             if (notify) NotifyNewPorts(fresh);
         }
         catch (Exception ex)
         {
             StatusText.Text = "Tracker failed: " + ex.Message;
+            _listNote = "Nothing to list — the tracker could not be read. Press Refresh.";
+            if (_effort is null) BuildDetail();
         }
         finally
         {
             ShowCheck(false, null);
         }
+    }
+
+    private void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string key }) return;
+
+        if (_sortKey == key)
+        {
+            _sortDesc = !_sortDesc;
+        }
+        else
+        {
+            _sortKey = key;
+            _sortDesc = true;
+        }
+
+        ApplySort();
+        DebugLog.Write("app", "sorted ports by " + _sortKey + (_sortDesc ? " desc" : " asc"));
+    }
+
+    private void ApplySort()    {
+        Comparison<PortRow> compare = _sortKey switch
+        {
+            "speed" => (a, b) => a.Effort.Fps.CompareTo(b.Effort.Fps),
+            "graphics" => (a, b) => a.Effort.Render.CompareTo(b.Effort.Render),
+            "progress" => (a, b) => a.Effort.Percent.CompareTo(b.Effort.Percent),
+            _ => (a, b) => a.Effort.Fit.CompareTo(b.Effort.Fit)
+        };
+
+        var items = _rows.ToList();
+        items.Sort((a, b) => _sortDesc ? compare(b, a) : compare(a, b));
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var from = _rows.IndexOf(items[i]);
+            if (from != i) _rows.Move(from, i);
+            items[i].SetRank(i + 1);
+        }
+
+        UpdateSortHeads();
+    }
+
+    private readonly Dictionary<string, long> _portSizes = new();
+
+    private void LoadPortSizes()
+    {
+        foreach (var row in _rows.ToList())
+        {
+            var id = row.Effort.Id;
+            if (!PortStore.PortExists(_settings, id))
+            {
+                row.SetSize(-1);
+                continue;
+            }
+
+            if (_portSizes.TryGetValue(id, out var known))
+            {
+                row.SetSize(known);
+                continue;
+            }
+
+            var dir = PathService.PortDir(_settings, id);
+            _ = Task.Run(() =>
+            {
+                // The game folder is hardlinks, not extra space: count only the port's own files.
+                var bytes = DirSize(Path.Combine(dir, "app"))
+                            + DirSize(Path.Combine(dir, "archive"))
+                            + DirSize(Path.Combine(dir, "logs"));
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _portSizes[id] = bytes;
+                    row.SetSize(bytes);
+                }));
+            });
+        }
+    }
+
+    private static long DirSize(string dir)
+    {
+        long total = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                try { total += new FileInfo(file).Length; } catch { }
+            }
+        }
+        catch { }
+
+        return total;
+    }
+
+    private void UpdateSortHeads()
+    {
+        var arrow = _sortDesc ? " ▾" : " ▴";
+        FitHead.Content = "FIT" + (_sortKey == "fit" ? arrow : "");
+        SpeedHead.Content = "SPEED" + (_sortKey == "speed" ? arrow : "");
+        GraphicsHead.Content = "GRAPHICS" + (_sortKey == "graphics" ? arrow : "");
+        ProgressHead.Content = "PROGRESS" + (_sortKey == "progress" ? arrow : "");
     }
 
     private List<Effort> DetectNewPorts(List<Effort> ordered)
@@ -248,6 +389,8 @@ public partial class MainWindow : Window
 
             _state = PortStore.LoadState(_settings, _effort.Id);
             _recipe = RecipeStore.Load(_effort.Id);
+            DebugLog.Write("app", "selected " + _effort.Id + " · phase=" + _state.Phase
+                                  + " ready=" + _state.IsReady + " canLaunch=" + _state.CanLaunch);
             if (string.IsNullOrWhiteSpace(_recipe.Repo)) _recipe.Repo = _effort.Repo;
 
             RefreshStatePaths(_effort, _recipe, _state);
@@ -320,55 +463,33 @@ public partial class MainWindow : Window
         _copyLog = null;
         _optionsHost = null;
 
-        if (_effort is null || _recipe is null)
+        if (_effort is null)
         {
-            DetailPanel.Children.Add(Muted("Choose a port on the left."));
+            DetailPanel.Children.Add(Muted(_listNote ?? "Choose a port on the left."));
+            return;
+        }
+
+        if (_recipe is null)
+        {
+            DetailPanel.Children.Add(Muted("No install recipe for this port in this build."));
             return;
         }
 
         var e = _effort;
 
-        var head = new DockPanel { LastChildFill = true };
-        var title = new TextBlock { Text = e.Name, Style = (Style)FindResource("H1") };
-        DockPanel.SetDock(title, Dock.Left);
-        head.Children.Add(title);
+        DetailPanel.Children.Add(BuildHeader(e));
 
-        var rank = new TextBlock
-        {
-            Text = $"{e.Rank:00}",
-            Style = (Style)FindResource("Mono"),
-            Foreground = Brush("MutedBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            FontSize = 12
-        };
-        head.Children.Add(rank);
-        DetailPanel.Children.Add(head);
+        if (!RecipeStore.HasRecipe(e.Id))
+            DetailPanel.Children.Add(BuildUnsupportedNotice());
 
-        var badges = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        badges.Children.Add(Chip(e.Gpu.Length > 0 ? string.Join(" / ", e.Gpu) : "any GPU"));
-        if (!string.IsNullOrWhiteSpace(e.Approach)) badges.Children.Add(Chip(e.Approach));
-        badges.Children.Add(Chip($"{e.Stars} ★"));
-        badges.Children.Add(Chip(e.Repo));
-        DetailPanel.Children.Add(badges);
+        DetailPanel.Children.Add(BuildActions());
+        DetailPanel.Children.Add(BuildProgress());
+        DetailPanel.Children.Add(BuildStatusBand(e));
 
-        DetailPanel.Children.Add(VerdictCard(e));
+        if (_row is { NeedsUpdate: true }) DetailPanel.Children.Add(BuildUpdateBox());
 
-        DetailPanel.Children.Add(new TextBlock
-        {
-            Text = e.Summary,
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 660,
-            Margin = new Thickness(0, 16, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left
-        });
+        DetailPanel.Children.Add(BuildBody(e));
 
-        Section("PROS", e.Highlights.Take(4).ToArray(), Brush("TextBrush"));
-        Section("CONS", e.Blockers.Take(4).ToArray(), Brush("MutedBrush"));
-
-        DetailPanel.Children.Add(new Border { Style = (Style)FindResource("Divider") });
-
-        BuildSetupBlock();
         DetailPanel.Children.Add(new Border { Style = (Style)FindResource("Divider") });
         BuildOptionsBlock();
 
@@ -378,132 +499,569 @@ public partial class MainWindow : Window
             {
                 Text = _recipe.Notes,
                 Style = (Style)FindResource("Meta"),
-                MaxWidth = 660,
-                Margin = new Thickness(0, 14, 0, 0),
+                MaxWidth = 720,
+                Margin = new Thickness(0, 10, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Left
             });
         }
 
+        DetailPanel.Children.Add(BuildLog());
+
         UpdateActions();
         UpdateProgress(null);
         RefreshLogBox();
+        DetailScroll.ScrollToTop();
     }
 
-    private UIElement VerdictCard(Effort e)
+    private UIElement BuildBody(Effort e)
     {
-        var card = new Border
+        var grid = new Grid
         {
-            Background = Brush("PanelBrush"),
-            BorderBrush = Brush("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(16, 14, 16, 14),
-            Margin = new Thickness(0, 16, 0, 0),
-            MaxWidth = 660,
-            HorizontalAlignment = HorizontalAlignment.Left
+            MaxWidth = 1080,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 2, 0, 0)
         };
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
 
-        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
-        var hasBuild = e.Fps > 0;
-
-        left.Children.Add(new TextBlock
-        {
-            Text = hasBuild ? e.Fit.ToString() : "–",
-            FontSize = 30,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = hasBuild ? Brush("AccentBrush") : Brush("MutedBrush"),
-            LineHeight = 32
-        });
-        left.Children.Add(new TextBlock
-        {
-            Text = hasBuild ? "fit / 100" : "no build",
-            Style = (Style)FindResource("Meta"),
-            FontSize = 10,
-            Margin = new Thickness(0, -2, 0, 0)
-        });
-        left.Children.Add(new TextBlock
-        {
-            Text = Score.FitLabel(e.Fit),
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = hasBuild ? Brush("TextBrush") : Brush("MutedBrush"),
-            Margin = new Thickness(0, 5, 0, 0),
-            MaxWidth = 92,
-            TextWrapping = TextWrapping.Wrap
-        });
+        var left = new StackPanel();
+        left.Children.Add(BuildAbout(e));
+        left.Children.Add(BuildProsCons(e));
         grid.Children.Add(left);
 
-        var right = new StackPanel();
-        Grid.SetColumn(right, 2);
-        right.Children.Add(new TextBlock
+        var side = BuildSideCard();
+        Grid.SetColumn(side, 2);
+        grid.Children.Add(side);
+
+        return grid;
+    }
+
+    private UIElement BuildHeader(Effort e)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        row.Children.Add(new TextBlock { Text = e.Name, Style = (Style)FindResource("H1"), FontSize = 24 });
+
+        var rank = new TextBlock
         {
-            Text = "ON YOUR RIG",
-            Style = (Style)FindResource("H2"),
-            Margin = new Thickness(0, 0, 0, 3)
-        });
-        right.Children.Add(new TextBlock
+            Text = _row?.Rank ?? e.Rank.ToString("00"),
+            Style = (Style)FindResource("Mono"),
+            Foreground = Brush("MutedBrush"),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        Grid.SetColumn(rank, 1);
+        row.Children.Add(rank);
+        stack.Children.Add(row);
+
+        var meta = new List<string>
         {
-            Text = Score.FitReason(e, _rig, e.Fit),
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            MaxWidth = 470,
+            e.Gpu.Length > 0 ? string.Join("/", e.Gpu) : "any GPU"
+        };
+        if (!string.IsNullOrWhiteSpace(e.Approach)) meta.Add(e.Approach);
+        meta.Add($"{e.Stars} ★");
+        meta.Add(e.Repo);
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = string.Join("   ·   ", meta),
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 7, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 900,
             HorizontalAlignment = HorizontalAlignment.Left
         });
+
+        return stack;
+    }
+
+    private UIElement BuildActions()
+    {
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+
+        _primary = new Button
+        {
+            Style = (Style)FindResource("Primary"),
+            MinWidth = 138,
+            Padding = new Thickness(24, 10, 24, 10),
+            FontSize = 13.5
+        };
+        _primary.Click += Primary_Click;
+        row.Children.Add(_primary);
+
+        _cancel = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Cancel",
+            Margin = new Thickness(8, 0, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        _cancel.Click += (_, _) => _installCts?.Cancel();
+        row.Children.Add(_cancel);
+
+        var open = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Open folder",
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        open.Click += (_, _) => OpenPath(PathService.PortDir(_settings, _effort!.Id));
+        row.Children.Add(open);
+
+        _uninstall = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Uninstall",
+            Margin = new Thickness(8, 0, 0, 0),
+            Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
+        };
+        _uninstall.Click += Uninstall_Click;
+        row.Children.Add(_uninstall);
+
+        var repo = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Repository",
+            Margin = new Thickness(4, 0, 0, 0)
+        };
+        repo.Click += (_, _) => OpenPath("https://github.com/" + (_effort?.Repo ?? ""));
+        row.Children.Add(repo);
+
+        _logToggle = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Log",
+            Margin = new Thickness(4, 0, 0, 0),
+            IsEnabled = false
+        };
+        _logToggle.Click += (_, _) =>
+        {
+            _logVisible = !_logVisible;
+            RefreshLogBox();
+        };
+        row.Children.Add(_logToggle);
+
+        return row;
+    }
+
+    private UIElement BuildStatusBand(Effort e)
+    {
+        var hasBuild = e.Fps > 0;
+
+        var grid = new Grid();
+        for (var i = 0; i < 4; i++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        grid.Children.Add(BandCell("FIT FOR THIS PC", hasBuild ? e.Fit.ToString() : "–",
+            hasBuild ? Score.FitLabel(e.Fit) : "no playable build", hasBuild, true));
 
         var bar = new ProgressBar
         {
             Style = (Style)FindResource("Bar"),
-            Height = 5,
+            Height = 4,
             Minimum = 0,
             Maximum = 100,
             Value = e.Percent,
-            Margin = new Thickness(0, 12, 0, 0),
-            MaxWidth = 470,
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            Margin = new Thickness(0, 6, 0, 4),
+            Width = 200,
+            HorizontalAlignment = HorizontalAlignment.Left
         };
-        right.Children.Add(bar);
+        var progress = BandCell("PROGRESS", $"{e.Percent:0.#}%", "to a finished port", true, false, bar);
+        Grid.SetColumn(progress, 1);
+        grid.Children.Add(progress);
 
-        var facts = new List<string> { $"{e.Percent:0.#}% to a finished port" };
-        if (e.Fps > 0) facts.Add($"{e.Fps:0} fps");
-        facts.Add(Score.RenderLabel(e.Render).ToLowerInvariant());
-        if (e.Story > 0) facts.Add(Score.StoryLabel(e.Story).ToLowerInvariant());
+        var speed = BandCell("SPEED", hasBuild ? $"{e.Fps:0} fps" : "–",
+            hasBuild ? "on the test rig" : "no playable build", hasBuild, false);
+        Grid.SetColumn(speed, 2);
+        grid.Children.Add(speed);
 
-        right.Children.Add(new TextBlock
+        var graphics = BandCell("GRAPHICS", hasBuild && e.Render > 0 ? $"{e.Render * 100:0}%" : "–",
+            hasBuild ? Score.RenderLabel(e.Render) : "no playable build", hasBuild, false);
+        Grid.SetColumn(graphics, 3);
+        grid.Children.Add(graphics);
+
+        var stack = new StackPanel();
+        stack.Children.Add(grid);
+        stack.Children.Add(new TextBlock
         {
-            Text = string.Join(" · ", facts),
+            Text = Score.FitReason(e, _rig, e.Fit),
             Style = (Style)FindResource("Meta"),
-            FontSize = 11,
-            Margin = new Thickness(0, 6, 0, 0),
-            MaxWidth = 470,
+            FontSize = 11.5,
+            Margin = new Thickness(0, 10, 0, 0),
+            MaxWidth = 900,
             HorizontalAlignment = HorizontalAlignment.Left
         });
 
-        grid.Children.Add(right);
-        card.Child = grid;
-        return card;
+        return new Border
+        {
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 1),
+            Padding = new Thickness(0, 14, 0, 14),
+            Margin = new Thickness(0, 0, 0, 16),
+            Child = stack
+        };
     }
 
-    private void Section(string header, string[] lines, Brush foreground)
+    private Border BandCell(string label, string value, string sub, bool strong, bool first, UIElement? extra = null)
     {
-        if (lines.Length == 0) return;
-
-        var host = new StackPanel
+        var stack = new StackPanel();
+        stack.Children.Add(FieldLabel(label));
+        stack.Children.Add(new TextBlock
         {
-            Margin = new Thickness(0, 16, 0, 0),
-            MaxWidth = 660,
+            Text = value,
+            FontSize = 26,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = strong ? Brush("TextBrush") : Brush("MutedBrush"),
+            LineHeight = 30
+        });
+
+        if (extra is not null) stack.Children.Add(extra);
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = sub,
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+
+        return new Border
+        {
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(first ? 0 : 1, 0, 0, 0),
+            Padding = new Thickness(first ? 0 : 18, 0, 18, 0),
+            Child = stack
+        };
+    }
+
+    private UIElement BuildUpdateBox()
+    {
+        var box = new Border
+        {
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("WarnBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 16),
+            MaxWidth = 900,
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        host.Children.Add(new TextBlock { Text = header, Style = (Style)FindResource("H2") });
 
-        foreach (var line in lines)
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
         {
-            var grid = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            Text = "An update is available",
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = "installed "
+                   + (string.IsNullOrWhiteSpace(_state.InstalledRef) ? "an older release" : UpdateChecker.Short(_state.InstalledRef))
+                   + " · latest " + UpdateChecker.Short(_row?.LatestRef),
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11.5,
+            Margin = new Thickness(0, 3, 0, 10)
+        });
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        var open = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Open release",
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        open.Click += (_, _) => OpenPath(_row?.UpdateUrl ?? "https://github.com/" + _effort?.Repo);
+        buttons.Children.Add(open);
+
+        var go = new Button
+        {
+            Style = (Style)FindResource("Primary"),
+            Content = "Update now",
+            Padding = new Thickness(18, 7, 18, 7)
+        };
+        go.Click += UpdateNow_Click;
+        buttons.Children.Add(go);
+
+        stack.Children.Add(buttons);
+        box.Child = stack;
+        return box;
+    }
+
+    private UIElement BuildUnsupportedNotice()
+    {
+        var icon = new Grid
+        {
+            Width = 18,
+            Height = 17,
+            Margin = new Thickness(0, 1, 12, 0),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        icon.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M9,0 L18,17 L0,17 Z"),
+            Fill = Brush("WarnBrush"),
+            Stretch = Stretch.Fill
+        });
+        icon.Children.Add(new TextBlock
+        {
+            Text = "!",
+            FontSize = 11.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = Brush("WindowBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 2)
+        });
+
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock
+        {
+            Text = "This port has not been officially supported by this Launcher",
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = "Expect issues and wait for an update.",
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11.5,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+
+        var row = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        row.Children.Add(icon);
+        row.Children.Add(text);
+
+        return new Border
+        {
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("WarnBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(14, 11, 14, 11),
+            Margin = new Thickness(0, 0, 0, 14),
+            MaxWidth = 720,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = row
+        };
+    }
+
+    private UIElement BuildProgress()
+    {
+        _bar = new ProgressBar
+        {
+            Style = (Style)FindResource("Bar"),
+            Height = 6,
+            Visibility = Visibility.Collapsed
+        };
+
+        _phaseText = new TextBlock
+        {
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 6, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        // One 720-wide column for both, so the caption is centred on the bar rather than the window.
+        var stack = new StackPanel
+        {
+            Width = 720,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        stack.Children.Add(_bar);
+        stack.Children.Add(_phaseText);
+        return stack;
+    }
+
+    private UIElement BuildSideCard()
+    {
+        var stack = new StackPanel();
+
+        var folder = _settings.GameFolder;
+        stack.Children.Add(FieldLabel("GAME FOLDER"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(folder) ? "not set — open Settings and pick it" : folder,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 10.5,
+            Foreground = Brush(string.IsNullOrWhiteSpace(folder) ? "WarnBrush" : "MutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 2)
+        });
+
+        if (_scan is not null && _scan.LooksLikeGame)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{_scan.FileCount} files · {_scan.TotalBytes / 1024.0 / 1024 / 1024:0} GB",
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5
+            });
+        }
+
+        stack.Children.Add(SideDivider());
+
+        stack.Children.Add(FieldLabel("UPDATES"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = UpdateText(),
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11.5
+        });
+
+        stack.Children.Add(SideDivider());
+
+        stack.Children.Add(FieldLabel("STATE"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = StateText(),
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11.5
+        });
+
+        return new Border
+        {
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(14, 12, 14, 12),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = stack
+        };
+    }
+
+    private Border SideDivider() => new()
+    {
+        Height = 1,
+        Margin = new Thickness(0, 12, 0, 10),
+        Background = Brush("LineBrush")
+    };
+
+    private string UpdateText()
+    {
+        if (_row is null) return "No update information yet.";
+
+        return _row.UpdateStatus switch
+        {
+            PortRow.UpdateState.Checking => "Checking this port's repository…",
+            PortRow.UpdateState.Current => string.IsNullOrWhiteSpace(_row.VersionDetail)
+                ? "Up to date · checked just now"
+                : $"{_row.VersionDetail} · checked just now",
+            PortRow.UpdateState.Available => "A newer build is available above.",
+            _ => string.IsNullOrWhiteSpace(_row.VersionDetail)
+                ? "Not checked yet."
+                : _row.VersionDetail
+        };
+    }
+
+    private string StateText()
+    {
+        var line = _state.Phase switch
+        {
+            "NotInstalled" => "Not installed",
+            "Ready" => "Ready to launch",
+            "Running" => "Running",
+            "Stopped" => "Stopped",
+            "Failed" => "Last install failed",
+            "Cancelled" => "Install cancelled",
+            _ => _state.Phase
+        };
+
+        if (_state.InstalledAt is DateTime at)
+            line += " · installed " + Ago(at.ToUniversalTime());
+
+        if (!string.IsNullOrWhiteSpace(_state.InstalledRef))
+            line += Environment.NewLine + UpdateChecker.Short(_state.InstalledRef);
+
+        return line;
+    }
+
+    private UIElement BuildLog()
+    {
+        _logBox = new TextBox
+        {
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 11,
+            Height = 168,
+            MaxWidth = 1080,
+            Margin = new Thickness(0, 14, 0, 0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Visibility = _logVisible ? Visibility.Visible : Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        return _logBox;
+    }
+
+    private UIElement BuildAbout(Effort e)
+    {
+        var stack = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+
+        stack.Children.Add(new TextBlock { Text = "ABOUT THIS BUILD", Style = (Style)FindResource("H2") });
+        stack.Children.Add(new TextBlock
+        {
+            Text = e.Summary,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12.5,
+            LineHeight = 19,
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+
+        return stack;
+    }
+
+    private UIElement BuildProsCons(Effort e)
+    {
+        var grid = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 18, 0, 0)
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        grid.Children.Add(BuildList("WORKS", e.Highlights, Brush("TextBrush")));
+
+        var cons = BuildList("LIMITS", e.Blockers, Brush("TextBrush"));
+        Grid.SetColumn(cons, 2);
+        grid.Children.Add(cons);
+
+        return grid;
+    }
+
+    private UIElement BuildList(string header, string[] lines, Brush foreground)
+    {
+        var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
+        stack.Children.Add(new TextBlock { Text = header, Style = (Style)FindResource("H2") });
+
+        foreach (var line in lines.Take(4))
+        {
+            var grid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             grid.Children.Add(new TextBlock
@@ -517,272 +1075,34 @@ public partial class MainWindow : Window
             {
                 Text = line,
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 12.5,
+                FontSize = 12,
+                LineHeight = 18,
                 Foreground = foreground
             };
             Grid.SetColumn(body, 1);
             grid.Children.Add(body);
-            host.Children.Add(grid);
+            stack.Children.Add(grid);
         }
 
-        DetailPanel.Children.Add(host);
+        if (lines.Length > 4)
+            stack.Children.Add(new TextBlock
+            {
+                Text = "+" + (lines.Length - 4) + " more",
+                Style = (Style)FindResource("Meta"),
+                Margin = new Thickness(12, 0, 0, 0)
+            });
+
+        return stack;
     }
 
-    private void BuildSetupBlock()
+    private TextBlock FieldLabel(string text) => new()
     {
-        DetailPanel.Children.Add(new TextBlock
-        {
-            Text = _state.IsReady ? "SETUP · INSTALLED" : "SETUP",
-            Style = (Style)FindResource("H2")
-        });
-
-        var folder = _settings.GameFolder;
-        var path = new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(folder) ? "No game folder yet — open Settings and point it at your GTA VI folder." : folder,
-            Style = (Style)FindResource("Mono"),
-            Foreground = Brush(string.IsNullOrWhiteSpace(folder) ? "WarnBrush" : "MutedBrush"),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 660,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 0, 0, 4)
-        };
-        DetailPanel.Children.Add(path);
-
-        if (_scan is not null && _scan.LooksLikeGame)
-        {
-            DetailPanel.Children.Add(new TextBlock
-            {
-                Text = "found " + _scan.Summary,
-                Style = (Style)FindResource("Meta"),
-                FontSize = 11,
-                Margin = new Thickness(0, 0, 0, 10)
-            });
-        }
-        else
-        {
-            path.Margin = new Thickness(0, 0, 0, 12);
-        }
-
-        if (_row is { NeedsUpdate: true })
-        {
-            var box = new Border
-            {
-                Background = Brush("PanelBrush"),
-                BorderBrush = Brush("WarnBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(12, 10, 12, 10),
-                Margin = new Thickness(0, 2, 0, 12),
-                MaxWidth = 660,
-                HorizontalAlignment = HorizontalAlignment.Left
-            };
-
-            var stack = new StackPanel();
-            stack.Children.Add(new TextBlock
-            {
-                Text = "Update available",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold
-            });
-            stack.Children.Add(new TextBlock
-            {
-                Text = "installed "
-                       + (string.IsNullOrWhiteSpace(_state.InstalledRef) ? "an older release" : UpdateChecker.Short(_state.InstalledRef))
-                       + " · latest " + UpdateChecker.Short(_row.LatestRef),
-                Style = (Style)FindResource("Meta"),
-                FontSize = 11.5,
-                Margin = new Thickness(0, 3, 0, 8)
-            });
-
-            var updateButtons = new StackPanel { Orientation = Orientation.Horizontal };
-            var openRelease = new Button
-            {
-                Style = (Style)FindResource("Secondary"),
-                Content = "Open release",
-                Margin = new Thickness(0, 0, 8, 0)
-            };
-            openRelease.Click += (_, _) => OpenPath(_row?.UpdateUrl ?? "https://github.com/" + _effort?.Repo);
-            updateButtons.Children.Add(openRelease);
-
-            var go = new Button
-            {
-                Style = (Style)FindResource("Primary"),
-                Content = "Update now",
-                Padding = new Thickness(16, 6, 16, 6)
-            };
-            go.Click += UpdateNow_Click;
-            updateButtons.Children.Add(go);
-
-            stack.Children.Add(updateButtons);
-            box.Child = stack;
-            DetailPanel.Children.Add(box);
-        }
-
-        var toolchain = _recipe is not null && _recipe.Prep.Type is "cargo" or "setup-cmd"
-            ? Toolchain.MissingReason(true)
-            : null;
-        if (toolchain is not null)
-        {
-            var warn = new Border
-            {
-                Background = Brush("PanelBrush"),
-                BorderBrush = Brush("WarnBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(12, 10, 12, 10),
-                Margin = new Thickness(0, 2, 0, 12),
-                MaxWidth = 660,
-                HorizontalAlignment = HorizontalAlignment.Left
-            };
-
-            var warnStack = new StackPanel();
-            warnStack.Children.Add(new TextBlock
-            {
-                Text = "This port builds from source, and this PC is missing part of the toolchain.",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap
-            });
-            warnStack.Children.Add(new TextBlock
-            {
-                Text = toolchain,
-                Style = (Style)FindResource("Meta"),
-                FontSize = 11.5,
-                Margin = new Thickness(0, 4, 0, 8),
-                MaxWidth = 620,
-                HorizontalAlignment = HorizontalAlignment.Left
-            });
-
-            var fix = new Button
-            {
-                Style = (Style)FindResource("Secondary"),
-                Content = Toolchain.HasCargo ? "Install C++ build tools" : "Install Rust",
-                HorizontalAlignment = HorizontalAlignment.Left
-            };
-            fix.Click += InstallToolchain_Click;
-            warnStack.Children.Add(fix);
-
-            warn.Child = warnStack;
-            DetailPanel.Children.Add(warn);
-        }
-        else if (_recipe is not null && _recipe.Prep.Type is "cargo" or "setup-cmd" && Toolchain.UsesGnu)
-        {
-            DetailPanel.Children.Add(new TextBlock
-            {
-                Text = "No C++ workload found, so this builds with Rust's GNU toolchain instead — no admin needed. The first build downloads it once.",
-                Style = (Style)FindResource("Meta"),
-                FontSize = 11,
-                MaxWidth = 640,
-                Margin = new Thickness(0, 0, 0, 12),
-                HorizontalAlignment = HorizontalAlignment.Left
-            });
-        }
-
-        _bar = new ProgressBar
-        {
-            Style = (Style)FindResource("Bar"),
-            Height = 6,
-            Visibility = Visibility.Collapsed
-        };
-        DetailPanel.Children.Add(new Border
-        {
-            Child = _bar,
-            MaxWidth = 660,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Margin = new Thickness(0, 2, 0, 0)
-        });
-
-        _phaseText = new TextBlock
-        {
-            Style = (Style)FindResource("Meta"),
-            Margin = new Thickness(0, 7, 0, 0),
-            MaxWidth = 660,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        DetailPanel.Children.Add(_phaseText);
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 14, 0, 0)
-        };
-
-        _primary = new Button { Style = (Style)FindResource("Primary") };
-        _primary.Click += Primary_Click;
-        buttons.Children.Add(_primary);
-
-        _cancel = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Cancel",
-            Margin = new Thickness(8, 0, 0, 0),
-            Visibility = Visibility.Collapsed
-        };
-        _cancel.Click += (_, _) => _installCts?.Cancel();
-        buttons.Children.Add(_cancel);
-
-        var open = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Open folder",
-            Margin = new Thickness(8, 0, 0, 0)
-        };
-        open.Click += (_, _) => OpenPath(PathService.PortDir(_settings, _effort!.Id));
-        buttons.Children.Add(open);
-
-        _uninstall = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Uninstall",
-            Margin = new Thickness(8, 0, 0, 0),
-            Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
-        };
-        _uninstall.Click += Uninstall_Click;
-        buttons.Children.Add(_uninstall);
-
-        var repo = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Repository",
-            Margin = new Thickness(8, 0, 0, 0)
-        };
-        repo.Click += (_, _) => OpenPath("https://github.com/" + (_effort?.Repo ?? ""));
-        buttons.Children.Add(repo);
-
-        _logToggle = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Log",
-            Margin = new Thickness(8, 0, 0, 0),
-            IsEnabled = false
-        };
-        _logToggle.Click += (_, _) =>
-        {
-            _logVisible = !_logVisible;
-            RefreshLogBox();
-        };
-        buttons.Children.Add(_logToggle);
-
-        DetailPanel.Children.Add(buttons);
-
-        _logBox = new TextBox
-        {
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.NoWrap,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 11,
-            Height = 168,
-            Margin = new Thickness(0, 14, 0, 0),
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Visibility = Visibility.Collapsed,
-            MaxWidth = 660,
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
-        DetailPanel.Children.Add(_logBox);
-    }
+        Text = text,
+        FontSize = 10.5,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = Brush("MutedBrush"),
+        Margin = new Thickness(0, 0, 0, 4)
+    };
 
     private void BuildOptionsBlock()
     {
@@ -811,7 +1131,7 @@ public partial class MainWindow : Window
         header.Children.Add(copyLog);
         DetailPanel.Children.Add(header);
 
-        _optionsHost = new StackPanel { Margin = new Thickness(0, 4, 0, 0), MaxWidth = 660, HorizontalAlignment = HorizontalAlignment.Left };
+        _optionsHost = new StackPanel { Margin = new Thickness(0, 4, 0, 0), MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left };
         DetailPanel.Children.Add(_optionsHost);
 
         if (_flags.Count == 0)
@@ -904,10 +1224,7 @@ public partial class MainWindow : Window
 
         if (_running)
         {
-            _runCts?.Cancel();
-            // Cancel stops the wait; killing the tree here makes Stop immediate and total even if the
-            // child ignores the token (or the launcher is closing at the same time).
-            try { _currentProcess?.Kill(true); } catch { }
+            StopCurrentProcess();
             return;
         }
 
@@ -924,6 +1241,8 @@ public partial class MainWindow : Window
 
     private async Task InstallAsync()
     {
+        if (_busy) return;
+
         var effort = _effort;
         var recipe = _recipe;
         var row = _row;
@@ -970,7 +1289,7 @@ public partial class MainWindow : Window
                 UpdateProgress(new InstallProgress(Phase.Ready, 100, "Installed · " + Ago(state.InstalledAt ?? DateTime.UtcNow)));
                 StatusText.Text = effort.Name + " is installed.";
                 if (_uninstall is not null) _uninstall.Visibility = Visibility.Visible;
-                row?.SetUpdate(false, null, null);
+                row?.SetUnknown();
                 _ = CheckPortUpdatesAsync();
             }
             else
@@ -1005,6 +1324,7 @@ public partial class MainWindow : Window
                 _state = state;
                 UpdateProgress(new InstallProgress(Phase.Failed, null, ex.Message));
                 StatusText.Text = "Install failed: " + ex.Message;
+                OfferIssue("Install failed", effort, ex.Message);
             }
         }
         finally
@@ -1014,43 +1334,77 @@ public partial class MainWindow : Window
             _installCts?.Dispose();
             _installCts = null;
             SaveInstallLog(effort);
+            _portSizes.Remove(effort.Id);
+            LoadPortSizes();
             if (ReferenceEquals(_effort, effort)) UpdateActions();
         }
     }
 
     private async Task CheckPortUpdatesAsync()
     {
-        using var gate = new System.Threading.SemaphoreSlim(3);
         var rows = _rows.ToList();
 
-        var checks = rows.Select(async row =>
+        var installed = new List<PortRow>();
+        foreach (var row in rows)
+        {
+            var state = PortStore.LoadState(_settings, row.Effort.Id);
+            if (state.IsReady || state.CanLaunch) installed.Add(row);
+            else row.SetUnknown();
+        }
+
+        _portsChecked = 0;
+        _portsOutdated = 0;
+        _portsUnknown = 0;
+
+        if (installed.Count == 0)
+        {
+            UpdateSummary();
+            return;
+        }
+
+        foreach (var row in installed) row.SetChecking();
+
+        _portsChecking = true;
+        ShowCheck(true, $"Checking {installed.Count} installed ports…");
+        StatusText.Text = $"Checking {installed.Count} installed ports for updates…";
+
+        using var gate = new System.Threading.SemaphoreSlim(3);
+
+        var checks = installed.Select(async row =>
         {
             await gate.WaitAsync();
             try
             {
                 var state = PortStore.LoadState(_settings, row.Effort.Id);
-                if (!state.IsReady)
+                var recipe = RecipeStore.Load(row.Effort.Id);
+                if (string.IsNullOrWhiteSpace(recipe.Repo))
                 {
-                    await Dispatcher.InvokeAsync(() => row.SetUpdate(false, null, null));
+                    await Dispatcher.InvokeAsync(() => { row.SetUnknown(); _portsChecked++; _portsUnknown++; });
                     return;
                 }
 
-                var recipe = RecipeStore.Load(row.Effort.Id);
-                if (string.IsNullOrWhiteSpace(recipe.Repo)) return;
-
                 var status = await UpdateChecker.CheckAsync(row.Effort, recipe, state,
                     PathService.PortDir(_settings, row.Effort.Id), CancellationToken.None);
-                if (status is null) return;
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    row.SetUpdate(status.Available, status.Url, status.LatestRef);
+                    if (status is null) row.SetUnknown();
+                    else row.SetUpdate(status.Available, status.Url, status.LatestRef, status.VersionLine, status.VersionDetail);
+
+                    DebugLog.Write("updates", row.Effort.Id + ": " + (status is null
+                        ? "could not check"
+                        : (status.Available ? "behind · " : "current · ") + status.VersionLine));
+
+                    if (status is null) _portsUnknown++;
+                    else if (status.Available) _portsOutdated++;
+                    _portsChecked++;
+
                     if (ReferenceEquals(_effort, row.Effort)) BuildDetail();
                 });
             }
             catch
             {
-                // an update check is allowed to fail quietly
+                await Dispatcher.InvokeAsync(() => { row.SetUnknown(); _portsChecked++; _portsUnknown++; });
             }
             finally
             {
@@ -1059,34 +1413,143 @@ public partial class MainWindow : Window
         });
 
         await Task.WhenAll(checks);
+
+        _portsChecking = false;
+        ShowCheck(false, null);
+        UpdateSummary();
+        DebugLog.Write("updates", "ports: checked=" + _portsChecked + " behind=" + _portsOutdated
+                                  + " unknown=" + _portsUnknown);
+
+        if (_settings.AutoUpdatePorts) await AutoUpdatePortsAsync();
+    }
+
+    private async Task AutoUpdatePortsAsync()
+    {
+        if (_autoUpdating || _busy || _running) return;
+
+        var outdated = _rows.Where(r => r.NeedsUpdate).ToList();
+        if (outdated.Count == 0) return;
+
+        _autoUpdating = true;
+        try
+        {
+            foreach (var row in outdated)
+            {
+                if (_busy || _running) break;
+
+                StatusText.Text = "Updating " + row.Name + " automatically…";
+                PortList.SelectedItem = row;
+                await Task.Delay(150);
+                await InstallAsync();
+            }
+        }
+        finally
+        {
+            _autoUpdating = false;
+        }
+    }
+
+    private void UpdateSummary()
+    {
+        if (_portsChecking) return;
+
+        var parts = new List<string>();
+        if (_portsChecked > 0)
+        {
+            if (_portsOutdated > 0)
+                parts.Add($"{_portsOutdated} of {_portsChecked} installed ports need an update");
+            else if (_portsUnknown > 0)
+                parts.Add($"{_portsChecked - _portsUnknown} ports up to date, {_portsUnknown} could not be checked");
+            else
+                parts.Add($"all {_portsChecked} installed ports up to date");
+        }
+
+        if (_appChecked)
+            parts.Add(_appOutdated ? "app update available" : "app up to date");
+
+        if (parts.Count == 0) return;
+
+        var text = string.Join(" · ", parts) + " · checked just now";
+        StatusText.Text = char.ToUpperInvariant(text[0]) + text[1..];
     }
 
     private async Task CheckAppUpdateAsync()
     {
-        if (_appRelease is not null) return;
+        if (_appRelease is not null)
+        {
+            _appChecked = true;
+            _appOutdated = true;
+            UpdateSummary();
+            return;
+        }
 
         try
         {
             var release = await AppUpdater.LatestAsync(CancellationToken.None);
-            if (release is null) return;
+            _appChecked = true;
 
+            if (release is null)
+            {
+                _appOutdated = false;
+                DebugLog.Write("updates", "app: up to date");
+                UpdateSummary();
+                return;
+            }
+
+            _appOutdated = true;
             _appRelease = release;
+            DebugLog.Write("updates", "app: " + release.Tag + " available (" + release.AssetName + ")");
             Dispatcher.Invoke(() =>
             {
                 AppUpdateButton.Content = "Update · " + release.Tag;
-                AppUpdateButton.Visibility = Visibility.Visible;
-                StatusText.Text = "ViceLauncher " + release.Tag + " is available.";
+                // A portable copy would install a second app beside itself; only the installed one updates.
+                AppUpdateButton.Visibility = IsInstalledCopy() ? Visibility.Visible : Visibility.Collapsed;
+                UpdateSummary();
             });
+
+            if (_settings.AutoUpdateApp && IsInstalledCopy() && !_busy && !_running)
+            {
+                try
+                {
+                    AppendLog("Installing ViceLauncher " + release.Tag + " automatically…");
+                    var setup = await AppUpdater.DownloadAsync(release, null, CancellationToken.None);
+                    AppUpdater.ApplyAndRestart(setup);
+                    Application.Current.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("Automatic update failed: " + ex.Message);
+                }
+            }
         }
         catch
         {
-            // no update feed reachable: the app still works
+            _appChecked = true;
+            DebugLog.Write("updates", "app: could not check");
+            UpdateSummary();
         }
+    }
+
+    private static bool IsInstalledCopy()
+    {
+        var exe = Environment.ProcessPath;
+        var installDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs", "ViceLauncher");
+        return exe is not null && exe.StartsWith(installDir, StringComparison.OrdinalIgnoreCase);
     }
 
     private void AppUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_appRelease is null) return;
+
+        if (_running)
+        {
+            MessageBox.Show(this,
+                "Stop the port first: updating ViceLauncher restarts it, which would close the game.",
+                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
 
         var dialog = new AppUpdateWindow(_appRelease) { Owner = this };
         dialog.ShowDialog();
@@ -1144,6 +1607,12 @@ public partial class MainWindow : Window
     {
         if (_effort is null) return;
 
+        if (_busy || _running)
+        {
+            StatusText.Text = "Stop the port first, then uninstall it.";
+            return;
+        }
+
         var answer = MessageBox.Show(this,
             $"Remove {_effort.Name} from this PC?\n\nThis deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
             "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
@@ -1152,18 +1621,32 @@ public partial class MainWindow : Window
         try
         {
             var dir = PathService.PortDir(_settings, _effort.Id);
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+            {
+                // git marks pack files read-only, and one of those makes the delete fail halfway
+                // through, leaving a port that looks uninstalled but is not.
+                FsUtil.DeleteTree(dir);
+            }
 
             _state = new PortState();
-            PortStore.SaveState(_settings, _effort.Id, _state);
             _row?.Update(_state, _effort);
+            _row?.SetUnknown();
+            _portSizes.Remove(_effort.Id);
+            LoadPortSizes();
             _log.Clear();
             _logVisible = false;
-            StatusText.Text = _effort.Name + " uninstalled.";
+
+            var gone = !Directory.Exists(dir);
+            DebugLog.Write("app", "uninstall " + _effort.Id + " · " + dir + " removed=" + gone);
+            StatusText.Text = gone
+                ? _effort.Name + " uninstalled — its folder, links and downloads are gone."
+                : _effort.Name + " is partly removed — some files in " + dir + " were in use.";
+
             BuildDetail();
         }
         catch (Exception ex)
         {
+            DebugLog.Write("error", "uninstall: " + ex);
             MessageBox.Show(this, "Could not remove it: " + ex.Message, "ViceLauncher",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -1173,27 +1656,23 @@ public partial class MainWindow : Window
     {
         var effort = _effort;
         var recipe = _recipe;
-        var state = _state;
         if (effort is null || recipe is null) return;
 
         try
         {
             var readme = await FlagScanner.FetchReadmeAsync(recipe, CancellationToken.None);
-            var exe = state.Exe is not null && File.Exists(state.Exe) ? state.Exe : null;
-            var scanned = await FlagScanner.ScanAsync(recipe, readme, exe, CancellationToken.None);
 
             if (!ReferenceEquals(_effort, effort) || !ReferenceEquals(_recipe, recipe)) return;
 
-            // No README and no exe output: keep the list we already had rather than shrink to the recipe.
-            if (string.IsNullOrWhiteSpace(readme) && exe is null)
+            // No README: keep the list we already had rather than shrink to the recipe.
+            if (string.IsNullOrWhiteSpace(readme))
             {
                 if (!PortStore.FlagCacheExists(_settings, effort.Id))
                     PortStore.SaveFlagCache(_settings, effort.Id, recipe.Flags);
                 return;
             }
 
-            // Only the recipe and a fresh scan: merging the old cache back in would keep retired flags forever.
-            var merged = FlagScanner.Merge(recipe.Flags, scanned);
+            var merged = FlagScanner.Scan(recipe, readme);
             _flags.Clear();
             _flags.AddRange(merged);
 
@@ -1218,6 +1697,13 @@ public partial class MainWindow : Window
         {
             // the recipe list is still usable
         }
+    }
+
+    private void StopCurrentProcess()
+    {
+        try { _runCts?.Cancel(); } catch { }
+        // Killing the tree here makes Stop immediate and total even if the child ignores the token.
+        try { _currentProcess?.Kill(true); } catch { }
     }
 
     private async Task LaunchAsync()
@@ -1268,6 +1754,17 @@ public partial class MainWindow : Window
         _running = true;
         _launchOwner = effort;
         _runCts = new CancellationTokenSource();
+        if (_settings.MinimiseOnLaunch) WindowState = WindowState.Minimized;
+
+        if (_settings.ShowConsole)
+        {
+            _console?.CloseWithoutPrompt();
+            _console = new ConsoleWindow(effort.Name, _rig.VramGb, _rig.RamGb, StopCurrentProcess)
+            {
+                Owner = this
+            };
+            _console.Show();
+        }
         UpdateActions();
         SetLaunchStatus("Starting…");
 
@@ -1315,12 +1812,19 @@ public partial class MainWindow : Window
             {
                 SetLaunchStatus($"Exited after {attempt.Elapsed.TotalSeconds:0}s (code {attempt.ExitCode})");
                 ExplainFailure(attempt.Output);
+
+                var lastLine = attempt.Output
+                    .Split('\n')
+                    .Select(l => l.Trim())
+                    .LastOrDefault(l => l.Length > 0) ?? "no output";
+                OfferIssue("Launch failed", effort, $"Exit code {attempt.ExitCode}: {lastLine}");
             }
         }
         catch (OperationCanceledException)
         {
             AppendLog("Stopped.");
             state.Phase = "Stopped";
+            _console?.MarkStopped();
         }
         catch (Exception ex)
         {
@@ -1329,9 +1833,13 @@ public partial class MainWindow : Window
             RefreshLogBox();
             StatusText.Text = "Launch failed: " + ex.Message;
             ExplainFailure(ex.Message);
+            OfferIssue("Launch failed", effort, ex.Message);
+            _console?.MarkFinished(-1);
         }
         finally
         {
+            if (attempt is not null) _console?.MarkFinished(attempt.ExitCode);
+
             _running = false;
             _launchOwner = null;
             _currentProcess = null;
@@ -1374,7 +1882,11 @@ public partial class MainWindow : Window
         AppendLog("> " + exe + (args.Length > 0 ? " " + args : ""));
 
         var code = await Task.Run(() => Runner.RunAsync(exe, work, args, env,
-            line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
+            line => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                AppendLog(line);
+                _console?.Append(line);
+            })),
             _runCts!.Token,
             proc =>
             {
@@ -1500,6 +2012,33 @@ public partial class MainWindow : Window
             AppendLog("Fix: a port could not write its cache. Check that " + PathService.LocalRoot + " is writable.");
     }
 
+    private void OfferIssue(string stage, Effort effort, string error)
+    {
+        try
+        {
+            var title = ErrorReporter.Title(stage, effort.Name);
+            var body = ErrorReporter.Body(stage, effort, error, LogTail(40), _settings, _rig);
+            var dialog = new ErrorReportWindow(
+                title,
+                body,
+                $"{stage} for {effort.Name}. A prefilled report is ready — nothing is sent until you submit it on GitHub.")
+            {
+                Owner = this
+            };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not prepare the report: " + ex.Message;
+        }
+    }
+
+    private string LogTail(int lines)
+    {
+        var all = _log.ToString().Split('\n');
+        return string.Join("\n", all.Skip(Math.Max(0, all.Length - lines))).TrimEnd();
+    }
+
     private void SaveLaunchLog(Effort effort)
     {
         try
@@ -1552,7 +2091,7 @@ public partial class MainWindow : Window
 
         if (_busy)
         {
-            _primary.Content = "Installing another port…";
+            _primary.Content = "Installing…";
             _primary.IsEnabled = false;
             return;
         }
@@ -1571,8 +2110,8 @@ public partial class MainWindow : Window
 
         if (_state.IsReady)
         {
-            _primary.Content = "Installed";
-            _primary.IsEnabled = false;
+            // A release can move its exe; launching re-resolves it instead of stranding the port.
+            _primary.Content = "Launch";
             return;
         }
 
@@ -1583,7 +2122,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        _primary.Content = _state.Phase is "Failed" or "Cancelled" ? "Retry install" : "Install";
+        _primary.Content = _state.Phase is "Failed" or "Cancelled"
+            ? "Retry install"
+            : RecipeStore.HasRecipe(_effort.Id) ? "Install" : "Install anyway";
     }
 
     private void UpdateProgress(InstallProgress? p)
@@ -1598,20 +2139,20 @@ public partial class MainWindow : Window
                 _bar.IsIndeterminate = false;
                 _bar.Value = 0;
                 _phaseText!.Text = _state.LastError ?? "";
+                _phaseText.Visibility = Visibility.Visible;
                 _phaseText.Foreground = Brush("DangerBrush");
             }
             else if (_state.IsReady)
             {
-                _bar.Visibility = Visibility.Visible;
-                _bar.IsIndeterminate = false;
-                _bar.Value = 100;
-                _phaseText!.Text = "Installed" + (_state.InstalledAt is null ? "" : " · " + Ago(_state.InstalledAt.Value));
-                _phaseText.Foreground = Brush("MutedBrush");
+                _bar.Visibility = Visibility.Collapsed;
+                _phaseText!.Text = "";
+                _phaseText.Visibility = Visibility.Collapsed;
             }
             else
             {
                 _bar.Visibility = Visibility.Collapsed;
                 _phaseText!.Text = "";
+                _phaseText.Visibility = Visibility.Collapsed;
             }
             return;
         }
@@ -1620,6 +2161,7 @@ public partial class MainWindow : Window
         _bar.IsIndeterminate = p.Percent is null && p.Phase is not (Phase.Failed or Phase.Cancelled);
         _bar.Value = p.Percent ?? 0;
         _phaseText!.Text = p.Detail;
+        _phaseText.Visibility = Visibility.Visible;
         _phaseText.Foreground = p.Phase is Phase.Failed or Phase.Cancelled ? Brush("DangerBrush") : Brush("MutedBrush");
     }
 
@@ -1629,7 +2171,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var dialog = new SettingsWindow(_settings, _rig, _scan, ApplyGameFolder)
+            var dialog = new SettingsWindow(_settings, _rig, _scan, ApplyGameFolder, ApplyPortsFolder)
             {
                 Owner = this
             };
@@ -1644,7 +2186,7 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
 
             PortStore.SaveSettings(_settings);
-            if (_settings.AutoCheckHourly) _checkTimer.Start(); else _checkTimer.Stop();
+            ApplyCheckTimer();
             UpdateCheckText();
             if (_effort is not null) BuildDetail();
             PortList.Items.Refresh();
@@ -1713,6 +2255,37 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyPortsFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
+
+        var gameRoot = Path.GetPathRoot(_settings.GameFolder ?? "");
+        var portsRoot = Path.GetPathRoot(folder);
+        if (!string.Equals(gameRoot, portsRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this,
+                "The ports folder has to be on the game's drive, because port files are hardlinked to it.",
+                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _settings.WorkspaceRoot = folder;
+        PortStore.SaveSettings(_settings);
+        StatusText.Text = "Ports folder set · " + folder;
+
+        foreach (var row in _rows)
+            row.Update(PortStore.LoadState(_settings, row.Effort.Id), row.Effort);
+
+        if (_effort is not null)
+        {
+            _state = PortStore.LoadState(_settings, _effort.Id);
+            if (_recipe is not null) RefreshStatePaths(_effort, _recipe, _state);
+            BuildDetail();
+        }
+
+        _ = CheckPortUpdatesAsync();
+    }
+
     private static bool IsDriveRoot(string folder) =>
         string.Equals(Path.GetFullPath(folder).TrimEnd('\\'),
                       (Path.GetPathRoot(Path.GetFullPath(folder)) ?? "").TrimEnd('\\'),
@@ -1723,35 +2296,22 @@ public partial class MainWindow : Window
     private void ApplyTheme(bool dark)
     {
         if (App.Current is App app) app.ApplyTheme(dark);
-        _settings.Theme = dark ? "dark" : "light";
+        var name = dark ? "dark" : "light";
+        if (_settings.Theme == name) return;
+        _settings.Theme = name;
         PortStore.SaveSettings(_settings);
     }
 
     private void Theme_Checked(object sender, RoutedEventArgs e) { }
 
-    private void ApplyWindowTheme()
-    {
-        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero) return;
-
-        var dark = App.DarkTheme ? 1 : 0;
-        DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-        DwmSetWindowAttribute(handle, 19, ref dark, sizeof(int));
-
-        var caption = App.DarkTheme ? 0x001E1A17 : 0x00FFFFFF;
-        DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
-        var border = App.DarkTheme ? 0x00362F2A : 0x00DDE2E2;
-        DwmSetWindowAttribute(handle, 34, ref border, sizeof(int));
-        var text = App.DarkTheme ? 0x00EAE8E6 : 0x001A1614;
-        DwmSetWindowAttribute(handle, 36, ref text, sizeof(int));
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    private void ApplyWindowTheme() => WindowChrome.Apply(this);
 
     private void OnClosingCleanup()
     {
-        _runCts?.Cancel();
+        DebugLog.Write("app", "closing · busy=" + _busy + " running=" + _running
+                              + " port=" + (_effort?.Id ?? "none"));
+        _console?.CloseWithoutPrompt();
+        StopCurrentProcess();
         if (!_busy) return;
 
         _installCts?.Cancel();
@@ -1761,6 +2321,8 @@ public partial class MainWindow : Window
         var state = PortStore.LoadState(_settings, id);
         state.Phase = "Failed";
         state.LastError = "interrupted";
+        // The link may be half done; a retry has to relink rather than trust the old snapshot.
+        state.Snapshot.Clear();
         PortStore.SaveState(_settings, id, state);
     }
 
@@ -1769,6 +2331,7 @@ public partial class MainWindow : Window
     private void AppendLog(string line)
     {
         var text = line.Length > 400 ? line[..400] : line;
+        DebugLog.Write("launcher", text);
         _log.AppendLine(text);
         if (_log.Length > 200_000) _log.Remove(0, _log.Length - 150_000);
         if (_logVisible)
@@ -1853,23 +2416,84 @@ public partial class MainWindow : Window
 
 public sealed class PortRow : INotifyPropertyChanged
 {
+    public enum UpdateState { Unknown, Checking, Current, Available }
+
     private string _phase;
-    private bool _needsUpdate;
+    private UpdateState _updateState = UpdateState.Unknown;
+    private DateTime? _checkedAt;
 
     public PortRow(Effort effort, PortState state, bool isBest)
     {
         Effort = effort;
         _phase = state.Phase;
         IsBest = isBest;
+        Rank = effort.Rank.ToString("00");
     }
 
     public Effort Effort { get; }
     public bool IsBest { get; }
-    public bool NeedsUpdate => _needsUpdate;
+    public UpdateState UpdateStatus => _updateState;
+    public DateTime? CheckedAt => _checkedAt;
+    public bool NeedsUpdate => _updateState == UpdateState.Available;
     public string? UpdateUrl { get; private set; }
     public string? LatestRef { get; private set; }
-    public string Rank => Effort.Rank.ToString("00");
+    public string VersionLine { get; private set; } = "";
+    public string VersionDetail { get; private set; } = "";
+
+    /// <summary>Just the tag or commit, for the table column.</summary>
+    public string VersionShort
+    {
+        get
+        {
+            var cut = VersionLine.IndexOf(" · ", StringComparison.Ordinal);
+            return cut > 0 ? VersionLine[..cut] : VersionLine;
+        }
+    }
+    public string Rank { get; private set; }
     public string Name => Effort.Name;
+
+    public bool IsNvidia =>
+        Effort.Gpu.Any(g => g.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase));
+
+    public bool IsAmd =>
+        Effort.Gpu.Any(g => g.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+                            || g.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A port the tracker lists that this build has no recipe for.</summary>
+    public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
+
+    public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
+    public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 ? Effort.Fit.ToString() : "–";
+    public string FpsText => Effort.Fps > 0 ? $"{Effort.Fps:0} fps" : "–";
+    public string GraphicsText => Effort.Fps > 0 && Effort.Render > 0 ? $"{Effort.Render * 100:0}%" : "–";
+    public string PercentText => $"{Effort.Percent:0.#}%";
+    public string SizeText { get; private set; } = "–";
+
+    /// <summary>Bytes on disk for the port's own files, or -1 when it is not installed.</summary>
+    public void SetSize(long bytes)
+    {
+        SizeText = bytes < 0
+            ? "–"
+            : bytes >= 1024L * 1024 * 1024 ? $"{bytes / 1024.0 / 1024 / 1024:0.0} GB"
+            : bytes >= 10L * 1024 * 1024 ? $"{bytes / 1024.0 / 1024:0} MB"
+            : $"{Math.Max(1, bytes / 1024)} KB";
+
+        OnPropertyChanged(nameof(SizeText));
+    }
+
+    public void SetRank(int rank)
+    {
+        Rank = rank.ToString("00");
+        OnPropertyChanged(nameof(Rank));
+    }
+
+    public string UpdateLabel => _updateState switch
+    {
+        UpdateState.Checking => "checking for updates…",
+        UpdateState.Current => "up to date",
+        UpdateState.Available => "update available",
+        _ => ""
+    };
 
     public string Meta
     {
@@ -1881,34 +2505,95 @@ public sealed class PortRow : INotifyPropertyChanged
         }
     }
 
-    public Brush DotBrush => _needsUpdate
-        ? (Brush)Application.Current.FindResource("WarnBrush")
-        : _phase switch
-        {
-            "Ready" or "Running" or "Stopped" => (Brush)Application.Current.FindResource("SuccessBrush"),
-            "Failed" or "Cancelled" => (Brush)Application.Current.FindResource("DangerBrush"),
-            _ => Brushes.Transparent
-        };
-
-    public void SetUpdate(bool needsUpdate, string? url, string? latest)
+    public Brush DotBrush
     {
-        _needsUpdate = needsUpdate;
+        get
+        {
+            var installed = _phase is "Ready" or "Running" or "Stopped";
+
+            return _updateState switch
+            {
+                UpdateState.Available when installed => (Brush)Application.Current.FindResource("WarnBrush"),
+                UpdateState.Checking => (Brush)Application.Current.FindResource("MutedBrush"),
+                _ => (Brush)Application.Current.FindResource(installed ? "SuccessBrush" : "DangerBrush")
+            };
+        }
+    }
+
+    public string DotTip
+    {
+        get
+        {
+            var installed = _phase is "Ready" or "Running" or "Stopped";
+
+            return _updateState switch
+            {
+                UpdateState.Available when installed => "Update available",
+                UpdateState.Checking => "Checking for updates",
+                _ => installed ? "Installed" : "Not installed"
+            };
+        }
+    }
+
+    public void SetChecking()
+    {
+        _updateState = UpdateState.Checking;
+        _checkedAt = null;
+        VersionLine = "";
+        VersionDetail = "";
+        OnPropertyChanged(nameof(UpdateStatus));
+        OnPropertyChanged(nameof(UpdateLabel));
+        OnPropertyChanged(nameof(NeedsUpdate));
+        OnPropertyChanged(nameof(VersionLine));
+        OnPropertyChanged(nameof(VersionShort));
+        OnPropertyChanged(nameof(DotBrush));
+        OnPropertyChanged(nameof(DotTip));
+    }
+
+    public void SetUpdate(bool needsUpdate, string? url, string? latest, string versionLine, string versionDetail)
+    {
+        _updateState = needsUpdate ? UpdateState.Available : UpdateState.Current;
+        _checkedAt = DateTime.UtcNow;
         UpdateUrl = url;
         LatestRef = latest;
+        VersionLine = versionLine;
+        VersionDetail = versionDetail;
+        OnPropertyChanged(nameof(UpdateStatus));
+        OnPropertyChanged(nameof(UpdateLabel));
         OnPropertyChanged(nameof(NeedsUpdate));
+        OnPropertyChanged(nameof(VersionLine));
+        OnPropertyChanged(nameof(VersionShort));
         OnPropertyChanged(nameof(DotBrush));
+        OnPropertyChanged(nameof(DotTip));
+    }
+
+    public void SetUnknown()
+    {
+        _updateState = UpdateState.Unknown;
+        _checkedAt = DateTime.UtcNow;
+        VersionLine = "";
+        VersionDetail = "";
+        OnPropertyChanged(nameof(UpdateStatus));
+        OnPropertyChanged(nameof(UpdateLabel));
+        OnPropertyChanged(nameof(NeedsUpdate));
+        OnPropertyChanged(nameof(VersionLine));
+        OnPropertyChanged(nameof(VersionShort));
+        OnPropertyChanged(nameof(DotBrush));
+        OnPropertyChanged(nameof(DotTip));
     }
 
     public void SetPhase(string phase)
     {
         _phase = phase;
         OnPropertyChanged(nameof(DotBrush));
+        OnPropertyChanged(nameof(DotTip));
     }
 
     public void Update(PortState state, Effort effort)
     {
         _phase = state.Phase;
         OnPropertyChanged(nameof(DotBrush));
+        OnPropertyChanged(nameof(DotTip));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -1,0 +1,264 @@
+using System;
+using System.ComponentModel;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ViceLauncher.Controls;
+using ViceLauncher.Services;
+
+namespace ViceLauncher;
+
+/// <summary>A detached console for the running port: big output on the left, live CPU/RAM/GPU graphs on the right.</summary>
+public partial class ConsoleWindow : Window
+{
+    private static readonly Regex Ansi = new(@"\x1B\[[0-9;?]*[A-Za-z]", RegexOptions.Compiled);
+
+    private readonly Action _stop;
+    private readonly SystemMonitor _monitor;
+    private readonly DispatcherTimer _metricsTimer;
+    private readonly DispatcherTimer _flushTimer;
+    private readonly StringBuilder _pending = new();
+    private readonly DateTime _started = DateTime.UtcNow;
+
+    private ChartSurface _cpuChart = null!, _ramChart = null!, _gpuChart = null!, _vramChart = null!;
+    private TextBlock _cpuValue = null!, _ramValue = null!, _gpuValue = null!, _vramValue = null!;
+    private bool _finished;
+    private DateTime? _ended;
+    private bool _graphsVisible = true;
+
+    public ConsoleWindow(string portName, double vramTotalGb, double ramTotalGb, Action stop)
+    {
+        InitializeComponent();
+        SourceInitialized += (_, _) => WindowChrome.Apply(this);
+
+        _stop = stop;
+        PortNameText.Text = portName;
+        Title = portName + " · console";
+        StatusText.Text = "Starting…";
+
+        BuildCards();
+
+        _monitor = new SystemMonitor(vramTotalGb);
+        _metricsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _metricsTimer.Tick += (_, _) => Tick(ramTotalGb);
+        _metricsTimer.Start();
+
+        _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _flushTimer.Tick += (_, _) => Flush();
+        _flushTimer.Start();
+
+        Loaded += (_, _) => { StatusText.Text = "Running."; UpdateElapsed(); };
+        Closed += (_, _) =>
+        {
+            _metricsTimer.Stop();
+            _flushTimer.Stop();
+            _monitor.Dispose();
+        };
+    }
+
+    public void Append(string line)
+    {
+        var clean = Ansi.Replace(line, "").TrimEnd();
+        DebugLog.Write("console", clean);
+        _pending.Append(clean).Append('\n');
+        if (_pending.Length > 200_000) Flush();
+    }
+
+    public void MarkFinished(int exitCode)
+    {
+        _finished = true;
+        _ended = DateTime.UtcNow;
+        StopButton.IsEnabled = false;
+        StatusText.Text = exitCode == 0 ? "Process exited." : $"Process exited with code {exitCode}.";
+        Flush();
+        UpdateElapsed();
+    }
+
+    public void MarkStopped()
+    {
+        _finished = true;
+        _ended = DateTime.UtcNow;
+        StopButton.IsEnabled = false;
+        StatusText.Text = "Stopped.";
+        Flush();
+        UpdateElapsed();
+    }
+
+    public void CloseWithoutPrompt()
+    {
+        _finished = true;
+        Close();
+    }
+
+    private void Flush()
+    {
+        if (_pending.Length == 0) return;
+
+        var text = _pending.ToString();
+        _pending.Clear();
+
+        // A long game session produces megabytes of output; keeping all of it makes every append
+        // re-lay-out the whole document.
+        if (ConsoleBox.Text.Length > 60_000)
+            ConsoleBox.Text = ConsoleBox.Text[^40_000..];
+
+        ConsoleBox.AppendText(text);
+        if (WindowState != WindowState.Minimized) ConsoleBox.ScrollToEnd();
+    }
+
+    private void Tick(double initialRamGb)
+    {
+        var m = _monitor.Sample();
+        var ramTotal = m.RamTotalGb > 0 ? m.RamTotalGb : initialRamGb;
+
+        _cpuValue.Text = $"{m.CpuPercent:0}%";
+        _cpuChart.Add(m.CpuPercent);
+
+        _ramValue.Text = ramTotal > 0
+            ? $"{m.RamUsedGb:0.0} / {ramTotal:0.0} GB · {m.RamUsedGb * 100 / ramTotal:0}%"
+            : $"{m.RamUsedGb:0.0} GB";
+        _ramChart.Add(ramTotal > 0 ? m.RamUsedGb * 100 / ramTotal : 0);
+
+        _gpuValue.Text = $"{m.GpuPercent:0}%";
+        _gpuChart.Add(m.GpuPercent);
+
+        var vramTotal = m.VramTotalGb > 0 ? m.VramTotalGb : 0;
+        _vramValue.Text = vramTotal > 0
+            ? $"{m.VramUsedGb:0.0} / {vramTotal:0} GB · {m.VramUsedGb * 100 / vramTotal:0}%"
+            : $"{m.VramUsedGb:0.0} GB";
+        _vramChart.Add(vramTotal > 0 ? m.VramUsedGb * 100 / vramTotal : m.VramUsedGb);
+
+        UpdateElapsed();
+    }
+
+    private void UpdateElapsed()
+    {
+        var span = (_ended ?? DateTime.UtcNow) - _started;
+        ElapsedText.Text = $"console · {span:mm\\:ss} elapsed" + (_finished ? " · finished" : " · live");
+    }
+
+    private void BuildCards()
+    {
+        var host = new StackPanel();
+        _cpuChart = AddCard(host, "CPU", out _cpuValue, "#7B5CFF");
+        _ramChart = AddCard(host, "MEMORY", out _ramValue, "#5B8DEF");
+        _gpuChart = AddCard(host, "GPU", out _gpuValue, "#9C6BFF");
+        _vramChart = AddCard(host, "GPU MEMORY", out _vramValue, "#4FC3F7");
+        GraphsHost.Content = host;
+    }
+
+    private ChartSurface AddCard(Panel host, string title, out TextBlock valueText, string color)
+    {
+        var border = new Border
+        {
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(16, 12, 16, 14)
+        };
+
+        var stack = new StackPanel();
+
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        header.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("MutedBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        valueText = new TextBlock
+        {
+            Text = "–",
+            Style = (Style)FindResource("Mono"),
+            FontSize = 12,
+            Foreground = Brush("TextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        Grid.SetColumn(valueText, 1);
+        header.Children.Add(valueText);
+
+        var chart = new ChartSurface
+        {
+            Height = 56,
+            Max = 100,
+            Stroke = (Color)ColorConverter.ConvertFromString(color),
+            Grid = ((SolidColorBrush)Brush("LineBrush")).Color,
+            Margin = new Thickness(0, 9, 0, 0)
+        };
+
+        var toggle = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "▾",
+            FontSize = 11,
+            Padding = new Thickness(6, 3, 6, 3),
+            Margin = new Thickness(4, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        toggle.Click += (_, _) =>
+        {
+            chart.Visibility = chart.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            toggle.Content = chart.Visibility == Visibility.Visible ? "▾" : "▸";
+        };
+        Grid.SetColumn(toggle, 2);
+        header.Children.Add(toggle);
+
+        stack.Children.Add(header);
+        stack.Children.Add(chart);
+        border.Child = stack;
+        host.Children.Add(border);
+
+        return chart;
+    }
+
+    private void Graphs_Click(object sender, RoutedEventArgs e)
+    {
+        _graphsVisible = !_graphsVisible;
+        GraphsColumn.Width = _graphsVisible ? new GridLength(330) : new GridLength(0);
+        GraphsDivider.Visibility = _graphsVisible ? Visibility.Visible : Visibility.Collapsed;
+        GraphsButton.Content = _graphsVisible ? "Hide graphs" : "Show graphs";
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        StatusText.Text = "Stopping…";
+        StopButton.IsEnabled = false;
+        _stop();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (_finished)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            "Are you sure you want to exit?\n\nThe game will be closed.",
+            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.OK)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        _stop();
+        _finished = true;
+        base.OnClosing(e);
+    }
+
+    private static SolidColorBrush Brush(string key) =>
+        (SolidColorBrush)Application.Current.FindResource(key);
+}

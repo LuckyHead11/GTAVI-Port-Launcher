@@ -6,9 +6,37 @@
   <SolidColorBrush x:Key="LineBrush" Color="#2A2F36"/>
   <SolidColorBrush x:Key="TextBrush" Color="#E6E8EA"/>
   <SolidColorBrush x:Key="MutedBrush" Color="#9AA2AD"/>
-  <SolidColorBrush x:Key="AccentBrush" Color="#D9502B"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#7B5CFF"/>
   <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="SuccessBrush" Color="#4F9E6A"/>
   <SolidColorBrush x:Key="DangerBrush" Color="#D2554A"/>
   <SolidColorBrush x:Key="WarnBrush" Color="#C9A227"/>
+  <SolidColorBrush x:Key="NvidiaBrush" Color="#76B900"/>
+  <SolidColorBrush x:Key="AmdBrush" Color="#F05252"/>
+
+  <LinearGradientBrush x:Key="ProgressBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#7B5CFF" Offset="0"/>
+    <GradientStop Color="#B44BE4" Offset="0.38"/>
+    <GradientStop Color="#F2508C" Offset="0.7"/>
+    <GradientStop Color="#F6C67C" Offset="1"/>
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="OutlineBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#8468FF" Offset="0"/>
+    <GradientStop Color="#C64BEC" Offset="0.38"/>
+    <GradientStop Color="#FF4F8B" Offset="0.7"/>
+    <GradientStop Color="#FFBE66" Offset="1"/>
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="LaunchGlowBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#7860E8" Offset="0"/>
+    <GradientStop Color="#966FD2" Offset="0.42"/>
+    <GradientStop Color="#BE8C7C" Offset="0.74"/>
+    <GradientStop Color="#D6A472" Offset="1"/>
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="RailBrush" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#7B5CFF" Offset="0"/>
+    <GradientStop Color="#F6C67C" Offset="1"/>
+  </LinearGradientBrush>
 </ResourceDictionary>

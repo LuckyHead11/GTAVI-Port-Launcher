@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -205,6 +206,139 @@ public static class Toolchain
         catch
         {
             return "";
+        }
+    }
+
+    /// <summary>git is needed before a source checkout exists; install it instead of asking.</summary>
+    public static async Task EnsureGitAsync(Action<string> log, CancellationToken ct)
+    {
+        if (Runs("git", "--version")) return;
+
+        log("git is missing — installing it with winget…");
+        await WingetAsync("--id Git.Git -e", log, ct);
+        if (Runs("git", "--version"))
+        {
+            log("git is installed.");
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "git could not be installed automatically. Install Git for Windows, then press Retry install.");
+    }
+
+    /// <summary>Rust is needed for source builds; install rustup instead of asking.</summary>
+    public static async Task EnsureRustAsync(Action<string> log, CancellationToken ct)
+    {
+        if (Runs("cargo", "--version")) return;
+
+        log("Rust is missing — installing rustup with winget…");
+        await WingetAsync("--id Rustlang.Rustup -e", log, ct);
+        Refresh();
+        if (HasCargo)
+        {
+            log("Rust is installed.");
+            await EnsureDefaultToolchainAsync(log, ct);
+            return;
+        }
+
+        log("winget could not install Rust; downloading rustup directly…");
+        await InstallRustupDirectAsync(log, ct);
+        Refresh();
+        if (HasCargo)
+        {
+            log("Rust is installed.");
+            await EnsureDefaultToolchainAsync(log, ct);
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "Rust could not be installed automatically. Install rustup from rustup.rs, then press Retry install.");
+    }
+
+    public static bool HasVcRuntime =>
+        File.Exists(Path.Combine(Environment.SystemDirectory, "VCRUNTIME140.dll"));
+
+    /// <summary>MSVC-built ports need the Microsoft C runtime; install it so a fresh PC can run them.</summary>
+    public static async Task EnsureVcRuntimeAsync(Action<string> log, CancellationToken ct)
+    {
+        if (HasVcRuntime) return;
+
+        log("The Visual C++ runtime is missing — installing it with winget…");
+        await WingetAsync("--id Microsoft.VCRedist.2015+.x64 -e", log, ct);
+        if (HasVcRuntime) log("Visual C++ runtime installed.");
+    }
+
+    private static async Task WingetAsync(string installArgs, Action<string> log, CancellationToken ct)
+    {
+        var args = $"install {installArgs} --accept-package-agreements --accept-source-agreements --disable-interactivity";
+
+        try
+        {
+            var code = await Runner.RunAsync("winget", Path.GetTempPath(), args, null, log, ct);
+            if (code == 0) return;
+        }
+        catch (Exception ex)
+        {
+            log("winget failed: " + ex.Message);
+        }
+
+        // Some installers are per-machine: retry once with the Windows elevation prompt.
+        try
+        {
+            var psi = new ProcessStartInfo("winget", args)
+            {
+                UseShellExecute = true,
+                Verb = "runas"
+            };
+            using var p = Process.Start(psi);
+            if (p is not null) await p.WaitForExitAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            log("winget could not be elevated: " + ex.Message);
+        }
+    }
+
+    private static async Task InstallRustupDirectAsync(Action<string> log, CancellationToken ct)
+    {
+        try
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "ViceLauncher-tools");
+            Directory.CreateDirectory(dir);
+            var exe = Path.Combine(dir, "rustup-init.exe");
+
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
+            {
+                var bytes = await http.GetByteArrayAsync(
+                    "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe", ct);
+                await File.WriteAllBytesAsync(exe, bytes, ct);
+            }
+
+            var code = await Runner.RunAsync(exe, dir,
+                "-y --default-toolchain stable --profile default --no-modify-path", null, log, ct);
+            log("rustup-init exited with " + code + ".");
+        }
+        catch (Exception ex)
+        {
+            log("Direct rustup install failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>rustup on its own may have no toolchain selected; give it the stable one.</summary>
+    private static async Task EnsureDefaultToolchainAsync(Action<string> log, CancellationToken ct)
+    {
+        try
+        {
+            var list = RunCapture("rustup", "toolchain list");
+            if (list.Contains("stable", StringComparison.OrdinalIgnoreCase)) return;
+
+            log("Installing Rust's stable toolchain (about 200 MB, once)…");
+            await Runner.RunAsync("rustup", Path.GetTempPath(),
+                "toolchain install stable --profile minimal", null, log, ct);
+        }
+        catch (Exception ex)
+        {
+            log("Could not install the stable toolchain: " + ex.Message);
         }
     }
 

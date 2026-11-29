@@ -160,10 +160,16 @@ public sealed class InstallEngine
 
     private async Task InstallGitAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
     {
+        progress.Report(new InstallProgress(Phase.Building, null, "Checking git"));
+        await Toolchain.EnsureGitAsync(log, ct);
+
         var app = PathService.AppDir(_settings, _effort.Id);
         Directory.CreateDirectory(app);
         var url = $"https://github.com/{_recipe.Repo}.git";
-        var hasGit = Directory.Exists(Path.Combine(app, ".git"));
+        // A clone that died halfway leaves a .git without HEAD; treating that as a checkout makes
+        // every later attempt run "git pull" and fail instead of cloning.
+        var hasGit = Directory.Exists(Path.Combine(app, ".git"))
+                     && File.Exists(Path.Combine(app, ".git", "HEAD"));
 
         progress.Report(new InstallProgress(Phase.Fetching, null,
             hasGit ? "Updating source" : "Cloning " + _recipe.Repo));
@@ -203,6 +209,13 @@ public sealed class InstallEngine
         if (_recipe.Prep.Type is "cargo" or "setup-cmd")
         {
             Toolchain.Refresh();
+            if (!Toolchain.HasCargo)
+            {
+                progress.Report(new InstallProgress(Phase.Building, null, "Installing Rust"));
+                await Toolchain.EnsureRustAsync(log, ct);
+                Toolchain.Refresh();
+            }
+
             var missing = Toolchain.MissingReason(true);
             if (missing is not null)
                 throw new InvalidOperationException(missing + " Install it, then press Retry install.");
@@ -238,9 +251,14 @@ public sealed class InstallEngine
             }
         }
 
-        switch (_recipe.Prep.Type)
+        if (_recipe.Prep.Type is "cargo" or "setup-cmd" && !Toolchain.UsesGnu)
         {
-            case "cargo":
+            progress.Report(new InstallProgress(Phase.Building, null, "Checking the Visual C++ runtime"));
+            await Toolchain.EnsureVcRuntimeAsync(log, ct);
+        }
+
+        switch (_recipe.Prep.Type)
+        {            case "cargo":
             {
                 var cargoArgs = string.IsNullOrWhiteSpace(_recipe.Prep.Args)
                     ? "build --release"
@@ -318,7 +336,7 @@ public sealed class InstallEngine
         var temp = dest.TrimEnd('\\') + ".extract";
         try
         {
-            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            if (Directory.Exists(temp)) FsUtil.DeleteTree(temp);
             ZipFile.ExtractToDirectory(zip, temp, true);
 
             // A zip that wraps everything in one folder gets flattened, so exe paths in recipes stay true.
@@ -330,8 +348,8 @@ public sealed class InstallEngine
             foreach (var entry in Directory.GetFileSystemEntries(source))
             {
                 var target = Path.Combine(dest, Path.GetFileName(entry));
-                if (Directory.Exists(target)) Directory.Delete(target, true);
-                else if (File.Exists(target)) File.Delete(target);
+                if (Directory.Exists(target)) FsUtil.DeleteTree(target);
+                else if (File.Exists(target)) FsUtil.DeleteTree(target);
 
                 if (Directory.Exists(entry)) Directory.Move(entry, target);
                 else File.Move(entry, target);
@@ -339,15 +357,11 @@ public sealed class InstallEngine
         }
         finally
         {
-            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            if (Directory.Exists(temp)) FsUtil.DeleteTree(temp);
         }
     }
 
-    private static void DeleteEntry(string path)
-    {
-        if (Directory.Exists(path)) Directory.Delete(path, true);
-        else if (File.Exists(path)) File.Delete(path);
-    }
+    private static void DeleteEntry(string path) => FsUtil.DeleteTree(path);
 
     public string? ResolveExe(string relative)
     {

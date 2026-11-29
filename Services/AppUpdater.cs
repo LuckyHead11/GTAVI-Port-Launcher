@@ -127,7 +127,10 @@ public static class AppUpdater
             "@echo off",
             "timeout /t 2 /nobreak >nul",
             $"start /wait \"\" \"{setupPath}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS",
-            $"start \"\" \"{exe}\""
+            $"start \"\" \"{exe}\"",
+            // The setup is ~50 MB; do not leave it in %TEMP% after a successful update.
+            "timeout /t 20 /nobreak >nul",
+            $"del /q \"{setupPath}\" 2>nul"
         });
 
         Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + script + "\"")

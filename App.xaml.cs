@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using ViceLauncher.Services;
 
@@ -10,6 +13,9 @@ public partial class App : Application
 {
     public static bool DarkTheme { get; private set; } = true;
 
+    // Held for the life of the process; the installer's AppMutex uses the same name.
+    private static Mutex? _instance;
+
     public void ApplyTheme(bool dark)
     {
         DarkTheme = dark;
@@ -18,9 +24,55 @@ public partial class App : Application
         Resources.MergedDictionaries[0] = dict;
     }
 
+    private static void LogCrash(object? error)
+    {
+        DebugLog.Write("error", error?.ToString());
+        try
+        {
+            PathService.EnsureLocal();
+            var path = Path.Combine(PathService.LocalRoot, "crash.log");
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length > 1_000_000) File.Move(path, path + ".old", true);
+            File.AppendAllText(path, DateTime.Now + " " + error + Environment.NewLine);
+        }
+        catch { }
+    }
+
+    /// <summary>One launcher per machine: two would share the settings and the port folders.</summary>
+    private static bool FirstInstance()
+    {
+        _instance = new Mutex(true, "ViceLauncher", out var first);
+        if (first) return true;
+
+        var existing = FindWindow(null, "ViceLauncher");
+        if (existing != IntPtr.Zero)
+        {
+            ShowWindow(existing, 9);
+            SetForegroundWindow(existing);
+        }
+
+        return false;
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogCrash(args.Exception);
+            MessageBox.Show(args.Exception.Message, "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+        };
+
+        // A faulted fire-and-forget task or a pool-thread crash used to vanish without a trace.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => LogCrash(args.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogCrash(args.Exception);
+            args.SetObserved();
+        };
+
         PathService.MigrateLocal();
 
         if (e.Args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase)))
@@ -29,21 +81,67 @@ public partial class App : Application
             return;
         }
 
-        DispatcherUnhandledException += (_, args) =>
+        // The uninstaller asks the app to remove its own settings, logs and port workspaces.
+        if (e.Args.Any(a => string.Equals(a, "--purge", StringComparison.OrdinalIgnoreCase)))
         {
-            try
-            {
-                PathService.EnsureLocal();
-                File.AppendAllText(Path.Combine(PathService.LocalRoot, "crash.log"),
-                    DateTime.Now + " " + args.Exception + Environment.NewLine);
-            }
-            catch { }
-            MessageBox.Show(args.Exception.Message, "VI Ports", MessageBoxButton.OK, MessageBoxImage.Error);
-            args.Handled = true;
-        };
+            Purge();
+            Shutdown(0);
+            return;
+        }
+
+        if (!FirstInstance())
+        {
+            Shutdown();
+            return;
+        }
+
+        // First launch: ask for the two folders before anything else.
+        var settings = PortStore.LoadSettings();
+        DebugLog.Start(settings, e.Args);
+        if (string.IsNullOrWhiteSpace(settings.GameFolder))
+        {
+            // The first window shown becomes Application.MainWindow; with the default shutdown mode
+            // its close would end the app before the real window exists.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var firstRun = new FirstRunWindow(settings);
+            firstRun.ShowDialog();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+        }
 
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
     }
+
+    /// <summary>Deletes everything the app created except the game. Used by the uninstaller.</summary>
+    private static void Purge()
+    {
+        var settings = PortStore.LoadSettings();
+        Delete(PathService.Workspace(settings));
+        Delete(PathService.LocalRoot);
+    }
+
+    private static void Delete(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, true);
+        }
+        catch { }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        DebugLog.Stop();
+        base.OnExit(e);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? className, string title);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
 }

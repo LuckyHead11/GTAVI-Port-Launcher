@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -11,6 +9,11 @@ using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
 
+/// <summary>
+/// Finds the options a build documents. It reads the recipe and the project's README only:
+/// running the executable with --help would start a GUI build for real (DexNom answers with a
+/// modal "executable is missing" dialog), so the probe is deliberately not done.
+/// </summary>
 public static class FlagScanner
 {
     private static readonly HashSet<string> Ignored = new(StringComparer.OrdinalIgnoreCase)
@@ -65,31 +68,6 @@ public static class FlagScanner
         return found;
     }
 
-    public static List<FlagOption> FromHelp(string text)
-    {
-        var found = new List<FlagOption>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in text.Split('\n'))
-        {
-            var line = raw.Trim();
-            if (!line.StartsWith("-")) continue;
-            var m = FlagRx.Match(line);
-            if (!m.Success) continue;
-            var key = m.Value;
-            if (Ignored.Contains(key) || !seen.Add(key) || found.Count >= 24) continue;
-
-            var desc = line.Substring(m.Index + m.Length).Trim();
-            found.Add(new FlagOption
-            {
-                Key = key,
-                Label = key,
-                Desc = desc.Length > 4 ? Truncate(desc, 110) : "",
-                Kind = TakesValue(" " + desc) ? FlagKind.Value : FlagKind.Switch
-            });
-        }
-        return found;
-    }
-
     public static List<FlagOption> Merge(params IEnumerable<FlagOption>[] sets)
     {
         var merged = new List<FlagOption>();
@@ -122,49 +100,11 @@ public static class FlagScanner
         }
     }
 
-    public static async Task<List<FlagOption>> ScanAsync(Recipe recipe, string? readmeText, string? exePath, CancellationToken ct)
+    public static List<FlagOption> Scan(Recipe recipe, string? readmeText)
     {
         var sets = new List<IEnumerable<FlagOption>> { recipe.Flags };
-
-        if (!string.IsNullOrWhiteSpace(readmeText))
-            sets.Add(FromReadme(readmeText!));
-
-        if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
-        {
-            var help = await TryHelp(exePath!, ct);
-            if (!string.IsNullOrWhiteSpace(help)) sets.Add(FromHelp(help!));
-        }
-
+        if (!string.IsNullOrWhiteSpace(readmeText)) sets.Add(FromReadme(readmeText!));
         return Merge(sets.ToArray());
-    }
-
-    private static async Task<string?> TryHelp(string exe, CancellationToken ct)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo(exe, "--help")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(exe)!
-            };
-            using var p = Process.Start(psi);
-            if (p is null) return null;
-
-            var stdout = p.StandardOutput.ReadToEndAsync();
-            var stderr = p.StandardError.ReadToEndAsync();
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(2500);
-            try { await p.WaitForExitAsync(cts.Token); } catch { try { p.Kill(true); } catch { } }
-            var text = (await stdout) + (await stderr);
-            return text.Length > 20_000 ? text[..20_000] : text;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static bool TakesValue(string after)

@@ -10,8 +10,23 @@ public sealed class Settings
     public string Theme { get; set; } = "dark";
     public string? SelectedPort { get; set; }
 
-    /// <summary>Re-check the tracker every hour while the window is open.</summary>
-    public bool AutoCheckHourly { get; set; } = true;
+    /// <summary>Minutes between automatic checks; 0 means only when you press Refresh.</summary>
+    public int CheckIntervalMinutes { get; set; } = 60;
+
+    /// <summary>Check the tracker and installed ports when the launcher opens.</summary>
+    public bool CheckOnStart { get; set; } = true;
+
+    /// <summary>Install a newer build of an installed port as soon as a check finds one.</summary>
+    public bool AutoUpdatePorts { get; set; }
+
+    /// <summary>Download and install a newer ViceLauncher without asking.</summary>
+    public bool AutoUpdateApp { get; set; }
+
+    /// <summary>Hide the launcher when a port starts.</summary>
+    public bool MinimiseOnLaunch { get; set; }
+
+    /// <summary>Open the detached console window with live CPU/RAM/GPU graphs while a port runs.</summary>
+    public bool ShowConsole { get; set; } = true;
 
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;

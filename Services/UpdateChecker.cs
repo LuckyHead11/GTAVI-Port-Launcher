@@ -1,5 +1,7 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -8,21 +10,103 @@ using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
 
-public sealed record UpdateStatus(bool Available, string? InstalledRef, string? LatestRef, string Url);
+public sealed record UpdateStatus(
+    bool Available,
+    string? InstalledRef,
+    string? LatestRef,
+    string Url,
+    string VersionLine,
+    string VersionDetail);
 
-/// <summary>Asks the project's own repository whether the installed copy is behind.</summary>
-public static class UpdateChecker
+/// <summary>
+/// Small GitHub reader shared by the update checks. It sends If-None-Match with the last ETag,
+/// and GitHub does not count a 304 against the 60-requests-an-hour anonymous limit, so pressing
+/// Refresh repeatedly costs almost nothing.
+/// </summary>
+public static class GitHubApi
 {
     private static readonly HttpClient Http = CreateClient();
+    private static readonly Dictionary<string, (string ETag, string Body)> Cache =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object Gate = new();
+
+    public static bool RateLimited { get; private set; }
+    public static DateTime? ResetAt { get; private set; }
+
+    public static async Task<string?> GetAsync(string url, CancellationToken ct)
+    {
+        string? etag = null;
+        string? cached = null;
+        lock (Gate)
+        {
+            if (Cache.TryGetValue(url, out var hit))
+            {
+                etag = hit.ETag;
+                cached = hit.Body;
+            }
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (!string.IsNullOrEmpty(etag))
+                request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+
+            using var response = await Http.SendAsync(request, ct);
+
+            if (response.StatusCode == HttpStatusCode.NotModified && cached is not null)
+            {
+                RateLimited = false;
+                return cached;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                RateLimited = response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests or HttpStatusCode.Unauthorized;
+                if (RateLimited &&
+                    response.Headers.TryGetValues("X-RateLimit-Reset", out var values) &&
+                    long.TryParse(values.FirstOrDefault(), out var unix))
+                {
+                    ResetAt = DateTimeOffset.FromUnixTimeSeconds(unix).ToLocalTime().DateTime;
+                }
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(ct);
+            var newEtag = response.Headers.ETag?.Tag;
+            lock (Gate)
+            {
+                if (!string.IsNullOrEmpty(newEtag)) Cache[url] = (newEtag, body);
+            }
+
+            RateLimited = false;
+            return body;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string UnavailableMessage() =>
+        RateLimited && ResetAt is not null
+            ? $"Could not check · GitHub allows 60 an hour, resets at {ResetAt:HH:mm}"
+            : RateLimited
+                ? "Could not check · GitHub rate limit reached"
+                : "Could not check just now";
 
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.4");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
+}
 
+/// <summary>Asks the project's own repository whether the installed copy is behind.</summary>
+public static class UpdateChecker
+{
     public static async Task<UpdateStatus?> CheckAsync(Effort effort, Recipe recipe, PortState state, string portDir, CancellationToken ct)
     {
         if (!state.IsReady && !state.CanLaunch) return null;
@@ -32,47 +116,87 @@ public static class UpdateChecker
         {
             if (recipe.Source.Type == "release")
             {
-                var json = await Http.GetStringAsync(
+                var json = await GitHubApi.GetAsync(
                     $"https://api.github.com/repos/{recipe.Repo}/releases/latest", ct);
+                if (json is null) return null;
+
                 using var doc = JsonDocument.Parse(json);
-                var tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+                var root = doc.RootElement;
+                var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
                 if (tag.Length == 0) return null;
+
+                var published = root.TryGetProperty("published_at", out var p) &&
+                                DateTime.TryParse(p.GetString(), out var when)
+                    ? when
+                    : (DateTime?)null;
 
                 var installed = state.InstalledRef;
                 bool behind;
                 if (installed is null)
                 {
-                    // Installed before this check existed: compare the release date with the install date.
-                    var published = doc.RootElement.TryGetProperty("published_at", out var p)
-                                    && DateTime.TryParse(p.GetString(), out var when)
-                        ? when.ToUniversalTime()
-                        : DateTime.MinValue;
-                    behind = state.InstalledAt is null || published > state.InstalledAt.Value.ToUniversalTime().AddMinutes(-5);
+                    behind = state.InstalledAt is null ||
+                             (published is not null && published.Value.ToUniversalTime() > state.InstalledAt.Value.ToUniversalTime().AddMinutes(-5));
                 }
                 else
                 {
                     behind = !string.Equals(tag, installed, StringComparison.OrdinalIgnoreCase);
                 }
 
-                return new UpdateStatus(behind, installed ?? "unknown", tag,
-                    $"https://github.com/{recipe.Repo}/releases");
+                var installedLabel = installed ?? "an older release";
+                var latestLabel = published is null ? tag : $"{tag} · {Relative(published)}";
+
+                return new UpdateStatus(behind, installed, tag,
+                    $"https://github.com/{recipe.Repo}/releases",
+                    behind ? $"{installedLabel} → {tag}" : $"{tag} · up to date",
+                    behind
+                        ? $"installed {installedLabel} · latest {latestLabel} · update available"
+                        : $"installed {installedLabel} · latest {latestLabel} · up to date");
             }
 
-            var commitJson = await Http.GetStringAsync(
+            var commitJson = await GitHubApi.GetAsync(
                 $"https://api.github.com/repos/{recipe.Repo}/commits/{recipe.Branch}", ct);
+            if (commitJson is null) return null;
+
             using var commit = JsonDocument.Parse(commitJson);
-            var sha = commit.RootElement.TryGetProperty("sha", out var s) ? s.GetString() ?? "" : "";
+            var root2 = commit.RootElement;
+            var sha = root2.TryGetProperty("sha", out var s) ? s.GetString() ?? "" : "";
             if (sha.Length == 0) return null;
 
-            var current = state.InstalledRef
-                          ?? Runner.RunCapture("git", Path.Combine(portDir, "app"), "rev-parse HEAD");
+            DateTime? committed = null;
+            string message = "";
+            if (root2.TryGetProperty("commit", out var commitInfo))
+            {
+                if (commitInfo.TryGetProperty("committer", out var committer) &&
+                    committer.TryGetProperty("date", out var date) &&
+                    DateTime.TryParse(date.GetString(), out var at))
+                    committed = at;
+                if (commitInfo.TryGetProperty("message", out var msg))
+                    message = (msg.GetString() ?? "").Split('\n')[0];
+            }
+
+            var current = state.InstalledRef;
+            if (string.IsNullOrWhiteSpace(current))
+            {
+                // Spawning git takes up to seconds; do not block the UI thread for it.
+                var appDir = System.IO.Path.Combine(portDir, "app");
+                current = await Task.Run(() => Runner.RunCapture("git", appDir, "rev-parse HEAD"), ct);
+            }
+
             if (string.IsNullOrWhiteSpace(current)) return null;
 
             var isBehind = !sha.StartsWith(current, StringComparison.OrdinalIgnoreCase) &&
                            !current.StartsWith(sha, StringComparison.OrdinalIgnoreCase);
 
+            var installedShort = Short(current);
+            var latestShort = Short(sha);
+            var latestLabel2 = committed is null ? latestShort : $"{latestShort} · {Relative(committed)}";
+
             return new UpdateStatus(isBehind, current, sha,
-                $"https://github.com/{recipe.Repo}/commits/{recipe.Branch}");
+                $"https://github.com/{recipe.Repo}/commits/{recipe.Branch}",
+                isBehind ? $"{installedShort} → {latestShort}" : $"{installedShort} · up to date",
+                isBehind
+                    ? $"installed {installedShort} · latest {latestLabel2} · update available"
+                    : $"installed {installedShort} · latest {latestLabel2} · up to date");
         }
         catch
         {
@@ -82,4 +206,16 @@ public static class UpdateChecker
 
     public static string Short(string? value) =>
         string.IsNullOrEmpty(value) ? "unknown" : value.Length <= 7 ? value : value[..7];
+
+    private static string Relative(DateTime? when)
+    {
+        if (when is null) return "";
+        var utc = when.Value.ToUniversalTime();
+        var span = DateTime.UtcNow - utc;
+
+        if (span.TotalMinutes < 60) return $"{(int)Math.Max(1, span.TotalMinutes)} min ago";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours} h ago";
+        if (span.TotalDays < 7) return $"{(int)span.TotalDays} d ago";
+        return when.Value.ToLocalTime().ToString("d MMM");
+    }
 }

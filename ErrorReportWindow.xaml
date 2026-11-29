@@ -1,0 +1,52 @@
+<Window x:Class="ViceLauncher.ErrorReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Report a problem" Icon="app.ico"
+        Width="720" Height="560" MinWidth="560" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        UseLayoutRounding="True">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Margin="24,20,24,0">
+      <TextBlock Text="Something went wrong" FontSize="19" FontWeight="SemiBold"/>
+      <TextBlock x:Name="SubtitleText" Style="{StaticResource Meta}" Margin="0,6,0,0"
+                 TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left"/>
+    </StackPanel>
+
+    <DockPanel Grid.Row="1" Margin="24,16,24,0">
+      <TextBlock DockPanel.Dock="Top" Text="WHAT WOULD BE SENT" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+      <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Meta}" FontSize="11"
+                 Margin="0,8,0,0" TextWrapping="Wrap"
+                 Text="Your user name, game folder and ports folder are replaced with placeholders. GitHub opens in your browser so you can read and edit it before submitting."/>
+      <TextBox x:Name="DetailsBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+               FontFamily="Cascadia Mono, Consolas" FontSize="11"
+               Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+               BorderBrush="{DynamicResource LineBrush}" Padding="10"/>
+    </DockPanel>
+
+    <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0">
+      <Grid Margin="24,12">
+        <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" MaxWidth="300"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="CloseButton" Style="{StaticResource Secondary}" Content="Close"
+                  Click="Close_Click" MinWidth="80" Margin="0,0,8,0"/>
+          <Button x:Name="CopyButton" Style="{StaticResource Secondary}" Content="Copy details"
+                  Click="Copy_Click" MinWidth="110" Margin="0,0,8,0"/>
+          <Button x:Name="IssueButton" Style="{StaticResource Primary}" Content="Open GitHub issue"
+                  Click="Issue_Click" MinWidth="150"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

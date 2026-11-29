@@ -23,6 +23,9 @@ public static class SystemInfo
                   ?? "Unknown CPU";
         rig.RamGb = (int)Math.Round(TotalRamGb());
         rig.Os = ReadString(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName") ?? "Windows";
+        if (rig.Os.StartsWith("Windows 10", StringComparison.OrdinalIgnoreCase) &&
+            Environment.OSVersion.Version.Build >= 22000)
+            rig.Os = rig.Os.Replace("Windows 10", "Windows 11");
         return rig;
     }
 
@@ -31,32 +34,47 @@ public static class SystemInfo
         var scan = new GameFolderScan { Folder = folder };
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return scan;
 
-        scan.HasConfig = File.Exists(Path.Combine(folder, "MicrosoftGame.config"))
-                         || Directory.EnumerateFiles(folder, "MicrosoftGame.config", SearchOption.AllDirectories).Any();
-
-        var known = new[] { "game_scarlett_master.exe", "GTA6.exe", "Default.exe" };
-        scan.Exe = known
-            .Select(n => Directory.EnumerateFiles(folder, n, SearchOption.AllDirectories).FirstOrDefault())
-            .FirstOrDefault(p => p is not null);
-
-        scan.Exe ??= Directory.EnumerateFiles(folder, "*.exe", SearchOption.AllDirectories)
-            .Select(f => new FileInfo(f))
-            .OrderByDescending(f => f.Length)
-            .FirstOrDefault()?.FullName;
-
-        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        // One unreadable subfolder must not throw out of here: callers treat this as a summary.
+        try
         {
-            scan.FileCount++;
-            try
+            scan.HasConfig = File.Exists(Path.Combine(folder, "MicrosoftGame.config"))
+                             || Directory.EnumerateFiles(folder, "MicrosoftGame.config", SearchOption.AllDirectories).Any();
+
+            var known = new[] { "game_scarlett_master.exe", "GTA6.exe", "Default.exe" };
+            scan.Exe = known
+                .Select(n => Directory.EnumerateFiles(folder, n, SearchOption.AllDirectories).FirstOrDefault())
+                .FirstOrDefault(p => p is not null);
+
+            scan.Exe ??= Directory.EnumerateFiles(folder, "*.exe", SearchOption.AllDirectories)
+                .Select(f => new FileInfo(f))
+                .OrderByDescending(f => f.Length)
+                .FirstOrDefault()?.FullName;
+        }
+        catch
+        {
+            // keep whatever was found; the exe/config probes are only a hint
+        }
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             {
-                var info = new FileInfo(file);
-                scan.TotalBytes += info.Length;
-                if (info.Extension.Equals(".rpf", StringComparison.OrdinalIgnoreCase)) scan.RpfCount++;
+                scan.FileCount++;
+                try
+                {
+                    var info = new FileInfo(file);
+                    scan.TotalBytes += info.Length;
+                    if (info.Extension.Equals(".rpf", StringComparison.OrdinalIgnoreCase)) scan.RpfCount++;
+                }
+                catch
+                {
+                    // a file changing under us is not a reason to fail the scan
+                }
             }
-            catch
-            {
-                // a file changing under us is not a reason to fail the scan
-            }
+        }
+        catch
+        {
+            // a locked subfolder leaves the count partial, which is fine for a summary line
         }
 
         return scan;

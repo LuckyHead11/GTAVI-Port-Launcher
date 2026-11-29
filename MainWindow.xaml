@@ -29,7 +29,7 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Image Source="app.ico" Width="26" Height="26" VerticalAlignment="Center"
+          <Image Source="logo.png" Width="26" Height="26" VerticalAlignment="Center"
                  RenderOptions.BitmapScalingMode="HighQuality"/>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="11,0,0,0">
             <TextBlock Text="VICE" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
@@ -57,71 +57,155 @@
       </Grid>
     </Border>
 
-    <!-- body -->
+    <!-- body: the port table, then the selected port -->
     <Grid Grid.Row="1">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="304"/>
-        <ColumnDefinition Width="*"/>
-      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
 
-      <Border Grid.Column="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-        <DockPanel>
-          <DockPanel DockPanel.Dock="Top" Margin="18,16,18,6">
-            <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0"/>
+      <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="28"/>
+            <RowDefinition Height="28"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+
+          <Grid Margin="16,0,10,0">
+            <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
             <TextBlock x:Name="PortCountText" Style="{StaticResource Mono}" FontSize="10.5"
-                       Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
-          </DockPanel>
-          <ListBox x:Name="PortList" Style="{StaticResource PortList}"
-                   ItemContainerStyle="{StaticResource PortRow}"
+                       Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"
+                       VerticalAlignment="Center"/>
+          </Grid>
+
+          <Grid Grid.Row="1" Margin="16,0,10,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="34"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="84"/>
+              <ColumnDefinition Width="52"/>
+              <ColumnDefinition Width="74"/>
+              <ColumnDefinition Width="84"/>
+              <ColumnDefinition Width="76"/>
+              <ColumnDefinition Width="118"/>
+              <ColumnDefinition Width="72"/>
+              <ColumnDefinition Width="20"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="#" Style="{StaticResource ColHead}"/>
+            <TextBlock Grid.Column="1" Text="PORT" Style="{StaticResource ColHead}"/>
+            <TextBlock Grid.Column="2" Text="GPU" Style="{StaticResource ColHead}"/>
+            <Button x:Name="FitHead" Grid.Column="3" Style="{StaticResource SortHead}" Content="FIT"
+                    HorizontalContentAlignment="Right" Click="Sort_Click" Tag="fit"/>
+            <Button x:Name="SpeedHead" Grid.Column="4" Style="{StaticResource SortHead}" Content="SPEED"
+                    HorizontalContentAlignment="Right" Click="Sort_Click" Tag="speed"/>
+            <Button x:Name="GraphicsHead" Grid.Column="5" Style="{StaticResource SortHead}" Content="GRAPHICS"
+                    HorizontalContentAlignment="Right" Click="Sort_Click" Tag="graphics"/>
+            <Button x:Name="ProgressHead" Grid.Column="6" Style="{StaticResource SortHead}" Content="PROGRESS"
+                    HorizontalContentAlignment="Right" Click="Sort_Click" Tag="progress"/>
+            <TextBlock Grid.Column="7" Text="VERSION" Style="{StaticResource ColHead}" Margin="10,0,0,0"/>
+            <TextBlock Grid.Column="8" Text="SIZE" Style="{StaticResource ColHead}" TextAlignment="Right"
+                       ToolTip="Space the port adds: its own files, downloaded archive and logs. Game files are hardlinked and share your game folder."/>
+          </Grid>
+
+          <ListBox x:Name="PortList" Grid.Row="2" Style="{StaticResource PortList}"
+                   ItemContainerStyle="{StaticResource PortRow}" MaxHeight="270"
                    SelectionChanged="PortList_SelectionChanged">
             <ListBox.ItemTemplate>
               <DataTemplate>
-                <Grid Height="44">
+                <Grid Height="36">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="34"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="84"/>
+                    <ColumnDefinition Width="52"/>
+                    <ColumnDefinition Width="74"/>
+                    <ColumnDefinition Width="84"/>
+                    <ColumnDefinition Width="76"/>
+                    <ColumnDefinition Width="118"/>
+                    <ColumnDefinition Width="72"/>
+                    <ColumnDefinition Width="20"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding Rank}" Style="{StaticResource Mono}"
+
+                  <TextBlock Text="{Binding Rank}" Style="{StaticResource Mono}" FontSize="10.5"
                              Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <DockPanel>
-                      <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                                 TextTrimming="CharacterEllipsis"/>
-                      <Border x:Name="best" Style="{StaticResource Chip}" Margin="6,0,0,0"
-                              Visibility="Collapsed" Padding="5,0" VerticalAlignment="Center">
-                        <TextBlock Text="BEST" FontSize="8.5" FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentBrush}"/>
-                      </Border>
-                      <Border x:Name="upd" Style="{StaticResource Chip}" Margin="6,0,0,0"
-                              Visibility="Collapsed" Padding="5,0" VerticalAlignment="Center">
-                        <TextBlock Text="UPDATE" FontSize="8.5" FontWeight="Bold"
-                                   Foreground="{DynamicResource WarnBrush}"/>
-                      </Border>
-                    </DockPanel>
-                    <TextBlock Text="{Binding Meta}" Style="{StaticResource Meta}" FontSize="11"
-                               TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"/>
+                    <Border x:Name="best" Style="{StaticResource RowChip}" Visibility="Collapsed"
+                            Margin="8,0,0,0">
+                      <TextBlock Text="RECOMMENDED" FontSize="8.5" FontWeight="Bold"
+                                 Foreground="{DynamicResource AccentBrush}"/>
+                    </Border>
+                    <Border x:Name="upd" Style="{StaticResource RowChip}" Visibility="Collapsed"
+                            Margin="6,0,0,0">
+                      <TextBlock Text="UPDATE" FontSize="8.5" FontWeight="Bold"
+                                 Foreground="{DynamicResource WarnBrush}"/>
+                    </Border>
+                    <Path x:Name="warn" Data="M6,0 L12,11 L0,11 Z" Fill="{DynamicResource WarnBrush}"
+                          Width="11" Height="10" Stretch="Fill" Margin="7,0,0,0"
+                          VerticalAlignment="Center" Visibility="Collapsed"
+                          ToolTip="This port is not supported by this launcher version yet"/>
                   </StackPanel>
-                  <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding DotBrush}"
-                           VerticalAlignment="Center" Margin="8,0,2,0"/>
+
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="nv" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="0">
+                      <TextBlock Text="NVIDIA" FontSize="8.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource NvidiaBrush}"/>
+                    </Border>
+                    <Border x:Name="amd" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
+                      <TextBlock Text="AMD" FontSize="8.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource AmdBrush}"/>
+                    </Border>
+                  </StackPanel>
+
+                  <TextBlock Grid.Column="3" Text="{Binding FitText}" Style="{StaticResource Mono}"
+                             FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="4" Text="{Binding FpsText}" Style="{StaticResource Mono}"
+                             FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="5" Text="{Binding GraphicsText}" Style="{StaticResource Mono}"
+                             FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="6" Text="{Binding PercentText}" Style="{StaticResource Mono}"
+                             FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                             HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="7" Text="{Binding VersionShort}" Style="{StaticResource Mono}"
+                             FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                             Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="8" Text="{Binding SizeText}" Style="{StaticResource Mono}"
+                             FontSize="10.5" Foreground="{DynamicResource MutedBrush}"
+                             HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                  <Ellipse Grid.Column="9" Width="6" Height="6" Fill="{Binding DotBrush}"
+                           ToolTip="{Binding DotTip}"
+                           VerticalAlignment="Center" HorizontalAlignment="Center"/>
                 </Grid>
                 <DataTemplate.Triggers>
                   <DataTrigger Binding="{Binding IsBest}" Value="True">
                     <Setter TargetName="best" Property="Visibility" Value="Visible"/>
                   </DataTrigger>
+                  <DataTrigger Binding="{Binding IsNvidia}" Value="True">
+                    <Setter TargetName="nv" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding IsAmd}" Value="True">
+                    <Setter TargetName="amd" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
                   <DataTrigger Binding="{Binding NeedsUpdate}" Value="True">
                     <Setter TargetName="upd" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Unsupported}" Value="True">
+                    <Setter TargetName="warn" Property="Visibility" Value="Visible"/>
                   </DataTrigger>
                 </DataTemplate.Triggers>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-        </DockPanel>
+        </Grid>
       </Border>
 
-      <ScrollViewer Grid.Column="1" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
+      <ScrollViewer Grid.Row="1" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled" Padding="0">
-        <StackPanel x:Name="DetailPanel" Margin="30,22,30,28"/>
+        <StackPanel x:Name="DetailPanel" Margin="28,16,28,24"/>
       </ScrollViewer>
     </Grid>
 
@@ -129,7 +213,7 @@
     <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid Margin="18,0">
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis"/>
+                   Margin="0,0,140,0" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="TrackerText" Style="{StaticResource Mono}" FontSize="10.5"
                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                    HorizontalAlignment="Right"/>
