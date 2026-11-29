@@ -538,6 +538,34 @@ def run() -> int:
 
     guard("suggestions", suggestions_check)
 
+    def toolchain_target():
+        from . import toolchain
+        saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
+                 toolchain.windows_std_present)
+        try:
+            toolchain.find_cargo = lambda: "/usr/bin/cargo"
+            toolchain.find_rustup = lambda: None
+            toolchain.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
+            toolchain.windows_std_present = lambda cargo: False
+            message = ""
+            try:
+                toolchain.prepare_windows_target(lambda _line: None, None)
+            except RuntimeError as ex:
+                message = str(ex)
+            check("a Rust without the Windows target is refused before building",
+                  "x86_64-pc-windows-gnu" in message and "rustup" in message and "Retry install" in message,
+                  message[:90])
+
+            toolchain.windows_std_present = lambda cargo: True
+            env = toolchain.prepare_windows_target(lambda _line: None, None)
+            check("the Windows target sets the MinGW linker",
+                  env.get("CC_x86_64_pc_windows_gnu", "").endswith("x86_64-w64-mingw32-gcc"), env)
+        finally:
+            (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
+             toolchain.windows_std_present) = saved
+
+    guard("toolchain target", toolchain_target)
+
     def reporter():
         home = os.path.expanduser("~")
         user = os.path.basename(home)

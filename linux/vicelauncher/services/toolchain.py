@@ -140,6 +140,24 @@ def is_windows_target(app_dir: str, run_exe: str) -> bool:
     return False
 
 
+def target_libdir(cargo: str) -> Optional[str]:
+    """Where rustc keeps the standard library for the Windows target."""
+    rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"
+    out = run_capture([rustc, "--print", "target-libdir", "--target", WINDOWS_TARGET])
+    return out.strip() if out else None
+
+
+def windows_std_present(cargo: str) -> bool:
+    """True when the Windows target's libstd is really installed, not just assumed."""
+    libdir = target_libdir(cargo)
+    if not libdir or not os.path.isdir(libdir):
+        return False
+    try:
+        return any(n.startswith("libstd-") and n.endswith(".rlib") for n in os.listdir(libdir))
+    except OSError:
+        return False
+
+
 def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken]) -> Dict[str, str]:
     """The environment for `cargo build --target x86_64-pc-windows-gnu` with the MinGW linker."""
     gcc = find_mingw_gcc()
@@ -148,16 +166,26 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
             "This port is a Windows program, so it is cross-compiled with MinGW and run with Proton. The MinGW "
             f"linker ({MINGW_GCC}) is missing. Install it with: {install_command('mingw')}, then press Retry install.")
 
+    cargo = find_cargo()
     rustup = find_rustup()
     if rustup is not None:
         installed = run_capture([rustup, "target", "list", "--installed"]) or ""
         if WINDOWS_TARGET not in installed:
-            log(f"Adding Rust's {WINDOWS_TARGET} target (once)…")
+            log(f"Adding Rust's {WINDOWS_TARGET} target (once).")
             code = run([rustup, "target", "add", WINDOWS_TARGET], os.path.expanduser("~"), None, log, cancel)
             if code != 0:
                 raise RuntimeError(f"rustup target add {WINDOWS_TARGET} exited with {code}. See the log.")
-    else:
-        log(f"rustup not found; assuming this Rust already has the {WINDOWS_TARGET} standard library.")
+
+    # A distro Rust (Arch's `rust`, Debian's rustc) carries no Windows standard library and has no
+    # rustup to add one, so the build would fail minutes later with "can't find crate for std".
+    if cargo is None or not windows_std_present(cargo):
+        hint = ("Rust here has no rustup, so nothing can add it: install rustup first (the `rustup` "
+                "package, then `rustup default stable`). " if rustup is None else "")
+        raise RuntimeError(
+            "This port is a Windows program, so it is cross-compiled and needs Rust's "
+            f"{WINDOWS_TARGET} standard library, which this Rust does not have. {hint}Then add the "
+            f"target with `rustup target add {WINDOWS_TARGET}` and press Retry install. Ports that "
+            "ship a release .exe need no Rust at all.")
 
     env = {
         "PATH": tool_path(),
