@@ -72,5 +72,127 @@
       },
       "notes": "Builds from source with Rust and MSVC build tools, so the first install takes a while. The Series X profile is used at launch; the runtime pretranslates shaders itself when the cache is cold, and Prepare shaders does the same scan ahead of time. Its README reports RDNA2 world-load resets on Windows 11 that need a relay-mode override, so NVIDIA is the tested path. Development was paused by its author on 27 November 2026."
     }
+  },
+  {
+    "id": "belobug-amd",
+    "name": "Belobug VIctory (AMD)",
+    "repo": "https://git.gtahub.st/github/Belobug--VIctory-Belobug-AMD.git",
+    "branch": "a-publier",
+    "approach": "Compatibility layer",
+    "gpu": [ "AMD" ],
+    "fps": 22,
+    "render": 0.8,
+    "story": 0.8,
+    "stability": 1,
+    "percent": 91.3,
+    "notes": "Belobug's VIctory fork, tuned on a Radeon RX 7900 XTX: about 22 fps in a city street on the Series S profile with its renderer patches on, no crashes in its author's runs, and story progress rated 80%. GitHub removed the account on 27 November; this is a read-only copy on git.gtahub.st, frozen that day, and the branch is a-publier. It wants about 30 GB of system RAM and 10.5 GB of VRAM, so 64 GB of RAM is its author's recommendation. Measured on one AMD PC only; its README also reports 19.8 fps on an RX 9060 XT, 545 ms a frame on an RTX 3090 and a D3D12 device removal on an Arc B580. The numbers here are the author's measurements, not this launcher's.",
+    "recipe": {
+      "id": "belobug-amd",
+      "repo": "https://git.gtahub.st/github/Belobug--VIctory-Belobug-AMD.git",
+      "branch": "a-publier",
+      "readme": "README.md",
+      "source": {
+        "type": "git",
+        "asset": "*",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "cargo",
+        "args": "--locked -p victory"
+      },
+      "run": {
+        "exe": "app\\target\\release\\victory.exe",
+        "args": "run \"{gameExe}\" --console series-s --execute",
+        "workingDir": "app"
+      },
+      "flags": [
+        {
+          "key": "VICTORY_PORT_CONSTANTS",
+          "label": "Read constants in place",
+          "desc": "The title's 174 MB constants heap is read by the card where the title writes it, with no uploads or fills. On by default: the 22 fps figure was measured with it.",
+          "kind": "Env",
+          "section": "Renderer patches",
+          "default": "1"
+        },
+        {
+          "key": "VICTORY_PORT_DESCRIPTORS",
+          "label": "Patch descriptor stores",
+          "desc": "Reports the descriptor slots the title writes instead of scanning about 600,000 of them every frame. On by default, as measured.",
+          "kind": "Env",
+          "section": "Renderer patches",
+          "default": "1"
+        },
+        {
+          "key": "VICTORY_PORT_CBV",
+          "label": "Read constant buffers in place",
+          "desc": "Translated shaders read constant buffers as raw bytes, about 22,000 fills a frame fewer (its author measured -4.7 ms). On by default.",
+          "kind": "Env",
+          "section": "Renderer patches",
+          "default": "1"
+        },
+        {
+          "key": "VICTORY_PORT_GUARD",
+          "label": "Share the write guards",
+          "desc": "One lock for faults and refreshes with a claim per block; the title's waits drop from about 29 ms to 2 ms a frame. On by default.",
+          "kind": "Env",
+          "section": "Renderer patches",
+          "default": "1"
+        },
+        {
+          "key": "VICTORY_PORT_JOURNAL",
+          "label": "Split the journal",
+          "desc": "The heaps' records are asked for at the title's submit and the journal is split into 64 parts (about 1-3 ms a frame). On by default.",
+          "kind": "Env",
+          "section": "Renderer patches",
+          "default": "1"
+        },
+        {
+          "key": "VICTORY_OUTPUT",
+          "label": "Output size",
+          "desc": "The title renders to that size itself, for example 1920x1080, which its author measured as about 16 ms less card time. Empty leaves it at the console profile's size.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_FRAME_INTERVAL_MS",
+          "label": "Frame interval",
+          "desc": "16.667 lets the title go above 30 fps (menus and videos reach 60) while the game's clock stays right. Empty keeps 30.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_BVH_BUILDER",
+          "label": "Ray-traced lighting",
+          "desc": "1 turns on the title's ray-traced indirect light. Its author measured 45 ms a frame with it off; rooms with little direct light are dark without it.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_FIDELITYFX_DIR",
+          "label": "FSR folder",
+          "desc": "Folder holding AMD's signed amd_fidelityfx_upscaler_dx12.dll. Where the card is offered no FSR 4.1.2, the newest 3.1 is used and the log says so.",
+          "kind": "Env",
+          "section": "Graphics",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_KBM_GTA",
+          "label": "Keyboard and mouse",
+          "desc": "GTA V PC-style mapping on the stand-in pad: F2 or ` toggles mouse-look, LMB/RMB are the triggers, Shift=A, Space=X. VICTORY_MOUSE_SENS tunes it.",
+          "kind": "Env",
+          "section": "Input",
+          "default": ""
+        }
+      ],
+      "writable": [ "Saves/**", "*.log", "*.cfg", "victory.toml" ],
+      "shaderPrep": {
+        "exe": "app\\target\\release\\victory.exe",
+        "args": "shaders --if-needed \"{game}\""
+      },
+      "notes": "Builds from source with Rust and the MSVC build tools; the toolchain is pinned to 1.98.1 by the repository. Its 22 fps figure is the Series S profile with the renderer patches on, which is how this recipe launches it. It needs about 30 GB of RAM and 10.5 GB of VRAM at these settings, so a 32 GB machine will page; 64 GB is the author's recommendation. Run Prepare shaders once after installing to translate every shader ahead of the first run."
+    }
   }
 ]
