@@ -585,6 +585,18 @@ def run() -> int:
                   env.get("CC_x86_64_pc_windows_gnu", "").endswith("x86_64-w64-mingw32-gcc"), env)
             check("cargo and rustc come from the same toolchain",
                   os.path.basename(env.get("RUSTC", "")).startswith("rustc"), env.get("RUSTC"))
+
+            # a wrapper or a shared target dir exported in the shell cannot reach the build
+            os.environ["RUSTC_WRAPPER"] = "/usr/bin/sccache"
+            os.environ["CARGO_TARGET_DIR"] = "/tmp/shared-cargo"
+            try:
+                cleaned = toolchain.clean_build_env({"RUSTC": "/x/rustc"}, lambda _line: None)
+                check("a shell wrapper and target dir are dropped from the build",
+                      cleaned.get("RUSTC_WRAPPER") is None and cleaned.get("CARGO_TARGET_DIR") is None
+                      and cleaned.get("RUSTC") == "/x/rustc", cleaned)
+            finally:
+                os.environ.pop("RUSTC_WRAPPER", None)
+                os.environ.pop("CARGO_TARGET_DIR", None)
         finally:
             (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
              toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
@@ -596,6 +608,10 @@ def run() -> int:
         from .install_engine import is_stale_toolchain
         line = ("error[E0514]: found crate `lazy_static` compiled by an incompatible version of rustc")
         check("a build cache from another rustc is recognised", is_stale_toolchain([line]))
+        # The version another compiler leaves is *named*; an unreadable artifact leaves it unknown,
+        # and that spelling went unmatched, so the clean retry never ran for it.
+        unknown = "error[E0514]: found crate `zlib_rs` compiled by <unknown rustc version>"
+        check("an unreadable artifact is recognised too", is_stale_toolchain([unknown]))
         check("an ordinary failure is not mistaken for it",
               not is_stale_toolchain(["error[E0463]: can't find crate for `std`"]))
 

@@ -149,7 +149,9 @@ def is_stale_toolchain(lines) -> bool:
     That happens whenever stable updates between two install attempts: the target folder still holds
     `.rmeta` from the previous compiler and cargo stops with E0514 instead of rebuilding.
     """
-    return any("incompatible version of rustc" in line for line in lines)
+    return any(("incompatible version of rustc" in line
+                or "unknown rustc version" in line
+                or "E0514" in line) for line in lines)
 
 
 class InstallEngine:
@@ -441,6 +443,7 @@ class InstallEngine:
             # Build with the toolchain the port pins, which is the one the target was added to.
             cargo = toolchain.cargo_for_windows(app, cargo) or cargo
             env = toolchain.prepare_windows_target(log, cancel, app)
+        env = toolchain.clean_build_env(env, log)
         target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
         log("Build toolchain: " + toolchain.build_env_note(cargo, app))
         self._clear_if_toolchain_changed(app, cargo, log)
@@ -496,18 +499,15 @@ class InstallEngine:
                     space = f" Free space now: {now:.1f} GB." if now >= 0 else ""
                     if corrupt:
                         raise RuntimeError(
-                            "The build cache is unreadable even after it was cleared, which is what an "
-                            "interrupted build or a full disk leaves behind — the compiler writes a "
-                            f"truncated file and every later attempt trips over it.{space} A release build "
-                            f"needs about 15 GB. {toolchain.build_env_note(cargo, app)}. Free some space, "
-                            f"then press Retry install; {os.path.join(app, 'target')} can also be deleted "
-                            "by hand first.")
+                            "Cargo still reports an unreadable cache after a clean build in a new folder, "
+                            "so the Rust installation is the problem rather than the port."
+                            f"{space} {toolchain.build_env_note(cargo, app)}. Run "
+                            "`rustup toolchain install stable --force`, delete "
+                            f"{os.path.join(app, 'target')}, then press Retry install.")
                     raise RuntimeError(
-                        "Cargo still found artifacts from another compiler after the cache was cleared."
-                        f"{space} {toolchain.build_env_note(cargo, app)}. Delete "
-                        f"{os.path.join(app, 'target')} by hand and press Retry install; if that keeps "
-                        "failing, the Rust toolchain itself is broken (rustup toolchain install --force "
-                        "stable).")
+                        "Cargo still found artifacts from another compiler after a clean build in a new "
+                        f"folder.{space} {toolchain.build_env_note(cargo, app)}. Run "
+                        "`rustup toolchain install stable --force` and press Retry install.")
             return code
 
         if kind == "cargo":

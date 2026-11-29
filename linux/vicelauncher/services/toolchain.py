@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .cancel import CancelToken
 from .launcher import run, run_capture, tool_path, which
@@ -155,6 +155,54 @@ def cargo_for_windows(workdir: str, fallback: Optional[str]) -> Optional[str]:
     return fallback
 
 
+# Variables that point cargo at another compiler or another cache. A port build is reproducible,
+# so the toolchain's own compiler and its own target folder are used regardless of what is exported.
+FOREIGN_BUILD_VARS = ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC",
+                      "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_TARGET", "CARGO_TARGET_DIR",
+                      "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS")
+
+
+def clean_build_env(env: Dict[str, str], log: Callable[[str], None]) -> Dict[str, str]:
+    """Drop the shell variables that can make cargo use a foreign compiler or a foreign cache."""
+    dropped = [f"{name}={os.environ[name]}" for name in FOREIGN_BUILD_VARS if os.environ.get(name)]
+    if dropped:
+        log("Ignoring the shell's " + "; ".join(dropped) +
+            " for this build, so the toolchain and its own cache are used.")
+    result: Dict[str, str] = dict(env)
+    for name in FOREIGN_BUILD_VARS:
+        result.setdefault(name, None)  # type: ignore[arg-type]
+    return result
+
+
+def cargo_config_rustc_lines(workdir: str = "") -> List[str]:
+    """`rustc`/`rustc-wrapper`/`target-dir` lines from the cargo configs, which env vars cannot reach."""
+    lines: List[str] = []
+    candidates = [os.path.join(workdir, ".cargo", "config.toml") if workdir else "",
+                  os.path.join(workdir, ".cargo", "config") if workdir else "",
+                  os.path.join(os.path.expanduser("~"), ".cargo", "config.toml"),
+                  os.path.join(os.path.expanduser("~"), ".cargo", "config")]
+    for path in candidates:
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if any(word in line for word in ("rustc", "wrapper", "target-dir")):
+                        lines.append(f"{path}: {line.strip()}")
+        except OSError:
+            continue
+    return lines
+
+
+def rustc_on_path_all() -> List[str]:
+    found: List[str] = []
+    for folder in tool_path().split(os.pathsep):
+        candidate = os.path.join(folder, "rustc")
+        if os.path.isfile(candidate) and candidate not in found:
+            found.append(candidate)
+    return found
+
+
 def build_env_note(cargo: str, workdir: str = "") -> str:
     """What will build, so a failure can name the toolchain and a redirected target directory."""
     rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"
@@ -170,7 +218,12 @@ def build_env_note(cargo: str, workdir: str = "") -> str:
         value = os.environ.get(name)
         if value:
             parts.append(f"{name}={value}")
-    parts.append("rustc on PATH: " + (which("rustc") or "none"))
+
+    # Every rustc on PATH, not just the first: a distro compiler beside rustup's is the classic
+    # reason a build mixes two and then refuses its own artifacts as "unknown rustc version".
+    found = rustc_on_path_all()
+    parts.append("rustc on PATH: " + (", ".join(found) if found else "none"))
+    parts.extend(cargo_config_rustc_lines(workdir))
     return "; ".join(parts)
 
 
@@ -277,8 +330,20 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
         log(f"Ignoring RUSTC={os.environ['RUSTC']} and building with {rustc}, the compiler of the "
             "toolchain cargo comes from.")
 
+    # Arch and friends ship a rustc in /usr/bin beside rustup's, and a build that mixes the two
+    # writes metadata the other refuses ("compiled by <unknown rustc version>"). The toolchain's own
+    # folder goes first for the whole build, so every child that resolves "rustc" finds the same one.
+    toolchain_bin = os.path.dirname(rustc)
+    build_path = toolchain_bin + os.pathsep + tool_path() if toolchain_bin else tool_path()
+
+    on_path = which("rustc")
+    if on_path and toolchain_bin and os.path.realpath(on_path) != os.path.realpath(rustc):
+        log(f"Two Rust installations are in play: this build uses {rustc}, and PATH has {on_path}. "
+            "The toolchain's copy is put first for the build; removing the distribution rust package "
+            "(or putting ~/.cargo/bin before /usr/bin) settles it for good.")
+
     env = {
-        "PATH": tool_path(),
+        "PATH": build_path,
         "RUSTC": rustc,
         "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER": gcc,
         "CC_x86_64_pc_windows_gnu": gcc,

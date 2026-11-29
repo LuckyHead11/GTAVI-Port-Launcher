@@ -273,8 +273,12 @@ def run(argv: Sequence[str], workdir: str, env: Optional[Dict[str, str]], on_lin
     """RunAsync from the C# launcher: run to completion, streaming lines."""
     full = dict(os.environ)
     full["PATH"] = tool_path()
-    if env:
-        full.update(env)
+    for name, value in (env or {}).items():
+        # None removes it: a build must not inherit what the caller decided to drop.
+        if value is None:
+            full.pop(name, None)
+        else:
+            full[name] = value
     r = Runner(argv, workdir, full, stdin)
     if cancel is not None:
         cancel.throw_if_cancelled()
