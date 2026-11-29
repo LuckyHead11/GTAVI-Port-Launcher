@@ -131,7 +131,9 @@ Windows ports through **Proton**, which it finds in your Steam install.
 You need Python 3 with PyGObject and GTK 4.10 (`sudo dnf install python3-gobject gtk4`,
 `sudo apt install python3-gi gir1.2-gtk-4.0` or `sudo pacman -S python-gobject gtk4`), and Steam with
 any Proton. Source ports also need `git`, Rust and the MinGW cross-linker, because a port is a Windows
-program: it is cross-compiled and then run under Proton.
+program: it is cross-compiled and then run under Proton. Rust has to come from **rustup**, with the
+Windows target added (`rustup target add x86_64-pc-windows-gnu`); a distribution `rust` package alone
+cannot build for Windows. Ports that ship a release `.exe` need none of this.
 
 - **Proton detection.** Every Steam library, `compatibilitytools.d` (GE-Proton) and the system tool
   folders are scanned. A folder only counts if it holds a `proton` script plus `toolmanifest.vdf` or a
