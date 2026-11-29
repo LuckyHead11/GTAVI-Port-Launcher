@@ -184,6 +184,53 @@ test on pushes and pull requests, and attaches the packages when a GitHub Releas
   original. The app detects and names any file that changed.
 - The Windows interface is WPF; Linux has its own GTK 4 front end.
 
+## Security
+
+This launcher installs and runs software other people wrote. That is the risk, and it is worth being
+plain about what the app does and does not do about it.
+
+**Before anything runs**
+
+- Every release asset is compared against the size and SHA-256 digest GitHub publishes for it
+  **before** anything is unpacked. A stale cached copy is downloaded once more; a file that still
+  does not match is deleted and the install stops. Ports installed from source are cloned with git,
+  which verifies every object it fetches.
+- The launcher's own update, and the rustup fallback it may use to install Rust, are verified the
+  same way.
+- On Windows, a finished install is handed to Windows Defender when it is available, and the card
+  says per file what was checked. A reported threat warns and tells you to uninstall.
+  **Linux has no equivalent:** no Defender, no scan, no clean/threat verdict.
+
+**Your game folder**
+
+- Game files are **hardlinked** into the port's folder, never copied and never rewritten. Links are
+  refused across filesystems and for protected system folders.
+- A link *is* the file, so the launcher cannot stop a port that writes through one. Instead it
+  records a snapshot at install and compares it on every launch, naming any file that changed.
+- The ports folder cannot be set to the game folder, to a folder containing it, or to a drive root,
+  and the uninstaller refuses to delete it under those conditions. On Linux it only removes port
+  subfolders that hold a `state.json`.
+
+**What it never does**
+
+- No analytics, no telemetry, no account, no phone-home. The hosts it talks to are `portwatch-vi.xyz`
+  (the public port list), `api.github.com` and `raw.githubusercontent.com` (releases, updates and the
+  runner catalogue), `static.rust-lang.org` (only if it has to install Rust) and whatever cargo and
+  winget contact for a source build.
+- Nothing is sent anywhere by itself. A crash or a failed install is prepared as text on your PC and
+  opened in your browser for you to read, edit and submit. The diagnostics zip is written locally,
+  with your user name and paths replaced.
+- It does not run as administrator: the installer installs per user, and only the toolchain step may
+  ask to elevate.
+
+**What you should do anyway**
+
+- Read a port's repository before installing it, and prefer the ones whose source is public.
+- Keep a separate copy of your game and a backup of your saves. These are third-party programs, and
+  no launcher makes running them safe.
+- On Linux, treat the first installs as new software: there is no malware scan there, and that front
+  end is newer than the Windows one.
+
 ## License
 
 [Apache License 2.0](LICENSE). You can use it, change it, publish your own version of it and sell
