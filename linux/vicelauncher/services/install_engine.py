@@ -331,7 +331,11 @@ class InstallEngine:
         progress(InstallProgress("Building", None, "Checking Rust"))
         cargo = toolchain.ensure_rust(log, cancel)
         windows = toolchain.is_windows_target(app, self.recipe.run.exe)
-        env = toolchain.prepare_windows_target(log, cancel) if windows else {}
+        env = {}
+        if windows:
+            # Build with the toolchain the port pins, which is the one the target was added to.
+            cargo = toolchain.cargo_for_windows(app, cargo) or cargo
+            env = toolchain.prepare_windows_target(log, cancel, app)
         target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
 
         def build(args: List[str]) -> int:

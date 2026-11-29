@@ -549,15 +549,28 @@ def run() -> int:
             toolchain.windows_std_present = lambda cargo: False
             message = ""
             try:
-                toolchain.prepare_windows_target(lambda _line: None, None)
+                toolchain.prepare_windows_target(lambda _line: None, None, "")
             except RuntimeError as ex:
                 message = str(ex)
             check("a Rust without the Windows target is refused before building",
                   "x86_64-pc-windows-gnu" in message and "rustup" in message and "Retry install" in message,
                   message[:90])
 
-            toolchain.windows_std_present = lambda cargo: True
-            env = toolchain.prepare_windows_target(lambda _line: None, None)
+            # A port that pins its own toolchain needs the target added to THAT one, not to stable.
+            toolchain.find_rustup = lambda: "/usr/bin/rustup"
+            toolchain.active_toolchain = lambda workdir: "1.88.0-x86_64-unknown-linux-gnu"
+            toolchain.run_capture = lambda argv, workdir=None, timeout=15, env=None: ""
+            toolchain.run = lambda *a, **k: 0
+            pinned = ""
+            try:
+                toolchain.prepare_windows_target(lambda _line: None, None, "/tmp/app")
+            except RuntimeError as ex:
+                pinned = str(ex)
+            check("a pinned toolchain without the target is named in the error",
+                  "--toolchain 1.88.0-x86_64-unknown-linux-gnu" in pinned, pinned[:90])
+
+            toolchain.windows_std_present = lambda cargo, workdir="": True
+            env = toolchain.prepare_windows_target(lambda _line: None, None, "")
             check("the Windows target sets the MinGW linker",
                   env.get("CC_x86_64_pc_windows_gnu", "").endswith("x86_64-w64-mingw32-gcc"), env)
         finally:

@@ -140,16 +140,32 @@ def is_windows_target(app_dir: str, run_exe: str) -> bool:
     return False
 
 
-def target_libdir(cargo: str) -> Optional[str]:
+def active_toolchain(workdir: str) -> Optional[str]:
+    """The toolchain rustup will use in this folder, honouring a rust-toolchain.toml pin."""
+    out = run_capture(["rustup", "show", "active-toolchain"], workdir=workdir or None)
+    return out.split()[0] if out else None
+
+
+def cargo_for_windows(workdir: str, fallback: Optional[str]) -> Optional[str]:
+    """The cargo of that toolchain, not whatever cargo happens to be first on PATH."""
+    if find_rustup() is not None:
+        path = run_capture(["rustup", "which", "cargo"], workdir=workdir or None)
+        if path and os.path.isfile(path):
+            return path
+    return fallback
+
+
+def target_libdir(cargo: str, workdir: str = "") -> Optional[str]:
     """Where rustc keeps the standard library for the Windows target."""
     rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"
-    out = run_capture([rustc, "--print", "target-libdir", "--target", WINDOWS_TARGET])
+    out = run_capture([rustc, "--print", "target-libdir", "--target", WINDOWS_TARGET],
+                      workdir=workdir or None)
     return out.strip() if out else None
 
 
-def windows_std_present(cargo: str) -> bool:
+def windows_std_present(cargo: str, workdir: str = "") -> bool:
     """True when the Windows target's libstd is really installed, not just assumed."""
-    libdir = target_libdir(cargo)
+    libdir = target_libdir(cargo, workdir)
     if not libdir or not os.path.isdir(libdir):
         return False
     try:
@@ -158,7 +174,8 @@ def windows_std_present(cargo: str) -> bool:
         return False
 
 
-def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken]) -> Dict[str, str]:
+def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken],
+                           workdir: str = "") -> Dict[str, str]:
     """The environment for `cargo build --target x86_64-pc-windows-gnu` with the MinGW linker."""
     gcc = find_mingw_gcc()
     if gcc is None:
@@ -168,24 +185,41 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
 
     cargo = find_cargo()
     rustup = find_rustup()
+    toolchain_name: Optional[str] = None
     if rustup is not None:
-        installed = run_capture([rustup, "target", "list", "--installed"]) or ""
+        toolchain_name = active_toolchain(workdir)
+        if toolchain_name is None:
+            # A port that pins its own toolchain (rust-toolchain.toml) has none installed yet.
+            log("Resolving the Rust toolchain this port pins.")
+            run([rustup, "show"], workdir or os.path.expanduser("~"), None, log, cancel)
+            toolchain_name = active_toolchain(workdir)
+
+        scope = ["--toolchain", toolchain_name] if toolchain_name else []
+        installed = run_capture([rustup, "target", "list", "--installed", *scope],
+                                workdir=workdir or None) or ""
         if WINDOWS_TARGET not in installed:
-            log(f"Adding Rust's {WINDOWS_TARGET} target (once).")
-            code = run([rustup, "target", "add", WINDOWS_TARGET], os.path.expanduser("~"), None, log, cancel)
+            log(f"Adding Rust's {WINDOWS_TARGET} target" +
+                (f" to {toolchain_name}" if toolchain_name else "") + " (once).")
+            code = run([rustup, "target", "add", *scope, WINDOWS_TARGET],
+                       workdir or os.path.expanduser("~"), None, log, cancel)
             if code != 0:
-                raise RuntimeError(f"rustup target add {WINDOWS_TARGET} exited with {code}. See the log.")
+                said = ("rustup target add " + WINDOWS_TARGET +
+                        (f" --toolchain {toolchain_name}" if toolchain_name else ""))
+                raise RuntimeError(f"{said} exited with {code}. A proxy, an offline machine or a full "
+                                   "disk is the usual cause; run that command by hand in the port's "
+                                   "folder to see why, then press Retry install.")
 
     # A distro Rust (Arch's `rust`, Debian's rustc) carries no Windows standard library and has no
     # rustup to add one, so the build would fail minutes later with "can't find crate for std".
-    if cargo is None or not windows_std_present(cargo):
+    if cargo is None or not windows_std_present(cargo, workdir):
         hint = ("Rust here has no rustup, so nothing can add it: install rustup first (the `rustup` "
                 "package, then `rustup default stable`). " if rustup is None else "")
+        where = f" (the port uses {toolchain_name})" if toolchain_name else ""
         raise RuntimeError(
             "This port is a Windows program, so it is cross-compiled and needs Rust's "
-            f"{WINDOWS_TARGET} standard library, which this Rust does not have. {hint}Then add the "
-            f"target with `rustup target add {WINDOWS_TARGET}` and press Retry install. Ports that "
-            "ship a release .exe need no Rust at all.")
+            f"{WINDOWS_TARGET} standard library, which this Rust does not have{where}. {hint}In the "
+            f"port's folder run `rustup target add{' --toolchain ' + toolchain_name if toolchain_name else ''} "
+            f"{WINDOWS_TARGET}` and press Retry install. Ports that ship a release .exe need no Rust at all.")
 
     env = {
         "PATH": tool_path(),
