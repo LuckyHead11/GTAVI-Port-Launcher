@@ -2239,10 +2239,10 @@ public partial class MainWindow : Window
         if (_settings.ShowConsole)
         {
             _console?.CloseWithoutPrompt();
-            _console = new ConsoleWindow(effort.Name, _rig.VramGb, _rig.RamGb, StopCurrentProcess)
-            {
-                Owner = this
-            };
+            // Deliberately not owned by this window: an owned window is minimised along with its owner,
+            // so the console would vanish whenever the main window is minimised. It stays a window of
+            // its own, and OnClosingCleanup closes it when the launcher closes.
+            _console = new ConsoleWindow(effort.Name, _rig.VramGb, _rig.RamGb, StopCurrentProcess);
             _console.Show();
         }
         UpdateActions();
