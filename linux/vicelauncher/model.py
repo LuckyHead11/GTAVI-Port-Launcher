@@ -265,6 +265,12 @@ class RunnerEntry(JsonModel):
     approach: str = "Custom runner"
     gpu: list = field(default_factory=list)
     notes: str = ""
+    # Measured numbers for a runner the tracker does not score (fps absolute, the rest 0-1).
+    fps: float = 0.0
+    render: float = 0.0
+    story: float = 0.0
+    stability: float = 0.0
+    percent: float = 0.0
     recipe: "Recipe" = field(default_factory=lambda: Recipe())
     _extra: dict = field(default_factory=dict, repr=False)
 

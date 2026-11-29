@@ -165,8 +165,21 @@ public partial class MainWindow : Window
                     Repo = runner.Recipe.Repo.Length > 0 ? runner.Recipe.Repo : runner.Repo,
                     Approach = runner.Approach,
                     Gpu = runner.Gpu,
-                    Summary = runner.Notes
+                    Summary = runner.Notes,
+                    // A runner carries its own measured numbers; without them the row reads as unrated.
+                    Fps = runner.Fps,
+                    Render = runner.Render,
+                    Story = runner.Story,
+                    Stability = runner.Stability,
+                    Loads = runner.Fps > 0 ? 1 : 0,
+                    Boots = runner.Fps > 0 ? 1 : 0,
+                    Menu = runner.Fps > 0 ? 1 : 0,
+                    World = runner.Fps > 0 ? 1 : 0,
+                    Playable = runner.Fps > 0 ? 1 : 0
                 });
+                // The percentage follows the same model the tracker uses, from the numbers above.
+                var added = candidates[^1];
+                added.Percent = runner.Percent > 0 ? runner.Percent : Score.Percent(added);
             }
 
             foreach (var effort in candidates) effort.Fit = Score.Fit(effort, _rig);

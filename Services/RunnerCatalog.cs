@@ -20,6 +20,15 @@ public sealed class RunnerEntry
     public string Approach { get; set; } = "Custom runner";
     public string[] Gpu { get; set; } = Array.Empty<string>();
     public string Notes { get; set; } = "";
+
+    // Measured numbers for a runner the tracker does not score, so the row is not blank.
+    // Fps is absolute; Render, Story and Stability are 0-1; Percent is the board's 0-100.
+    public double Fps { get; set; }
+    public double Render { get; set; }
+    public double Story { get; set; }
+    public double Stability { get; set; }
+    public double Percent { get; set; }
+
     public Recipe Recipe { get; set; } = new();
 }
 

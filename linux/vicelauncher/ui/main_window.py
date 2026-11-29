@@ -380,7 +380,14 @@ class MainWindow(Gtk.ApplicationWindow):
             ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
                                   repo=(entry.recipe.repo or entry.repo),
                                   approach=entry.approach, summary=entry.notes,
-                                  gpu=list(entry.gpu or [])))
+                                  gpu=list(entry.gpu or []),
+                                  fps=entry.fps, render=entry.render, story=entry.story,
+                                  stability=entry.stability,
+                                  loads=1 if entry.fps > 0 else 0, boots=1 if entry.fps > 0 else 0,
+                                  menu=1 if entry.fps > 0 else 0, world=1 if entry.fps > 0 else 0,
+                                  playable=1 if entry.fps > 0 else 0))
+            added = ordered[-1]
+            added.percent = entry.percent if entry.percent > 0 else score.percent(added)
             known.add(entry.id.lower())
 
         for e in ordered:

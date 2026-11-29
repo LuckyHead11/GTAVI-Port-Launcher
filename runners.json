@@ -1,4 +1,4 @@
-﻿[
+[
   {
     "id": "vice-tay",
     "name": "Vice-Tay",
@@ -6,7 +6,11 @@
     "branch": "main",
     "approach": "Compatibility layer",
     "gpu": [ "NVIDIA" ],
-    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21 fps rendered, and ran the prologue, the boat section and on-foot traversal.",
+    "fps": 21,
+    "render": 0.6,
+    "story": 0.25,
+    "stability": 0.6,
+    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21.1 rendered FPS and ran the prologue, the boat section and on-foot traversal. The numbers here are the author's measurements, not this launcher's.",
     "recipe": {
       "id": "vice-tay",
       "repo": "TaynanGT/Vice-Tay",
