@@ -201,9 +201,22 @@ public static class SelfTest
             Check("recipe parses: " + name, ok, why);
         }
 
+        // The port keeps its own settings in victory-settings.txt (its F1 menu). Passing a value here
+        // overrides that file on every launch, which is what made a changed setting look unsaved.
         var vn = RecipeStore.Load("victory-nvidia");
         var vnArgs = Runner.BuildArgs(vn, vn.Flags, @"C:\g", @"C:\g\game.exe");
-        Check("victory-nvidia passes --set pairs, not env vars", vnArgs.Contains("--set VICTORY_BVH_BUILDER=1"), vnArgs);
+        Check("victory-nvidia passes no --set until one is chosen",
+            !vnArgs.Contains("--set"), vnArgs);
+        var chosen = vn.Flags.Select(f => new FlagOption
+        {
+            Key = f.Key, Kind = f.Kind, IsChecked = true, Value = "0"
+        }).ToList();
+        var chosenArgs = Runner.BuildArgs(vn, chosen, @"C:\g", @"C:\g\game.exe");
+        Check("and passes it once it is", chosenArgs.Contains("--set VICTORY_BVH_BUILDER=0"), chosenArgs);
+        var empty = new[] { new FlagOption { Key = "--set X={value}", Kind = FlagKind.Value, IsChecked = true, Value = " " } };
+        Check("an empty value is not passed at all",
+            Runner.BuildArgs(new Recipe { Run = new RunSpec { Args = "play" } }, empty, "g", null) == "play",
+            Runner.BuildArgs(new Recipe { Run = new RunSpec { Args = "play" } }, empty, "g", null));
 
         // The Suggest button opens GitHub's issue form with a title, a body and the suggestion label.
         var suggest = Suggestions.Url("Add a thing", "It should do X & Y", "1.1.0", "Windows 11");

@@ -9,19 +9,19 @@
     {
       "key": "--set VICTORY_BVH_BUILDER={value}",
       "label": "GPU BVH builder",
-      "desc": "Builds the ray-tracing structure on the GPU. 0 uses the light estimate instead ('play --set VICTORY_BVH_BUILDER=0').",
+      "desc": "Builds the ray-tracing structure on the GPU; 0 uses the light estimate instead. Leave it empty to keep whatever the port's own F1 menu saved. Anything set here is passed on every launch and overrides that file, so the port's menu cannot change it back.",
       "kind": "Value",
-      "default": "1"
+      "default": ""
     },
     {
       "key": "--set VICTORY_DYNAMIC_WAIT={value}",
       "label": "Dynamic wait",
-      "desc": "GPU wait on dynamic geometry. 0 turns it off.",
+      "desc": "GPU wait on dynamic geometry; 0 turns it off. Leave it empty to keep the port's own setting.",
       "kind": "Value",
-      "default": "1"
+      "default": ""
     }
   ],
   "writable": [ "Saves/**", "*.log", "*.cfg" ],
   "shaderPrep": { "exe": "game\\victory.exe", "args": "warm --used" },
-  "notes": "A single victory.exe that must sit beside game_scarlett_master.exe. Write paths stay in the workspace."
+  "notes": "A single victory.exe that must sit beside game_scarlett_master.exe. Write paths stay in the workspace. The port keeps its own settings in %LOCALAPPDATA%\\victory\\victory-settings.txt, saved by its F1 menu and applied at every start; leave the options above empty so that file decides, because anything passed here wins over it on each launch."
 }
