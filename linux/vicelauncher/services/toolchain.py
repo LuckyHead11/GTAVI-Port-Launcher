@@ -39,15 +39,38 @@ def _family() -> str:
         return "fedora"
     if any(x in ids for x in ("debian", "ubuntu", "mint", "pop")):
         return "debian"
-    if any(x in ids for x in ("arch", "manjaro", "endeavour", "cachyos")):
+    if any(x in ids for x in ("arch", "manjaro", "endeavour", "cachyos", "steamos")):
         return "arch"
     if any(x in ids for x in ("suse", "opensuse")):
         return "suse"
     return "other"
 
 
+# Images whose /usr is a read-only snapshot: Bazzite, Silverblue, Kinoite, Aurora, Bluefin, SteamOS.
+IMMUTABLE_IDS = ("bazzite", "silverblue", "kinoite", "sericea", "onyx", "aurora", "bluefin",
+                 "ublue-os", "fedora-atomic", "steamos")
+
+
+def immutable_image() -> bool:
+    """True on an image where `dnf install` is undone at the next update or refuses to run."""
+    try:
+        if os.path.exists("/run/ostree-booted"):
+            return True
+    except OSError:
+        pass
+    return os_release().get("ID", "").strip().lower() in IMMUTABLE_IDS
+
+
 def install_command(tool: str) -> str:
     fam = _family()
+    if tool == "mingw":
+        # Homebrew needs no root and no reboot, and is already on Bazzite and Bluefin.
+        if which("brew") is not None:
+            return "brew install mingw-w64"
+        if immutable_image():
+            if os_release().get("ID", "").lower() == "steamos":
+                return "sudo steamos-readonly disable && sudo pacman -S mingw-w64-gcc"
+            return "sudo rpm-ostree install mingw64-gcc"
     table = {
         "git": {"fedora": "sudo dnf install git", "debian": "sudo apt install git",
                 "arch": "sudo pacman -S git", "suse": "sudo zypper install git"},
@@ -63,6 +86,29 @@ def install_command(tool: str) -> str:
     if tool == "rust":
         return choices.get(fam, "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh")
     return choices.get(fam, choices.get("fedora", tool))
+
+
+def install_note(tool: str) -> str:
+    """The part a command alone does not say: a reboot, or a package that a system update removes."""
+    if tool != "mingw" or which("brew") is not None:
+        return ""
+    if immutable_image():
+        if os_release().get("ID", "").lower() == "steamos":
+            return " (the next SteamOS update removes it again)"
+        return " and then reboot (this image installs into the system image, not the running one)"
+    return ""
+
+
+def mingw_help() -> str:
+    """The full instruction for a missing MinGW linker, matched to this distribution."""
+    command = install_command("mingw")
+    text = f"Install it with: {command}{install_note('mingw')}."
+    if command.startswith("brew"):
+        alternative = ("sudo steamos-readonly disable && sudo pacman -S mingw-w64-gcc"
+                       if os_release().get("ID", "").lower() == "steamos"
+                       else "sudo rpm-ostree install mingw64-gcc and reboot")
+        text += f" Without Homebrew: {alternative}."
+    return text + " Then press Retry install."
 
 
 def find_git() -> Optional[str]:
@@ -385,7 +431,7 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
     if gcc is None:
         raise RuntimeError(
             "This port is a Windows program, so it is cross-compiled with MinGW and run with Proton. The MinGW "
-            f"linker ({MINGW_GCC}) is missing. Install it with: {install_command('mingw')}, then press Retry install.")
+            f"linker ({MINGW_GCC}) is missing. {mingw_help()}")
 
     cargo = find_cargo()
     rustup = find_rustup()

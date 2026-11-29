@@ -604,6 +604,35 @@ def run() -> int:
 
     guard("toolchain target", toolchain_target)
 
+    def install_hints():
+        from . import toolchain as tc
+        saved = (tc.os_release, tc.which, tc.immutable_image)
+        try:
+            tc.os_release = lambda: {"ID": "bazzite", "ID_LIKE": "fedora", "PRETTY_NAME": "Bazzite 43"}
+            tc.immutable_image = lambda: True
+            tc.which = lambda name: "/usr/bin/brew" if name == "brew" else None
+            check("an image with Homebrew is told to use brew, which needs no root",
+                  tc.install_command("mingw") == "brew install mingw-w64", tc.install_command("mingw"))
+            check("and is not sent for a reboot", tc.install_note("mingw") == "", tc.install_note("mingw"))
+
+            tc.which = lambda name: None
+            check("without Homebrew the package is layered with rpm-ostree",
+                  "rpm-ostree install mingw64-gcc" in tc.install_command("mingw"), tc.install_command("mingw"))
+            check("and the reboot is named", "reboot" in tc.install_note("mingw"), tc.install_note("mingw"))
+            check("the help names both routes",
+                  "brew install mingw-w64" in tc.mingw_help() or "rpm-ostree" in tc.mingw_help(),
+                  tc.mingw_help())
+
+            tc.immutable_image = lambda: False
+            tc.os_release = lambda: {"ID": "fedora", "ID_LIKE": "fedora"}
+            check("a normal Fedora keeps dnf", tc.install_command("mingw") == "sudo dnf install mingw64-gcc",
+                  tc.install_command("mingw"))
+            check("and needs no reboot note", tc.install_note("mingw") == "", tc.install_note("mingw"))
+        finally:
+            tc.os_release, tc.which, tc.immutable_image = saved
+
+    guard("install hints", install_hints)
+
     def stale_build_cache():
         from .install_engine import is_stale_toolchain
         line = ("error[E0514]: found crate `lazy_static` compiled by an incompatible version of rustc")

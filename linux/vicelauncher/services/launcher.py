@@ -109,6 +109,10 @@ def tool_path() -> str:
     """PATH plus the places user-installed toolchains live but non-login shells often miss."""
     home = os.path.expanduser("~")
     extra = [os.path.join(os.environ.get("CARGO_HOME", os.path.join(home, ".cargo")), "bin"),
+             # Homebrew is preinstalled on Bazzite and Bluefin and needs no root; the app is started
+             # from the desktop, where its bin folder is not on PATH.
+             "/home/linuxbrew/.linuxbrew/bin",
+             os.path.join(home, ".linuxbrew", "bin"),
              os.path.join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin"]
     parts = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
     for e in extra:
