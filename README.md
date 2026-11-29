@@ -98,6 +98,12 @@ The Windows installer is built from that folder with Inno Setup.
   original. The app detects and names any file that changed.
 - Windows only: the interface is WPF.
 
+## License
+
+[Apache License 2.0](LICENSE). You can use it, change it, publish your own version of it and sell
+it, as long as you keep the copyright and licence notices and state what you changed. You cannot
+take it unchanged and present it as your own work.
+
 ## Reporting problems
 
 An install or launch that fails opens a dialog that can file a GitHub issue for you, with local
