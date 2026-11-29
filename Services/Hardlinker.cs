@@ -9,12 +9,60 @@ using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
 
-public sealed record LinkResult(int Linked, int Copied, int Total);
+public sealed record LinkResult(int Linked, int Copied, int Total, int Skipped);
 
 public static class Hardlinker
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateHardLinkW")]
     private static extern bool CreateHardLinkW(string newLink, string existing, IntPtr security);
+
+    /// <summary>
+    /// Folders and files Windows protects. A game tree that sits at a drive root also contains
+    /// Config.Msi, System Volume Information and the page file, and walking into them throws.
+    /// </summary>
+    private static readonly string[] Protected =
+    {
+        "Config.Msi", "System Volume Information", "$RECYCLE.BIN",
+        "pagefile.sys", "hiberfil.sys", "swapfile.sys", "DumpStack.log.tmp"
+    };
+
+    private static bool IsProtected(string path) =>
+        Protected.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every file under root, skipping folders this user cannot read instead of throwing.</summary>
+    public static List<string> AllFiles(string root)
+    {
+        var files = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(root);
+
+        while (pending.Count > 0)
+        {
+            var dir = pending.Pop();
+
+            try
+            {
+                foreach (var file in Directory.GetFiles(dir))
+                    if (!IsProtected(file)) files.Add(file);
+            }
+            catch
+            {
+                // an unreadable folder is not part of the game we can link
+            }
+
+            try
+            {
+                foreach (var sub in Directory.GetDirectories(dir))
+                    if (!IsProtected(sub)) pending.Push(sub);
+            }
+            catch
+            {
+                // same: skip it rather than abort the install
+            }
+        }
+
+        return files;
+    }
 
     public static LinkResult Link(string srcRoot, string dstRoot, IReadOnlyList<string> copyGlobs,
                                   IProgress<int>? progress, CancellationToken ct)
@@ -25,9 +73,10 @@ public static class Hardlinker
             throw new InvalidOperationException(
                 $"The workspace has to sit on the game's volume ({Path.GetPathRoot(srcPath)}), not {Path.GetPathRoot(dstPath)}.");
 
-        var files = Directory.EnumerateFiles(srcPath, "*", SearchOption.AllDirectories).ToList();
+        var files = AllFiles(srcPath);
         var linked = 0;
         var copied = 0;
+        var skipped = 0;
         var done = 0;
 
         foreach (var src in files)
@@ -35,30 +84,30 @@ public static class Hardlinker
             ct.ThrowIfCancellationRequested();
             var rel = Path.GetRelativePath(srcPath, src);
             var dst = Path.Combine(dstRoot, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
 
-            if (File.Exists(dst))
-            {
-                done++;
-                continue;
-            }
-
-            var copy = copyGlobs.Any(g => GlobMatch(rel, g));
             try
             {
-                if (!copy && CreateHardLinkW(dst, src, IntPtr.Zero))
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+
+                if (File.Exists(dst))
                 {
-                    linked++;
+                    done++;
+                    continue;
                 }
+
+                var copy = copyGlobs.Any(g => GlobMatch(rel, g));
+                if (!copy && CreateHardLinkW(dst, src, IntPtr.Zero)) linked++;
                 else
                 {
                     File.Copy(src, dst, false);
                     copied++;
                 }
             }
-            catch (IOException) when (File.Exists(dst))
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                // raced with a resume; the file is there either way
+                // A file we cannot read is not a reason to lose the whole install; a file that
+                // already exists is a resumed run, not a skip.
+                if (!File.Exists(dst)) skipped++;
             }
 
             done++;
@@ -66,23 +115,32 @@ public static class Hardlinker
         }
 
         progress?.Report(done);
-        return new LinkResult(linked, copied, files.Count);
+        return new LinkResult(linked, copied, files.Count, skipped);
     }
 
     public static List<FileStamp> Snapshot(string dir)
     {
         var list = new List<FileStamp>();
         if (!Directory.Exists(dir)) return list;
-        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+
+        foreach (var f in AllFiles(dir))
         {
-            var info = new FileInfo(f);
-            list.Add(new FileStamp
+            try
             {
-                Rel = Path.GetRelativePath(dir, f),
-                Size = info.Length,
-                Mtime = info.LastWriteTimeUtc.Ticks
-            });
+                var info = new FileInfo(f);
+                list.Add(new FileStamp
+                {
+                    Rel = Path.GetRelativePath(dir, f),
+                    Size = info.Length,
+                    Mtime = info.LastWriteTimeUtc.Ticks
+                });
+            }
+            catch
+            {
+                // vanished between the walk and the stat
+            }
         }
+
         return list;
     }
 

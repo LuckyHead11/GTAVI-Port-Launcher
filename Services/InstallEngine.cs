@@ -86,6 +86,8 @@ public sealed class InstallEngine
             log($"Linked {result.Linked} files, copied {result.Copied} of {result.Total}.");
             if (result.Copied > 0)
                 log($"Copied {result.Copied} file(s) instead of linking — that uses real disk space.");
+            if (result.Skipped > 0)
+                log($"Skipped {result.Skipped} protected file(s) Windows would not share.");
             state.Snapshot = Hardlinker.Snapshot(gameRoot!);
         }
 
@@ -374,19 +376,20 @@ public sealed class InstallEngine
     {
         if (!Directory.Exists(gameDir)) return null;
 
+        var files = Hardlinker.AllFiles(gameDir);
         var known = new[] { "game_scarlett_master.exe", "GTA6.exe", "Default.exe" };
         foreach (var name in known)
         {
-            var hit = Directory.EnumerateFiles(gameDir, name, SearchOption.AllDirectories).FirstOrDefault();
+            var hit = files.FirstOrDefault(f =>
+                string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase));
             if (hit is not null) return hit;
         }
 
-        var exe = Directory.EnumerateFiles(gameDir, "*.exe", SearchOption.AllDirectories)
+        return files
+            .Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             .Select(f => new FileInfo(f))
             .OrderByDescending(f => f.Length)
-            .FirstOrDefault();
-
-        return exe?.FullName;
+            .FirstOrDefault()?.FullName;
     }
 
     public static List<string> VerifyGameFolder(PortState state)
