@@ -110,6 +110,12 @@ The Windows installer is built from that folder with Inno Setup.
 
 ## Linux
 
+The Linux front end is **lasselian's work**. They designed and wrote it — the GTK 4 port, the
+automatic Proton discovery, the Steam Linux Runtime handling, the AppImage and tarball packaging and
+the Linux CI — and contributed it as
+[PR #12](https://github.com/LuckyHead11/ViceLauncher/pull/12). It is maintained here and kept in
+step with the Windows build; the 1.1 features were added on top of their code, not in place of it.
+
 A native Linux front end lives in `linux/vicelauncher/` (Python 3 + GTK 4.10+, no pip packages). It
 uses the same `Recipes/*.json` and the same settings and state files as the Windows app, and runs the
 Windows ports through **Proton**, which it finds in your Steam install.
