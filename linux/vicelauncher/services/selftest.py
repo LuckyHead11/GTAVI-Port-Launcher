@@ -582,6 +582,15 @@ def run() -> int:
 
     guard("toolchain target", toolchain_target)
 
+    def stale_build_cache():
+        from .install_engine import is_stale_toolchain
+        line = ("error[E0514]: found crate `lazy_static` compiled by an incompatible version of rustc")
+        check("a build cache from another rustc is recognised", is_stale_toolchain([line]))
+        check("an ordinary failure is not mistaken for it",
+              not is_stale_toolchain(["error[E0463]: can't find crate for `std`"]))
+
+    guard("stale build cache", stale_build_cache)
+
     def reporter():
         home = os.path.expanduser("~")
         user = os.path.basename(home)

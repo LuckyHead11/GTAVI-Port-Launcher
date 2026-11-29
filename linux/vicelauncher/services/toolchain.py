@@ -155,6 +155,13 @@ def cargo_for_windows(workdir: str, fallback: Optional[str]) -> Optional[str]:
     return fallback
 
 
+def rustc_version(cargo: str, workdir: str = "") -> Optional[str]:
+    """The compiler version that cargo will use here, so a change between attempts can be seen."""
+    rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"
+    out = run_capture([rustc, "--version"], workdir=workdir or None)
+    return out.strip() if out else None
+
+
 def target_libdir(cargo: str, workdir: str = "") -> Optional[str]:
     """Where rustc keeps the standard library for the Windows target."""
     rustc = os.path.join(os.path.dirname(cargo), "rustc") if os.path.dirname(cargo) else "rustc"

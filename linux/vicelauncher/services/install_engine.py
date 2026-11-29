@@ -137,6 +137,15 @@ def resolve_release(repo: str, pattern: str) -> ReleaseAsset:
             or candidates[0])
 
 
+def is_stale_toolchain(lines) -> bool:
+    """True when cargo refused cached artifacts because they were made by a different rustc.
+
+    That happens whenever stable updates between two install attempts: the target folder still holds
+    `.rmeta` from the previous compiler and cargo stops with E0514 instead of rebuilding.
+    """
+    return any("incompatible version of rustc" in line for line in lines)
+
+
 class InstallEngine:
     def __init__(self, settings: Settings, effort: Effort, recipe: Recipe) -> None:
         self.settings = settings
@@ -329,6 +338,32 @@ class InstallEngine:
 
     # ---------------------------------------------------------------------------------- prep
 
+    def _clear_if_toolchain_changed(self, app: str, cargo: str, log) -> None:
+        """A rustup update between two attempts leaves artifacts cargo will not reuse (E0514).
+
+        Cargo only notices after it has compiled for a while, so the version is remembered in the
+        port folder and the stale target is dropped before the build starts.
+        """
+        current = toolchain.rustc_version(cargo, app)
+        if not current:
+            return
+        marker = os.path.join(self.port_dir, "build-rustc.txt")
+        previous = ""
+        try:
+            if os.path.isfile(marker):
+                with open(marker, encoding="utf-8") as f:
+                    previous = f.read().strip()
+        except OSError:
+            previous = ""
+        if previous and previous != current and os.path.isdir(os.path.join(app, "target")):
+            log(f"Rust changed from {previous} to {current}; clearing the old build cache first.")
+            fs_util.delete_tree(os.path.join(app, "target"))
+        try:
+            with open(marker, "w", encoding="utf-8") as f:
+                f.write(current + "\n")
+        except OSError:
+            pass
+
     def _prep(self, progress, log, cancel) -> None:
         app = paths.app_dir(self.settings, self.effort.id)
         game_dir = paths.game_dir(self.settings, self.effort.id)
@@ -352,19 +387,35 @@ class InstallEngine:
             cargo = toolchain.cargo_for_windows(app, cargo) or cargo
             env = toolchain.prepare_windows_target(log, cancel, app)
         target_args = ["--target", toolchain.WINDOWS_TARGET] if windows else []
+        self._clear_if_toolchain_changed(app, cargo, log)
+
+        last_lines: List[str] = []
 
         def build(args: List[str]) -> int:
+            last_lines.clear()
             log("cargo " + " ".join(args))
 
             def line_cb(line: str):
+                last_lines.append(line)
+                del last_lines[:-200]
                 log(line)
                 progress(InstallProgress("Building", None, line[:90]))
             return run([cargo, *args], app, env, line_cb, cancel)
 
+        def build_or_clear(args: List[str]) -> int:
+            """A toolchain update between attempts leaves artifacts cargo refuses; clear and retry once."""
+            code = build(args)
+            if code != 0 and is_stale_toolchain(last_lines):
+                log("Rust was updated since this folder was last built, so its cached artifacts are from "
+                    "another compiler. Clearing target/ and building once more.")
+                fs_util.delete_tree(os.path.join(app, "target"))
+                code = build(args)
+            return code
+
         if kind == "cargo":
             extra = shlex.split(self.recipe.prep.args or "")
             progress(InstallProgress("Building", None, "Building with cargo"))
-            code = build(["build", "--release", *extra, *target_args])
+            code = build_or_clear(["build", "--release", *extra, *target_args])
             if code != 0:
                 raise RuntimeError(f"cargo exited with {code}. See the log.")
             if windows:
@@ -403,7 +454,7 @@ class InstallEngine:
         ]
         code = 1
         for i, args in enumerate(attempts):
-            code = build(args + target_args)
+            code = build_or_clear(args + target_args)
             if code == 0:
                 break
             if i + 1 < len(attempts):
