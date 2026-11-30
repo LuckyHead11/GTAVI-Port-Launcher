@@ -700,6 +700,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.log_view = self.log_scroll = self.log_toggle = self.copy_log_button = None
         self.options_host = self.runtime_badge = None
         self.prep_button = self.tools_button = None
+        self.live_label = None
 
         if self.effort is None:
             self.detail.append(label(self.list_note or "Choose a port above.", "muted", wrap=True))
@@ -709,6 +710,12 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         e = self.effort
         self.detail.append(self._build_header(e))
+
+        # Who is in this port right now, from the public board. Read in the background so the
+        # card never waits on the network.
+        self.live_label = label("reading the board…", "meta")
+        self.detail.append(margins(self.live_label, top=4))
+        threading.Thread(target=self._load_live, args=(e.id,), daemon=True).start()
         if e.from_hails:
             self.detail.append(self._build_hails_notice())
         elif not recipe_store.has_recipe(e.id):
@@ -1246,6 +1253,30 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.bar is not None:
             self.bar.set_visible(True)
             self.bar.set_indeterminate(True)
+
+    def _load_live(self, port_id: str) -> None:
+        try:
+            port = board.counts(self.settings, port_id)
+        except Exception:  # noqa: BLE001 - a board that is down is a board that is down
+            port = None
+        ui(self._show_live, port_id, port)
+
+    def _show_live(self, port_id: str, port) -> None:
+        if self.live_label is None or self.effort is None or self.effort.id != port_id:
+            return
+        if port is None:
+            self.live_label.set_text("the board could not be reached")
+            return
+        playing = int(port.get("playing") or 0)
+        reviews = int(port.get("reviews") or 0)
+        verdict = port.get("verdict")
+        parts = ["nobody in this port right now" if playing == 0 else
+                 ("1 person in this port" if playing == 1 else f"{playing} people in this port")]
+        if reviews and verdict is not None:
+            parts.append(f"{reviews} review{'' if reviews == 1 else 's'} · {verdict:.1f}/5")
+        else:
+            parts.append("no reviews yet")
+        self.live_label.set_text("   ·   ".join(parts))
 
     def _open_review(self) -> None:
         """One review window for the port on screen, tagged with the build it is installed at."""

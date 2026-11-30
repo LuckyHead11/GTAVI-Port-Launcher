@@ -120,6 +120,39 @@ public static class BoardClient
             DebugLog.Write("board", $"heartbeat answered {(int)res.StatusCode}");
     }
 
+    /// <summary>What the board knows about one port right now.</summary>
+    public sealed record PortCounts(int Playing, int Online, int Reviews, double? Verdict);
+
+    public static async Task<PortCounts?> CountsAsync(Settings s, string portId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var res = await Http.GetAsync(BaseUrl(s) + "/api/board", ct);
+            if (!res.IsSuccessStatusCode) return null;
+
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            if (!doc.RootElement.TryGetProperty("ports", out var ports)) return null;
+
+            foreach (var port in ports.EnumerateArray())
+            {
+                if (!port.TryGetProperty("id", out var id) || id.GetString() != portId) continue;
+                var verdict = port.TryGetProperty("verdict", out var v) && v.ValueKind == JsonValueKind.Number
+                    ? (double?)v.GetDouble()
+                    : null;
+                return new PortCounts(
+                    port.GetProperty("playing").GetInt32(),
+                    port.GetProperty("online").GetInt32(),
+                    port.GetProperty("reviews").GetInt32(),
+                    verdict);
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("board", "counts failed: " + ex.Message);
+        }
+        return null;
+    }
+
     public sealed record ReviewRequest(
         string Port, string? Name, string? Gpu, int Verdict, string? Reached, int? Fps,
         string? Resolution, string[] Issues, string? Build);

@@ -50,8 +50,11 @@ def main() -> int:
     now = 1_764_460_800  # a fixed clock: 2025-11-30T00:00:00Z
 
     conn = fresh()
-    check("an empty board is zero everywhere",
-          server.board(conn, now)["online"] == 0 and server.board(conn, now)["ports"] == [])
+    empty = server.board(conn, now)
+    check("an empty board is zero everywhere", empty["online"] == 0 and empty["playing"] == 0)
+    check("but it still lists every port the launcher ships",
+          len(empty["ports"]) == len(server.SHIPPED) and all(p["playing"] == 0 for p in empty["ports"]),
+          "%d of %d" % (len(empty["ports"]), len(server.SHIPPED)))
 
     beat(conn, now)
     got = server.board(conn, now)

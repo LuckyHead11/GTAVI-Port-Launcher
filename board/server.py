@@ -29,6 +29,17 @@ BOARD_CACHE_SECONDS = 15
 SNAPSHOT_STEP = 15 * 60      # one point every quarter of an hour
 RETENTION = 30 * 86400       # a month of history, no more
 MAX_HOURS = 24 * 30
+
+# The ports ViceLauncher ships. They are always on the board, even with nobody in them, so a
+# reader can see the rating before anyone is playing. Anything else (a runner the user made up)
+# can report a heartbeat but can never be reviewed or listed as a port of ours.
+PORTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ports.json")
+try:
+    with open(PORTS_FILE, encoding="utf-8") as _f:
+        SHIPPED = json.load(_f)
+except (OSError, ValueError):
+    SHIPPED = []
+SHIPPED_IDS = {port["id"] for port in SHIPPED}
 MAX_BODY = 8 * 1024
 
 # The things these ports actually do: they run, but badly. Taken from the ports' own
@@ -272,8 +283,14 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             if name:
                 tally[name] = tally.get(name, 0) + 1
 
-    ports = [
-        {
+    found = {row["id"]: row for row in rows}
+
+    def entry(port_id: str, name: str, gpu: str) -> dict:
+        row = found.get(port_id)
+        if row is None:
+            return {"id": port_id, "name": name, "gpu": gpu, "online": 0, "playing": 0,
+                    "reviews": 0, "verdict": None, "issues": {}, "shipped": True}
+        return {
             "id": row["id"],
             "name": row["name"],
             "gpu": row["gpu"],
@@ -282,10 +299,13 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "reviews": row["reviews"],
             "verdict": round(row["verdict"], 1) if row["verdict"] is not None else None,
             "issues": issues.get(row["id"], {}),
+            "shipped": row["id"] in SHIPPED_IDS,
         }
-        for row in rows
-    ]
-    ports.sort(key=lambda p: (-p["playing"], -p["online"], -(p["reviews"]), p["name"].lower()))
+
+    # Only the ports the launcher ships, in the order it ships them. A runner somebody made up
+    # is counted while it runs, but it is not a port of ours: it is not listed, and it cannot be
+    # reviewed. Its name is the user's own text, and this page is public.
+    ports = [entry(port["id"], port["name"], port.get("gpu", "")) for port in SHIPPED]
 
     return {
         "generated_at": now,
@@ -367,6 +387,8 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     seen = conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone()
     if seen is None:
         raise Bad(422, "the board has not seen this launcher yet")
+    if port not in SHIPPED_IDS:
+        raise Bad(422, "the board only carries ViceLauncher's own ports")
     known = conn.execute("SELECT 1 FROM port WHERE id = ?", (port,)).fetchone()
     if known is None:
         raise Bad(422, "the board has not seen this port yet")
@@ -416,6 +438,8 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
 
 
 def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
+    if port not in SHIPPED_IDS:
+        return {"port": port, "reviews": []}
     rows = conn.execute(
         "SELECT port, verdict, fps, resolution, issues, cpu, ram_gb, gpu, os,"
         " app_version, build, reached, created_at FROM review WHERE port = ?"

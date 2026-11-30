@@ -71,6 +71,9 @@ public partial class MainWindow : Window
     private Button? _cancel;
     private Button? _uninstall;
     private TextBox? _logBox;
+
+    /// <summary>The card's live line: who is in this port right now.</summary>
+    private TextBlock? _live;
     private Button? _logToggle;
     private Button? _copyLog;
     private bool _logVisible;
@@ -710,6 +713,7 @@ public partial class MainWindow : Window
         _uninstall = null;
         _logBox = null;
         _logToggle = null;
+        _live = null;
         _copyLog = null;
         _optionsHost = null;
 
@@ -831,7 +835,52 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left
         });
 
+        // Who is in this port right now, from the public board. Read in the background so the
+        // card never waits on the network.
+        _live = new TextBlock
+        {
+            Text = "reading the board…",
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 4, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        stack.Children.Add(_live);
+        _ = LoadLiveAsync(e.Id);
+
         return stack;
+    }
+
+    /// <summary>Fills the card's live line once the board answers, or says it could not reach it.</summary>
+    private async Task LoadLiveAsync(string portId)
+    {
+        var counts = await BoardClient.CountsAsync(_settings, portId);
+        if (!IsLoaded) return;
+
+        Dispatcher.Invoke(() =>
+        {
+            if (_live is null || _effort?.Id != portId) return;
+
+            if (counts is null)
+            {
+                _live.Text = "the board could not be reached";
+                return;
+            }
+
+            var parts = new List<string>
+            {
+                counts.Playing switch
+                {
+                    0 => "nobody in this port right now",
+                    1 => "1 person in this port",
+                    _ => $"{counts.Playing} people in this port"
+                }
+            };
+            if (counts.Reviews > 0 && counts.Verdict is { } verdict)
+                parts.Add($"{counts.Reviews} review{(counts.Reviews == 1 ? "" : "s")} · {verdict:0.0}/5");
+            else
+                parts.Add("no reviews yet");
+            _live.Text = string.Join("   ·   ", parts);
+        });
     }
 
     private UIElement BuildActions()

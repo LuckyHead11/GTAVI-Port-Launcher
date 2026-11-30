@@ -121,6 +121,36 @@ def review(settings, port: str, verdict: int, reached: Optional[str], fps: Optio
     return False, f"The board refused the review ({status})."
 
 
+def counts(settings, port_id: str) -> Optional[dict]:
+    """What the board knows about one port right now, or None if it cannot be asked."""
+    try:
+        status, answer = _get(base_url(settings) + "/api/board")
+    except RuntimeError:
+        return None
+    if status >= 300:
+        return None
+    for port in answer.get("ports") or []:
+        if port.get("id") == port_id:
+            return port
+    return None
+
+
+def _get(url: str, timeout: float = 15) -> Tuple[int, dict]:
+    request = urllib.request.Request(
+        url, headers={"User-Agent": f"ViceLauncher/{VERSION} (Linux; +desktop launcher)"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as res:
+            return res.status, _json(res.read())
+    except urllib.error.HTTPError as ex:
+        try:
+            raw = ex.read()
+        except Exception:  # noqa: BLE001
+            raw = b""
+        return ex.code, _json(raw)
+    except (urllib.error.URLError, OSError) as ex:
+        raise RuntimeError(str(ex)) from ex
+
+
 def _post(url: str, body: dict, timeout: float = 15) -> Tuple[int, dict]:
     data = json.dumps(body).encode("utf-8")
     request = urllib.request.Request(

@@ -73,7 +73,7 @@ function gpuTag(gpu) {
 
 function verdictCell(verdict) {
   const wrap = el("div", "verdict");
-  const bar = el("div", "bar");
+  const bar = el("div", verdict ? "bar" : "bar none");
   if (verdict) {
     const fill = el("i");
     soon(() => { fill.style.width = Math.round((verdict / 5) * 100) + "%"; });

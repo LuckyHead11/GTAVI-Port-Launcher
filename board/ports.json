@@ -1,0 +1,10 @@
+[
+  {"id": "victory-nvidia", "name": "VIctory-NVIDIA", "gpu": "NVIDIA"},
+  {"id": "dexnom", "name": "DexNom", "gpu": "AMD"},
+  {"id": "kelvaroq", "name": "Kelvaroq", "gpu": "NVIDIA"},
+  {"id": "marvis", "name": "VIctory", "gpu": "AMD"},
+  {"id": "victory-gta6", "name": "hyphennn", "gpu": "NVIDIA"},
+  {"id": "vitoriabr", "name": "Uilian", "gpu": "NVIDIA"},
+  {"id": "vice-tay", "name": "Vice-Tay", "gpu": "NVIDIA"},
+  {"id": "belobug-amd", "name": "Belobug VIctory (AMD)", "gpu": "AMD"}
+]
