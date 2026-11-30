@@ -52,6 +52,9 @@ public sealed class Settings
     /// </summary>
     public string? GpuAdapter { get; set; }
 
+    /// <summary>The one-time "leave a star" question was asked, either way.</summary>
+    public bool StarAsked { get; set; }
+
     /// <summary>Ids seen at the last check, so a "new port" really is new.</summary>
     public System.Collections.Generic.List<string> KnownPorts { get; set; } = new();
 

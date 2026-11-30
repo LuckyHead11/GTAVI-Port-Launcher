@@ -2401,6 +2401,8 @@ public partial class MainWindow : Window
                 UpdateActions();
                 RefreshLogBox();
             }
+
+            MaybeAskForStar(DateTime.UtcNow - startedAt);
         }
     }
 
@@ -3205,6 +3207,22 @@ public partial class MainWindow : Window
 
     private static SolidColorBrush Brush(string key) =>
         (SolidColorBrush)Application.Current.FindResource(key);
+
+    private void Star_Click(object sender, RoutedEventArgs e) => OpenPath(StarAsk.Url);
+
+    /// <summary>Asked once, after a run long enough to count as a real session with a port.</summary>
+    private void MaybeAskForStar(TimeSpan ran)
+    {
+        if (!StarAsk.Due(ran, _settings.StarAsked)) return;
+        _settings.StarAsked = true;
+        PortStore.SaveSettings(_settings);
+
+        var answer = MessageBox.Show(this,
+            "If ViceLauncher has done well for you, a star on GitHub helps other people find it.\n\n" +
+            "Open the repository and leave one?",
+            "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.None, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) OpenPath(StarAsk.Url);
+    }
 
     private void OpenPath(string path)
     {

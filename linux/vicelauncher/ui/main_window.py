@@ -18,7 +18,7 @@ from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig,
                      utc_now)
 from ..services import (app_updater, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner, fs_util,
                         gamecheck, hardlinker, history, install_engine, launcher, paths, port_store, prefs, proton,
-                        recipe_store, reports, runners, saves, score, shaders, system_info, tracker_client,
+                        recipe_store, reports, runners, saves, score, shaders, star, system_info, tracker_client,
                         update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
@@ -253,6 +253,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.status_text.set_hexpand(True)
         self.status_text.set_margin_end(140)
         status.append(self.status_text)
+        status.append(button("Star on GitHub", "ghost", lambda: open_uri(self, star.URL),
+                             "If it has done well for you, a star helps other people find it"))
         self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)
         status.append(self.tracker_text)
         root.append(status)
@@ -1685,6 +1687,18 @@ class MainWindow(Gtk.ApplicationWindow):
             self._update_actions()
             self._update_runtime_badge()
             self._refresh_log_box()
+
+        if attempt is not None and star.due(attempt.elapsed, self.settings.star_asked):
+            self._ask_for_star()
+
+    def _ask_for_star(self) -> None:
+        self.settings.star_asked = True
+        port_store.save_settings(self.settings)
+        confirm(self,
+                "If ViceLauncher has done well for you, a star on GitHub helps other people find it.",
+                "Open the repository and leave one?",
+                "Open GitHub",
+                lambda yes: open_uri(self, star.URL) if yes else None)
 
     def _find_port_executable(self, effort: Effort) -> Optional[str]:
         port = paths.port_dir(self.settings, effort.id)

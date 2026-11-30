@@ -110,6 +110,7 @@ class Settings(JsonModel):
     output_folder: Optional[str] = None   # reports, save exports, diagnostics; empty means the data folder
     shared_saves: bool = False            # one save folder for every port
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
+    star_asked: bool = False              # the one-time "leave a star" question was asked
 
     # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
     proton_version: str = "auto"          # "auto" or an absolute Proton directory

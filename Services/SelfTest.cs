@@ -259,6 +259,12 @@ public static class SelfTest
 
         Directory.Delete(root, true);
 
+        // The star ask: a short look must never trigger it, and it must never come back once asked.
+        Check("a star is asked for after a real session",
+            StarAsk.Due(TimeSpan.FromMinutes(30), false) && !StarAsk.Due(TimeSpan.FromMinutes(2), false));
+        Check("a star is never asked twice", !StarAsk.Due(TimeSpan.FromMinutes(30), true));
+        Check("the star link is the project", StarAsk.Url == "https://github.com/" + Suggestions.Repo, StarAsk.Url);
+
         // Failure classification: a crash in the port must never point the user at our tracker.
         var breakpoint = FailureClassifier.Classify(-2147483645, "");
         Check("0x80000003 with no output is the port", breakpoint.Kind == FailureKind.Port && !breakpoint.OfferIssue,

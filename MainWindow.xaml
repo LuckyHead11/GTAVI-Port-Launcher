@@ -230,10 +230,14 @@
     <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid Margin="18,0">
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
-                   Margin="0,0,140,0" TextTrimming="CharacterEllipsis"/>
-        <TextBlock x:Name="TrackerText" Style="{StaticResource Mono}" FontSize="10.5"
-                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                   HorizontalAlignment="Right"/>
+                   Margin="0,0,230,0" TextTrimming="CharacterEllipsis"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="StarButton" Style="{StaticResource Ghost}" Content="Star on GitHub"
+                  Click="Star_Click" Padding="6,2" FontSize="11" Margin="0,0,14,0"
+                  ToolTip="If it has done well for you, a star helps other people find it"/>
+          <TextBlock x:Name="TrackerText" Style="{StaticResource Mono}" FontSize="10.5"
+                     Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+        </StackPanel>
       </Grid>
     </Border>
   </Grid>
