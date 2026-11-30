@@ -78,7 +78,10 @@ Download the installer or the portable zip from **Releases**.
 
 - Windows 10/11 x64. The app is self-contained.
 - `git`, Rust, MinGW and the Visual C++ runtime are installed by the launcher when a project
-  needs them. Only a missing `winget` asks you to install anything by hand.
+  needs them. Only a missing `winget` asks you to install anything by hand. If a port stops
+  because the Visual C++ runtime is missing, the launcher offers to install it (Windows asks for
+  permission once), and if you decline, copies the runtime it carries beside the port instead,
+  which needs no permission.
 - Your own copy of the game.
 - **Portable**: the zip contains `portable.txt`; with it, settings, cache, logs and reports live in
   `data\` beside the exe instead of `%LOCALAPPDATA%`.

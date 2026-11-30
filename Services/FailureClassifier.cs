@@ -20,6 +20,9 @@ public enum FailureKind
 public sealed record FailureInfo(FailureKind Kind, string Reason, string Explanation, string Advice)
 {
     public bool OfferIssue => Kind == FailureKind.Unknown;
+
+    /// <summary>A missing DLL is almost always the Visual C++ runtime, which the launcher can supply.</summary>
+    public bool NeedsVcRuntime { get; init; }
 }
 
 /// <summary>
@@ -124,7 +127,9 @@ public static class FailureClassifier
                 if (where.Length > 0) attach.Add("that .dmp");
                 if (crashLogPath.Length > 0) attach.Add("that crash log");
 
-                return Port(module.Length > 0 ? $"the port crashed inside {module}" : "the port crashed and wrote a report",
+                return Port(module.Length > 0
+                        ? $"the port crashed inside {module}"
+                        : where.Length > 0 ? "the port crashed and wrote a dump" : "the port crashed and wrote a report",
                     what + $", then the process ended with {Status(code)}.{dumpNote}{logNote} The Backtrace upload " +
                     "in the log is that same handler trying to send the report and failing; a blocked upload is a " +
                     "consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
@@ -219,11 +224,13 @@ public static class FailureClassifier
             0xC0000135 => Environment("a DLL the port needs is missing",
                 "Windows could not find a library the port links against, usually the Microsoft " +
                 "Visual C++ x64 runtime.",
-                "Install the Visual C++ x64 redistributable from aka.ms/vs/17/release/vc_redist.x64.exe, then launch again."),
+                "Install the Visual C++ x64 redistributable from aka.ms/vs/17/release/vc_redist.x64.exe, then launch again.")
+                with { NeedsVcRuntime = true },
 
             0xC0000142 => Environment("a DLL failed to start",
                 "A library the port loads could not initialise.",
-                "Install the Visual C++ x64 redistributable and reboot if it repeats."),
+                "Install the Visual C++ x64 redistributable and reboot if it repeats.")
+                with { NeedsVcRuntime = true },
 
             0xC0000006 => Environment("a file could not be read from disk",
                 "Windows hit an I/O error while the game was reading its files.",

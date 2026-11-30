@@ -267,6 +267,23 @@ public static class SelfTest
         var longSuggestion = Suggestions.Url("t", new string('x', 5000), "1.1.1", "Windows");
         Check("a very long suggestion is capped", longSuggestion.Length < 9000, longSuggestion.Length + " chars");
 
+        // The Visual C++ route: the classifier marks it, and the launcher carries the runtime for
+        // the no-permission answer.
+        var missingLib = FailureClassifier.Classify(unchecked((int)0xC0000135), "");
+        Check("a missing DLL is marked as the Visual C++ runtime", missingLib.NeedsVcRuntime, missingLib.Reason);
+        Check("the launcher carries the runtime for the no-permission answer", VcRuntime.CanDeployLocal,
+              Path.Combine(AppContext.BaseDirectory, "Redist"));
+
+        var vcProbe = Path.Combine(Path.GetTempPath(), "vl-vc-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(vcProbe);
+        var placed = VcRuntime.DeployLocal(vcProbe);
+        Check("and copies it beside the port",
+              placed.Count == VcRuntime.Files.Length && File.Exists(Path.Combine(vcProbe, "vcruntime140.dll")),
+              placed.Count + " files");
+        Check("a file with no signature is not accepted as Microsoft's",
+              !VcRuntime.IsSignedByMicrosoft(Path.Combine(vcProbe, "not-there.dll")));
+        Directory.Delete(vcProbe, true);
+
         Directory.Delete(root, true);
 
         // Shaders are warm for a build, not for ever: an update makes the note say so.

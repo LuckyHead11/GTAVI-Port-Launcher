@@ -234,7 +234,8 @@ def classify(exit_code: int, output: str) -> FailureInfo:
             attach = [name for name, present in (("that .dmp", bool(where)),
                                                  ("that crash log", bool(crash_log_path))) if present]
             return _port(
-                f"the port crashed inside {module}" if module else "the port crashed and wrote a report",
+                f"the port crashed inside {module}" if module
+                else ("the port crashed and wrote a dump" if where else "the port crashed and wrote a report"),
                 what + f", then the process ended with {_status(exit_code)}.{dump_note}{log_note} The Backtrace "
                 "upload in the log is that same handler trying to send the report and failing; a blocked upload "
                 "is a consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
