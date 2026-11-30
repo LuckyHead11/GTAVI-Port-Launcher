@@ -164,6 +164,14 @@ class PortRow:
         self.dot_widget.add_css_class(cls)
         self.dot_widget.set_tooltip_text(tip)
 
+        # A port that is not installed keeps its name a shade greyer; there is no chip for it.
+        if self.installed:
+            self.name_label.remove_css_class("muted")
+            self.name_label.set_tooltip_text(None)
+        else:
+            self.name_label.add_css_class("muted")
+            self.name_label.set_tooltip_text("Not installed: the card below has Install")
+
     # ---------------------------------------------------------------------------------- updates
 
     def set_size(self, n: int) -> None:
