@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
+using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
 
@@ -33,6 +34,28 @@ public static class VcRuntime
 
     /// <summary>The copies shipped with the launcher, used for the no-permission route.</summary>
     private static string Bundled => Path.Combine(AppContext.BaseDirectory, "Redist");
+
+    /// <summary>
+    /// Where the runtime has to sit: beside the exe the port actually runs, and when the state does
+    /// not know that yet (a port installed without launching once), its game folder.
+    /// </summary>
+    public static string? TargetFolder(Settings settings, string portId, PortState state)
+    {
+        var candidates = new List<string?>();
+
+        if (!string.IsNullOrWhiteSpace(state.Exe))
+        {
+            var exe = state.Exe!;
+            if (File.Exists(exe)) candidates.Add(Path.GetDirectoryName(exe));
+            else candidates.Add(Path.GetDirectoryName(exe));
+        }
+
+        if (!string.IsNullOrWhiteSpace(state.WorkDir)) candidates.Add(state.WorkDir);
+        candidates.Add(PathService.GameDir(settings, portId));
+        candidates.Add(PathService.PortDir(settings, portId));
+
+        return candidates.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d) && Directory.Exists(d));
+    }
 
     public static bool CanDeployLocal => Files.All(f => File.Exists(Path.Combine(Bundled, f)));
 

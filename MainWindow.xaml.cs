@@ -2714,7 +2714,7 @@ public partial class MainWindow : Window
     private void ShowPortFailure(Effort effort, LaunchAttempt attempt, FailureInfo failure)    {
         // A missing DLL is nearly always the Visual C++ runtime, and that one the launcher can fix
         // itself: ask to install it, or copy it beside the port when the user says no.
-        if (failure.NeedsVcRuntime) OfferVcRuntime();
+        if (failure.NeedsVcRuntime) OfferVcRuntime(effort);
 
         var code = unchecked((uint)attempt.ExitCode);
         var history = FailureHistory.Note(attempt.ExitCode, attempt.Output);
@@ -2758,7 +2758,7 @@ public partial class MainWindow : Window
     /// Asks once: install the Visual C++ runtime with Windows' permission prompt, or copy the
     /// runtime the launcher already carries beside the port, which needs no permission.
     /// </summary>
-    private void OfferVcRuntime()
+    private void OfferVcRuntime(Effort effort)
     {
         var answer = MessageBox.Show(this,
             "This port needs the Microsoft Visual C++ x64 runtime.\n\n" +
@@ -2775,22 +2775,27 @@ public partial class MainWindow : Window
             return;
         }
 
-        var folder = Path.GetDirectoryName(_state.Exe ?? _state.WorkDir ?? "") ?? "";
-        if (folder.Length == 0 || !Directory.Exists(folder))
+        // A port that has never launched has no exe in its state yet, so fall back through its
+        // working folder to the game folder the installer linked.
+        var folder = VcRuntime.TargetFolder(_settings, effort.Id, _state);
+        if (folder is null)
         {
-            MessageBox.Show(this, "The port's folder was not found, so the runtime could not be copied.",
+            var expected = PathService.PortDir(_settings, effort.Id);
+            MessageBox.Show(this,
+                "The port's folder was not found, so the runtime could not be copied.\n\n" +
+                "Looked for " + expected + ".\nIf the port is not installed yet, install it first.",
                 "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         var copied = VcRuntime.DeployLocal(folder);
         AppendLog(copied.Count > 0
-            ? "Visual C++ runtime copied beside the port: " + string.Join(", ", copied)
+            ? "Visual C++ runtime copied into " + folder + ": " + string.Join(", ", copied)
             : "No runtime files were available to copy.");
 
         MessageBox.Show(this,
             copied.Count > 0
-                ? $"Copied {copied.Count} runtime file(s) into the port's folder.\n\nLaunch it again."
+                ? $"Copied {copied.Count} runtime file(s) into:\n{folder}\n\nLaunch it again."
                 : "The launcher has no runtime files to copy here, so it has to be installed instead.",
             "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
     }

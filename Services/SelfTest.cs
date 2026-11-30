@@ -284,6 +284,19 @@ public static class SelfTest
               !VcRuntime.IsSignedByMicrosoft(Path.Combine(vcProbe, "not-there.dll")));
         Directory.Delete(vcProbe, true);
 
+        // A port that has never launched has no exe in its state, so the runtime has to find the
+        // folder the port runs from instead of giving up.
+        var wsRoot = Path.Combine(Path.GetTempPath(), "vl-ws-" + Guid.NewGuid().ToString("N")[..6]);
+        var gameFolder = Path.Combine(wsRoot, "hails-port", "game");
+        Directory.CreateDirectory(gameFolder);
+        var vcSettings = new Settings { WorkspaceRoot = wsRoot };
+        Check("the runtime lands in the port's game folder when the exe is unknown",
+              VcRuntime.TargetFolder(vcSettings, "hails-port", new PortState()) == gameFolder,
+              VcRuntime.TargetFolder(vcSettings, "hails-port", new PortState()) ?? "null");
+        Check("and says so when the port has no folder at all",
+              VcRuntime.TargetFolder(vcSettings, "not-installed", new PortState()) is null);
+        Directory.Delete(wsRoot, true);
+
         Directory.Delete(root, true);
 
         // Shaders are warm for a build, not for ever: an update makes the note say so.
