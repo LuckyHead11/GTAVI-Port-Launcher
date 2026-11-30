@@ -253,7 +253,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.status_text.set_hexpand(True)
         self.status_text.set_margin_end(140)
         status.append(self.status_text)
-        status.append(button("Star on GitHub", "ghost", lambda: open_uri(self, star.URL),
+        status.append(button("Star on GitHub", "star", lambda: open_uri(self, star.URL),
                              "If it has done well for you, a star helps other people find it"))
         self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)
         status.append(self.tracker_text)

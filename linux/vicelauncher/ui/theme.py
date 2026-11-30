@@ -94,6 +94,8 @@ window.vl button.secondary {{ background: {p['panel2']}; color: {p['text']}; bor
 window.vl button.secondary:hover {{ background: {p['line']}; }}
 window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 5px 8px; }}
 window.vl button.ghost:hover {{ color: {p['text']}; background: {p['panel']}; }}
+window.vl button.star {{ background: transparent; color: {p['accent']}; border: none; padding: 5px 8px; font-weight: 600; }}
+window.vl button.star:hover {{ background: {p['panel']}; }}
 window.vl button.ghost.sortable {{ padding: 0; font-size: 9.5px; font-weight: 600; background: transparent; }}
 window.vl .primary-ring {{
   background-image: linear-gradient(90deg, {outline}); border-radius: 9px; padding: 2px;
