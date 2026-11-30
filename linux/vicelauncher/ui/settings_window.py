@@ -196,6 +196,15 @@ class SettingsWindow(Gtk.Window):
         note("Only for ports that fit your graphics card and run at a usable frame rate.")
         gap()
 
+        # port sources
+        section("PORT SOURCES")
+        content.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
+                             flag("hails_sources")))
+        note("Read from that site's own plain-text ladder when the launcher starts. Ports PortWatch "
+             "already carries are not repeated, and the ones added this way are marked as not tested "
+             "to work.")
+        gap()
+
         # logs
         section("DEBUG LOGS")
         lrow = box(False, 8)

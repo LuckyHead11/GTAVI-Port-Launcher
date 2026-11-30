@@ -609,6 +609,24 @@ def run() -> int:
 
     guard("suggestions", suggestions_check)
 
+    def hails_check():
+        from . import hails
+        text = ("| 1 | [Vice-Tay](https://github.com/TaynanGT/Vice-Tay) | 72% | 15 of 25 | x |\n"
+                "| 2 | [ZSlayerHQ/victory-world-runtime]() | 22% | 3 of 25 | x |\n"
+                "| 3 | [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) | 63% | 9 of 25 | x |")
+        ports = hails.parse(text)
+        check("hails keeps only rows that name a repository", len(ports) == 2, str(len(ports)))
+        check("hails reads the repository and the percent",
+              ports[0].repo == "TaynanGT/Vice-Tay" and abs(ports[0].percent - 72) < 0.01, ports[0].repo)
+        check("every hails row is marked untested", all(p.from_hails for p in ports))
+        check("the same port on two sites shares one key",
+              hails.repo_key("https://github.com/TaynanGT/Vice-Tay.git") == hails.repo_key("TaynanGT/Vice-Tay"))
+        many = "".join(f"| {i} | [p{i}](https://github.com/o/p{i}) | {90 - i}% | {i} of 25 | x |\n"
+                       for i in range(1, 21))
+        check("hails adds at most fifteen ports", len(hails.parse(many)) == 15)
+
+    guard("hails ladder", hails_check)
+
     def toolchain_target():
         from . import toolchain
         saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,

@@ -110,6 +110,7 @@ class Settings(JsonModel):
     shared_saves: bool = False            # one save folder for every port
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
     star_asked: bool = False              # the one-time "leave a star" question was asked
+    hails_sources: bool = True            # also list vi.hails.app's top ports, marked untested
 
     # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
     proton_version: str = "auto"          # "auto" or an absolute Proton directory
@@ -381,6 +382,7 @@ class Effort:
     rank: int = 0
     percent: float = 0
     fit: int = 0
+    from_hails: bool = False
 
     @property
     def gpu_text(self) -> str:

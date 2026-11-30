@@ -8,7 +8,7 @@ from typing import Optional
 from gi.repository import Gtk
 
 from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
-from ..services import recipe_store
+from ..services import hails, recipe_store
 from .widgets import box, chip, label
 
 # rank, port, gpu, fit, speed, graphics, progress, version, size, dot
@@ -148,7 +148,9 @@ class PortRow:
         self.rank_label.set_text(self.rank)
         self.best_chip.set_visible(self.is_best)
         self.update_chip.set_visible(self.needs_update)
-        self.warn.set_visible(self.unsupported)
+        self.warn.set_visible(self.effort.from_hails or self.unsupported)
+        self.warn.set_tooltip_text(hails.WARNING if self.effort.from_hails
+                                   else "This port is not supported by this launcher version yet")
         self.nv_chip.set_visible(self.is_nvidia)
         self.amd_chip.set_visible(self.is_amd)
         self.fit_label.set_text(str(e.fit) if runs else "–")

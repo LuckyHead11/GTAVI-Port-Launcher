@@ -17,7 +17,7 @@ from gi.repository import GLib, Gtk
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner, fs_util,
-                        gamecheck, hardlinker, history, install_engine, launcher, paths, port_store, prefs, proton,
+                        gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store, prefs, proton,
                         recipe_store, reports, runners, saves, score, shaders, star, system_info, tracker_client,
                         update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
@@ -316,9 +316,16 @@ class MainWindow(Gtk.ApplicationWindow):
             if on_done is not None:
                 on_done()
 
-        def done(result: tracker_client.TrackerResult):
+        def work():
+            result = tracker_client.load(force)
+            # Both lists are fetched off the UI thread; the ladder is the slower of the two.
+            ladder = hails.load(force) if self.settings.hails_sources else ([], False, None)
+            return result, ladder
+
+        def done(pair):
+            result, ladder = pair
             try:
-                self._apply_tracker(result, notify, finish)
+                self._apply_tracker(result, ladder, notify, finish)
             except Exception as ex:  # noqa: BLE001
                 self.set_status("Tracker failed: " + str(ex))
                 self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
@@ -333,9 +340,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.build_detail()
             finish()
 
-        background(lambda: tracker_client.load(force), done, failed)
+        background(work, done, failed)
 
-    def _apply_tracker(self, result, notify: bool, finish: Callable[[], None]) -> None:
+    def _apply_tracker(self, result, ladder, notify: bool, finish: Callable[[], None]) -> None:
         ordered = [e for e in result.top if e.fps > 0 or port_store.port_exists(self.settings, e.id)]
 
         # Runners the tracker does not carry: shipped, cached from the remote list, or added here.
@@ -356,8 +363,13 @@ class MainWindow(Gtk.ApplicationWindow):
             added.percent = entry.percent if entry.percent > 0 else score.percent(added)
             known.add(entry.id.lower())
 
+        # vi.hails.app's ladder: the top ports this board does not already carry.
+        if self.settings.hails_sources:
+            self._merge_hails(ordered, ladder)
+
         for e in ordered:
             e.fit = score.fit(e, self.rig)
+
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
         for i, e in enumerate(ordered):
             e.rank = i + 1
@@ -376,7 +388,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.restoring = False
         self._apply_sort()
         self._load_port_sizes()
-        self.port_count.set_text(f"{len(ordered)} playable")
+        self.port_count.set_text(f"{len(ordered)} ports")
 
         now = result.fetched_at or utc_now()
         self.list_note = None
@@ -495,6 +507,41 @@ class MainWindow(Gtk.ApplicationWindow):
             self.check_bar.set_visible(False)
             self._update_check_text()
 
+    def _show_check_progress(self, text: str, percent: float) -> None:
+        """A determinate check bar, for work whose steps are countable (the hails ladder)."""
+        self.check_bar.set_visible(True)
+        self.check_bar.set_indeterminate(False)
+        self.check_bar.set_value(max(0.0, min(100.0, percent)))
+        self.check_text.set_text(text)
+        self.check_text.remove_css_class("muted")
+
+    def _merge_hails(self, ordered: List[Effort], ladder) -> None:
+        """Adds vi.hails.app's top ports that are not already here, matched by repository."""
+        ports, offline, error = ladder
+        if not ports:
+            if error:
+                self.append_log("vi.hails.app: " + error)
+            return
+
+        repos = {hails.repo_key(e.repo) for e in ordered if e.repo}
+        ids = {e.id.lower() for e in ordered}
+        added = 0
+        for i, port in enumerate(ports):
+            key = hails.repo_key(port.repo)
+            duplicate = bool(key) and key in repos
+            if not duplicate and port.id.lower() not in ids:
+                ordered.append(port)
+                if key:
+                    repos.add(key)
+                ids.add(port.id.lower())
+                added += 1
+            self._show_check_progress(f"vi.hails.app: {i + 1} of {len(ports)} ranked",
+                                      6 + 88 * (i + 1) / len(ports))
+
+        self.append_log(f"vi.hails.app: {added} added, {len(ports) - added} already listed here")
+        if offline:
+            self.append_log("vi.hails.app: keeping the last copy (" + (error or "") + ")")
+
     def _update_check_text(self) -> None:
         if self.check_bar.widget.get_visible():
             return
@@ -587,7 +634,9 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         e = self.effort
         self.detail.append(self._build_header(e))
-        if not recipe_store.has_recipe(e.id):
+        if e.from_hails:
+            self.detail.append(self._build_hails_notice())
+        elif not recipe_store.has_recipe(e.id):
             self.detail.append(self._build_unsupported())
         self.detail.append(self._build_actions())
         self.detail.append(self._build_progress())
@@ -635,6 +684,23 @@ class MainWindow(Gtk.ApplicationWindow):
         col = box(True, 2)
         col.append(label("This port has not been officially supported by this Launcher", "semibold", wrap=True))
         col.append(label("Expect issues and wait for an update.", "meta"))
+        card.append(col)
+        return card
+
+    def _build_hails_notice(self) -> Gtk.Widget:
+        card = box(False, 12, "warn-card")
+        card.set_halign(Gtk.Align.START)
+        margins(card, bottom=14)
+        tri = label("▲", "warn-tri")
+        tri.set_valign(Gtk.Align.START)
+        card.append(tri)
+        col = box(True, 2)
+        col.append(label("Listed by vi.hails.app — not tested to work", "semibold", wrap=True))
+        e = self.effort
+        detail = (e.summary or "") + (" Its ranking comes from players' reports on that site. This "
+                                      "launcher has no recipe for it yet, so add it as a runner if you "
+                                      "want to try it.")
+        col.append(label(detail, "meta", wrap=True))
         card.append(col)
         return card
 
