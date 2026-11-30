@@ -2669,7 +2669,10 @@ public partial class MainWindow : Window
                 header: failure.Kind == FailureKind.Port
                     ? "This is the port, not the launcher"
                     : "A dependency is missing, not a launcher bug",
-                saveDiagnostics: text => SaveFailureDiagnostics(effort, text))
+                saveDiagnostics: text => SaveFailureDiagnostics(effort, text),
+                // Filing it here is still allowed, so the form arrives with the code and log filled in
+                // instead of "No response" for both.
+                portReportUrl: ErrorReporter.PortCrashUrl(effort, attempt.ExitCode, attempt.Output, _settings, _rig))
             {
                 Owner = this
             }.ShowDialog();

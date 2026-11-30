@@ -50,6 +50,9 @@
                   Click="Copy_Click" MinWidth="110" Margin="0,0,8,0"/>
           <Button x:Name="SearchButton" Style="{StaticResource Ghost}" Content="Search issues"
                   Click="Search_Click" Margin="0,0,8,0"/>
+          <Button x:Name="PortReportButton" Style="{StaticResource Ghost}" Content="File it here"
+                  Click="PortReport_Click" Margin="0,0,8,0" Visibility="Collapsed"
+                  ToolTip="Open the launcher's port-crash form with the exit code, log and your PC already in it"/>
           <Button x:Name="DiagnosticsButton" Style="{StaticResource Secondary}" Content="Save diagnostics"
                   Click="Diagnostics_Click" Margin="0,0,8,0"/>
           <Button x:Name="IssueButton" Style="{StaticResource Primary}" Content="Open GitHub issue"

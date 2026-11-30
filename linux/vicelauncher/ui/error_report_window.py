@@ -19,7 +19,7 @@ class ErrorReportWindow(Gtk.Window):
     def __init__(self, parent: Optional[Gtk.Window], title: str, body: str, subtitle: str,
                  offer_issue: bool = True, external_url: Optional[str] = None,
                  header: str = "Something went wrong", settings: Optional[Settings] = None,
-                 effort: Optional[Effort] = None) -> None:
+                 effort: Optional[Effort] = None, port_report_url: Optional[str] = None) -> None:
         super().__init__(title="Report a problem" if offer_issue else header)
         style_window(self)
         if parent is not None:
@@ -30,6 +30,7 @@ class ErrorReportWindow(Gtk.Window):
         self._title = title
         self._body = body
         self._external = None if offer_issue else external_url
+        self._port_report_url = port_report_url
         self._settings = settings
         self._effort = effort
 
@@ -65,6 +66,11 @@ class ErrorReportWindow(Gtk.Window):
         margins(row, top=12)
         row.append(button("Close", "ghost", self.close))
         row.append(button("Copy details", "secondary", self._copy))
+        if port_report_url:
+            here = button("File it here", "ghost", self._port_report)
+            here.set_tooltip_text("Open the launcher's port-crash form with the exit code, log and your PC "
+                                  "already in it")
+            row.append(here)
         self.issue = PrimaryButton("Open GitHub issue" if offer_issue else "Open port page", self._issue)
         if not offer_issue and not external_url:
             self.issue.set_visible(False)
@@ -79,6 +85,13 @@ class ErrorReportWindow(Gtk.Window):
         open_uri(self, error_reporter.issue_url(self._title, self._body))
         self.status.set_text("Opened in your browser. Review it, then submit.")
         self.issue.set_sensitive(False)
+
+    def _port_report(self) -> None:
+        """The form arrives with the exit code and log filled in, never "No response"."""
+        if not self._port_report_url:
+            return
+        open_uri(self, self._port_report_url)
+        self.status.set_text("Opened the port-crash form with the exit code and log filled in.")
 
     def _search(self) -> None:
         """Search the tracker's issues for this failure before filing another one."""

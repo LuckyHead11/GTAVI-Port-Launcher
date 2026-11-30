@@ -38,6 +38,8 @@ def strip(text: str) -> str:
 
 _FRAME = re.compile(r"([\w.\-]+\.dll)\+0x[0-9a-fA-F]+")
 _DUMP = re.compile(r'"([^"\r\n]+\.dmp)"')
+# The port's own WER handler writes this before exiting; under Wine the path keeps its drive letter.
+_CRASH_LOG = re.compile(r"WER\s*-\s*Saving\s+(\S+\.crash\.log)")
 
 
 def _status(code: int) -> str:
@@ -217,23 +219,28 @@ def classify(exit_code: int, output: str) -> FailureInfo:
     if exit_code != 0:
         frame = _FRAME.search(text)
         dump = _DUMP.search(text)
+        crash_log = _CRASH_LOG.search(text)
         module = frame.group(1) if frame else ""
         if module.lower().startswith(("kernel32", "ntdll", "kernelbase", "ucrtbase")):
             module = ""
-        if module or dump:
+        if module or dump or crash_log:
             where = dump.group(1).replace("\\\\", "\\") if dump else ""
+            crash_log_path = crash_log.group(1) if crash_log else ""
             what = (f"The port faulted inside {module}" if module
-                    else "The port faulted and its handler wrote a crash dump")
+                    else "The port faulted and its handler wrote a crash report")
             dump_note = (f" Its crash handler saved a minidump at {where}; that file carries the faulting thread."
                          if where else "")
+            log_note = (f" It also wrote a crash log at {crash_log_path}." if crash_log_path else "")
+            attach = [name for name, present in (("that .dmp", bool(where)),
+                                                 ("that crash log", bool(crash_log_path))) if present]
             return _port(
-                f"the port crashed inside {module}" if module else "the port crashed and wrote a dump",
-                what + f", then the process ended with {_status(exit_code)}.{dump_note} The Backtrace upload "
-                "in the log is that same handler trying to send the report and failing; a blocked upload is a "
-                "consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
-                ("Attach that .dmp to the port's own issue tracker, " if where else "")
-                + "and try a newer build of the port first. Lowering the resolution and the settings that lean "
-                "on video memory is worth a try on a laptop card.")
+                f"the port crashed inside {module}" if module else "the port crashed and wrote a report",
+                what + f", then the process ended with {_status(exit_code)}.{dump_note}{log_note} The Backtrace "
+                "upload in the log is that same handler trying to send the report and failing; a blocked upload "
+                "is a consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
+                ("Attach " + " and ".join(attach) + " to the port's own issue tracker. " if attach else "")
+                + "Try a newer build of the port first. Lowering the resolution and the settings that lean "
+                "on video memory is worth a try on a card with little of it.")
 
     # The port's own crash reporter ran: Backtrace/Breakpad/Crashpad live inside the runtime.
     if exit_code != 0 and ("backtracebreakpad" in text.lower() or "crashpad" in text.lower()

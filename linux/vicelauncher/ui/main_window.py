@@ -1833,7 +1833,9 @@ class MainWindow(Gtk.ApplicationWindow):
                               external_url=("https://github.com/" + effort.repo) if effort.repo.strip() else None,
                               header=("This is the port, not the launcher" if failure.kind == "Port"
                                       else "A dependency is missing, not a launcher bug"),
-                              settings=self.settings, effort=effort).present()
+                              settings=self.settings, effort=effort,
+                              port_report_url=error_reporter.port_crash_url(
+                                  effort, attempt.exit_code, attempt.output, self.settings, self.rig)).present()
         except Exception as ex:  # noqa: BLE001
             self.set_status(failure.reason + ".")
             self.append_log("Could not show the failure details: " + str(ex))

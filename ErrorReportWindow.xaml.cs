@@ -11,22 +11,26 @@ public partial class ErrorReportWindow : Window
     private readonly string _title;
     private readonly string _body;
     private readonly string? _externalUrl;
+    private readonly string? _portReportUrl;
     private readonly Func<string, string?>? _saveDiagnostics;
 
     public ErrorReportWindow(string title, string body, string subtitle,
                              bool offerIssue = true,
                              string? externalUrl = null,
                              string header = "Something went wrong",
-                             Func<string, string?>? saveDiagnostics = null)
+                             Func<string, string?>? saveDiagnostics = null,
+                             string? portReportUrl = null)
     {
         InitializeComponent();
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
         _title = title;
         _body = body;
         _externalUrl = offerIssue ? null : externalUrl;
+        _portReportUrl = portReportUrl;
         _saveDiagnostics = saveDiagnostics;
 
         if (saveDiagnostics is null) DiagnosticsButton.Visibility = Visibility.Collapsed;
+        if (portReportUrl is null) PortReportButton.Visibility = Visibility.Collapsed;
 
         HeaderText.Text = header;
         SubtitleText.Text = subtitle;
@@ -72,8 +76,23 @@ public partial class ErrorReportWindow : Window
         }
     }
 
-    private void Search_Click(object sender, RoutedEventArgs e)
+    private void PortReport_Click(object sender, RoutedEventArgs e)
     {
+        if (_portReportUrl is null) return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(_portReportUrl) { UseShellExecute = true });
+            StatusText.Text = "Opened the port-crash form with the exit code and log filled in.";
+            PortReportButton.IsEnabled = false;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not open the browser: " + ex.Message;
+        }
+    }
+
+    private void Search_Click(object sender, RoutedEventArgs e)    {
         try
         {
             var line = _body.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? _title;

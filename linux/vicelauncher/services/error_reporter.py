@@ -80,3 +80,27 @@ def issue_url(t: str, b: str) -> str:
     trimmed = b if len(b) <= 2200 else b[:2200] + "\n…(truncated)"
     return (f"https://github.com/{REPO}/issues/new?title={urllib.parse.quote(t, safe='')}"
             f"&body={urllib.parse.quote(trimmed, safe='')}&labels=bug")
+
+
+def port_crash_url(effort: Effort, exit_code: int, log: str, settings: Settings, rig: Rig) -> str:
+    """The launcher's port-crash form, prefilled by field id.
+
+    A port failure still gets filed here sometimes, and arriving with the exit code and log already
+    in the form is the difference between a usable report and "No response" in both fields.
+    """
+    from . import failure_classifier
+
+    tail = sanitize(failure_classifier.tail(log, 60), effort, settings)
+    if len(tail) > 3000:
+        tail = tail[:3000]
+
+    system = sanitize(f"{rig.os} · {rig.gpu_name} ({rig.vram_gb} GB) · {rig.cpu} · {rig.ram_gb} GB RAM",
+                      effort, settings)
+    params = {
+        "template": "port-crash.yml",
+        "port": effort.name,
+        "code": f"{exit_code} (0x{exit_code & 0xFFFFFFFF:08X})",
+        "log": tail,
+        "system": system,
+    }
+    return f"https://github.com/{REPO}/issues/new?" + urllib.parse.urlencode(params)

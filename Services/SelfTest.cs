@@ -346,6 +346,30 @@ public static class SelfTest
         Check("a dump without frames is still the port crashing",
               dumpOnly.Kind == FailureKind.Port && dumpOnly.Reason.Contains("dump"), dumpOnly.Reason);
 
+        // The CachyOS report: exit 29, frames inside the port's image, and the port's own WER crash log
+        // (on Linux under Wine, so the path keeps its drive letter). The advice must ask for that file
+        // and must not call a desktop card a laptop.
+        const string werReport =
+            "  #12 victory-image-b99f876b74d4a77f-p2f9ea84c.dll+0x4ec11ed\n" +
+            "  #17 KERNEL32.DLL+0x11719\n" +
+            "INFO title: WER - Saving t:\\victory-20261129-223735-212.crash.log - 2701 bytes";
+        var wer = FailureClassifier.Classify(29, werReport);
+        Check("a crash with a WER log names the module",
+              wer.Kind == FailureKind.Port && wer.Reason.Contains("victory-image-"), wer.Reason);
+        Check("and quotes the crash log", wer.Explanation.Contains("victory-20261129-223735-212.crash.log"),
+              wer.Explanation);
+        Check("and asks for it without saying laptop",
+              wer.Advice.Contains("that crash log") &&
+              !wer.Advice.Contains("laptop", StringComparison.OrdinalIgnoreCase), wer.Advice);
+
+        // Filing a port crash on the launcher's tracker must arrive with the form filled in.
+        var crashUrl = ErrorReporter.PortCrashUrl(
+            new Effort { Name = "VIctory-NVIDIA" }, 29, "  #1 victory-image-x.dll+0x1\nWER", new Settings(), rig);
+        Check("the port-crash form is prefilled by field",
+              crashUrl.Contains("template=port-crash.yml") && crashUrl.Contains("&code=29%20%280x0000001D%29"),
+              crashUrl);
+        Check("and carries the log and the PC", crashUrl.Contains("&log=") && crashUrl.Contains("&system="));
+
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
 

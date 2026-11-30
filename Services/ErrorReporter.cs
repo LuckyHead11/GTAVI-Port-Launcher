@@ -73,6 +73,27 @@ public static class ErrorReporter
     public static void OpenIssue(string title, string body) =>
         Process.Start(new ProcessStartInfo(IssueUrl(title, body)) { UseShellExecute = true });
 
+    /// <summary>
+    /// The launcher's port-crash form, prefilled by field id. A port failure is still filed here
+    /// sometimes, and arriving with the exit code and the log already in the form is the difference
+    /// between a usable report and "No response" in both fields.
+    /// </summary>
+    public static string PortCrashUrl(Effort effort, int exitCode, string log, Settings settings, Rig rig)
+    {
+        var tail = Sanitize(FailureClassifier.Tail(log, 60), effort, settings);
+        if (tail.Length > 3000) tail = tail[..3000];
+
+        var system = Sanitize($"{rig.Os} · {rig.GpuName} ({rig.VramGb} GB) · {rig.Cpu} · {rig.RamGb} GB RAM",
+            effort, settings);
+        var code = $"{exitCode} (0x{unchecked((uint)exitCode):X8})";
+
+        return "https://github.com/LuckyHead11/ViceLauncher/issues/new?template=port-crash.yml"
+               + "&port=" + Uri.EscapeDataString(effort.Name)
+               + "&code=" + Uri.EscapeDataString(code)
+               + "&log=" + Uri.EscapeDataString(tail)
+               + "&system=" + Uri.EscapeDataString(system);
+    }
+
     private static string Replace(string text, string value, string placeholder) =>
         string.IsNullOrWhiteSpace(value)
             ? text

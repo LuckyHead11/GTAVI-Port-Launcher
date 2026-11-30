@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -95,6 +96,9 @@ public static class FailureClassifier
         {
             var frame = Regex.Match(text, @"([\w.\-]+\.dll)\+0x[0-9a-fA-F]+");
             var dump = Regex.Match(text, @"""([^""\r\n]+\.dmp)""");
+            // The port's own WER handler writes this before it exits; on Linux it is the same line
+            // inside a Wine drive letter, so the path is quoted exactly as it appears.
+            var crashLog = Regex.Match(text, @"WER\s*-\s*Saving\s+(\S+\.crash\.log)");
             var module = frame.Success ? frame.Groups[1].Value : "";
             if (module.StartsWith("kernel32", StringComparison.OrdinalIgnoreCase) ||
                 module.StartsWith("ntdll", StringComparison.OrdinalIgnoreCase) ||
@@ -102,22 +106,33 @@ public static class FailureClassifier
                 module.StartsWith("ucrtbase", StringComparison.OrdinalIgnoreCase))
                 module = "";
 
-            if (module.Length > 0 || dump.Success)
+            if (module.Length > 0 || dump.Success || crashLog.Success)
             {
                 var where = dump.Success ? dump.Groups[1].Value.Replace("\\\\", "\\") : "";
+                var crashLogPath = crashLog.Success ? crashLog.Groups[1].Value : "";
                 var what = module.Length > 0
                     ? $"The port faulted inside {module}"
-                    : "The port faulted and its handler wrote a crash dump";
+                    : "The port faulted and its handler wrote a crash report";
                 var dumpNote = where.Length > 0
                     ? $" Its crash handler saved a minidump at {where}; that file carries the faulting thread."
                     : "";
-                return Port(module.Length > 0 ? $"the port crashed inside {module}" : "the port crashed and wrote a dump",
-                    what + $", then Windows ended the process with {Status(code)}.{dumpNote} The Backtrace upload " +
+                var logNote = crashLogPath.Length > 0
+                    ? $" It also wrote a crash log at {crashLogPath}."
+                    : "";
+
+                var attach = new List<string>();
+                if (where.Length > 0) attach.Add("that .dmp");
+                if (crashLogPath.Length > 0) attach.Add("that crash log");
+
+                return Port(module.Length > 0 ? $"the port crashed inside {module}" : "the port crashed and wrote a report",
+                    what + $", then the process ended with {Status(code)}.{dumpNote}{logNote} The Backtrace upload " +
                     "in the log is that same handler trying to send the report and failing; a blocked upload is a " +
                     "consequence of the crash, not its cause, and nothing the launcher does runs inside that code.",
-                    (where.Length > 0 ? "Attach that .dmp to the port's own issue tracker, " : "") +
-                    "and try a newer build of the port first. Lowering the resolution and the settings that lean " +
-                    "on video memory is worth a try on a laptop card.");
+                    (attach.Count > 0
+                        ? "Attach " + string.Join(" and ", attach) + " to the port's own issue tracker. "
+                        : "")
+                    + "Try a newer build of the port first. Lowering the resolution and the settings that lean "
+                    + "on video memory is worth a try on a card with little of it.");
             }
         }
 
