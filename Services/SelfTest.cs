@@ -197,6 +197,25 @@ public static class SelfTest
             "]}";
         Check("tracker drops nuked entries", TrackerClient.Parse(nukedJson).Count == 1);
 
+        // vi.hails.app: the ladder table as plain text, an entry with no repository, and overlap.
+        var hailsText =
+            "| 1 | [Vice-Tay](https://github.com/TaynanGT/Vice-Tay) | 72% | 15 of 25 | x |\n" +
+            "| 2 | [ZSlayerHQ/victory-world-runtime]() | 22% | 3 of 25 | x |\n" +
+            "| 3 | [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) | 63% | 9 of 25 | x |";
+        var ladder = HailsClient.Parse(hailsText);
+        Check("hails keeps only rows that name a repository", ladder.Count == 2, ladder.Count.ToString());
+        Check("hails reads the repository and the percent",
+            ladder[0].Repo == "TaynanGT/Vice-Tay" && Math.Abs(ladder[0].Percent - 72) < 0.01,
+            ladder[0].Repo + " " + ladder[0].Percent);
+        Check("every hails row is marked untested", ladder.All(e => e.FromHails));
+        Check("hails rows carry the site's ranking as their progress", Math.Abs(ladder[1].Percent - 63) < 0.01);
+        Check("the same port on two sites shares one key",
+            HailsClient.RepoKey("https://github.com/TaynanGT/Vice-Tay.git") ==
+            HailsClient.RepoKey("TaynanGT/Vice-Tay"));
+        Check("hails adds at most fifteen ports", HailsClient.Parse(string.Concat(
+            Enumerable.Range(1, 20).Select(i =>
+                $"| {i} | [p{i}](https://github.com/o/p{i}) | {90 - i}% | {i} of 25 | x |\n"))).Count == 15);
+
         // recipes ship with the build
         foreach (var id in new[] { "kelvaroq", "victory-nvidia", "dexnom", "vitoriabr", "victory-gta6" })
         {

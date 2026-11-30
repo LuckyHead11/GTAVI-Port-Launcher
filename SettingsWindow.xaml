@@ -135,6 +135,13 @@
         <TextBlock Text="Only for ports that fit your graphics card and run at a usable frame rate."
                    Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,22" MaxWidth="440"/>
 
+        <TextBlock Text="PORT SOURCES" Style="{StaticResource H2}"/>
+        <CheckBox x:Name="HailsCheck" Style="{StaticResource Check}"
+                  Content="Also list the top 15 ports from vi.hails.app"
+                  Checked="Hails_Changed" Unchecked="Hails_Changed" Margin="0,0,0,4"/>
+        <TextBlock Text="Read from that site's own plain-text ladder when the launcher starts. Ports PortWatch already carries are not repeated, and the ones added this way are marked as not tested to work."
+                   Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,18" MaxWidth="440"/>
+
         <TextBlock Text="DEBUG LOGS" Style="{StaticResource H2}"/>
         <Grid Margin="0,0,0,4">
           <Grid.ColumnDefinitions>

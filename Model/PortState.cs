@@ -31,6 +31,9 @@ public sealed class Settings
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;
 
+    /// <summary>Also list the top ports of vi.hails.app's ladder, marked as untested. On by default.</summary>
+    public bool HailsSources { get; set; } = true;
+
     /// <summary>The disk-space note shown before the first run was read.</summary>
     public bool SeenHardlinkNotice { get; set; }
 

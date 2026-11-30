@@ -160,7 +160,7 @@
                     <Path x:Name="warn" Data="M6,0 L12,11 L0,11 Z" Fill="{DynamicResource WarnBrush}"
                           Width="11" Height="10" Stretch="Fill" Margin="7,0,0,0"
                           VerticalAlignment="Center" Visibility="Collapsed"
-                          ToolTip="This port is not supported by this launcher version yet"/>
+                          ToolTip="{Binding WarnTip}"/>
                   </StackPanel>
 
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -213,7 +213,7 @@
                   <DataTrigger Binding="{Binding NeedsUpdate}" Value="True">
                     <Setter TargetName="upd" Property="Visibility" Value="Visible"/>
                   </DataTrigger>
-                  <DataTrigger Binding="{Binding Unsupported}" Value="True">
+                  <DataTrigger Binding="{Binding Warned}" Value="True">
                     <Setter TargetName="warn" Property="Visibility" Value="Visible"/>
                   </DataTrigger>
                 </DataTemplate.Triggers>

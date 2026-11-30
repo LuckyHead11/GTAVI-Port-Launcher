@@ -180,6 +180,10 @@ public partial class MainWindow : Window
                 added.Percent = runner.Percent > 0 ? runner.Percent : Score.Percent(added);
             }
 
+            // vi.hails.app's ladder: the top ports the tracker does not carry, marked untested.
+            if (_settings.HailsSources)
+                await MergeHailsAsync(candidates, force);
+
             foreach (var effort in candidates) effort.Fit = Score.Fit(effort, _rig);
 
             var ordered = candidates
@@ -441,6 +445,67 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>A determinate check bar, for work whose steps are countable (the hails ladder).</summary>
+    private void ShowCheckProgress(string label, double percent)
+    {
+        CheckBar.Visibility = Visibility.Visible;
+        CheckBar.IsIndeterminate = false;
+        CheckBar.Minimum = 0;
+        CheckBar.Maximum = 100;
+        CheckBar.Value = Math.Clamp(percent, 0, 100);
+        CheckText.Text = label;
+        CheckText.Foreground = Brush("TextBrush");
+        StatusText.Text = label;
+    }
+
+    /// <summary>
+    /// Adds the top of vi.hails.app's ladder to the board, skipping every port the tracker already
+    /// carries: the two sites overlap, and a reader must not see the same port twice.
+    /// </summary>
+    private async Task MergeHailsAsync(List<Effort> candidates, bool force)
+    {
+        ShowCheckProgress("Reading vi.hails.app…", 4);
+
+        var result = await HailsClient.LoadAsync(force);
+        if (result.Ports.Count == 0)
+        {
+            if (!string.IsNullOrWhiteSpace(result.Error)) AppendLog("vi.hails.app: " + result.Error);
+            return;
+        }
+
+        // Two keys, because the tracker uses "owner/name" and the roster of runners may too.
+        var repos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var known in candidates)
+        {
+            var key = HailsClient.RepoKey(known.Repo);
+            if (key.Length > 0) repos.Add(key);
+            ids.Add(known.Id);
+        }
+
+        var added = 0;
+        for (var i = 0; i < result.Ports.Count; i++)
+        {
+            var port = result.Ports[i];
+            var key = HailsClient.RepoKey(port.Repo);
+            var duplicate = key.Length > 0 && repos.Contains(key);
+
+            if (!duplicate && !ids.Contains(port.Id))
+            {
+                if (key.Length > 0) repos.Add(key);
+                ids.Add(port.Id);
+                candidates.Add(port);
+                added++;
+            }
+
+            ShowCheckProgress($"vi.hails.app: {i + 1} of {result.Ports.Count} ranked",
+                6 + 88.0 * (i + 1) / result.Ports.Count);
+        }
+
+        AppendLog($"vi.hails.app: {added} added, {result.Ports.Count - added} already listed here");
+        if (result.Offline) AppendLog("vi.hails.app: keeping the last copy (" + result.Error + ")");
+    }
+
     private void UpdateCheckText()
     {
         if (CheckBar.Visibility == Visibility.Visible) return;
@@ -599,7 +664,9 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(BuildHeader(e));
 
-        if (!RecipeStore.HasRecipe(e.Id))
+        if (e.FromHails)
+            DetailPanel.Children.Add(BuildHailsNotice());
+        else if (!RecipeStore.HasRecipe(e.Id))
             DetailPanel.Children.Add(BuildUnsupportedNotice());
 
         DetailPanel.Children.Add(BuildActions());
@@ -1204,7 +1271,16 @@ public partial class MainWindow : Window
         return box;
     }
 
-    private UIElement BuildUnsupportedNotice()
+    private UIElement BuildUnsupportedNotice() =>
+        BuildNotice("This port has not been officially supported by this Launcher",
+            "Expect issues and wait for an update.");
+
+    private UIElement BuildHailsNotice() =>
+        BuildNotice("Listed by vi.hails.app — not tested to work",
+            (_effort?.Summary ?? "") + " Its ranking comes from players' reports on that site. This launcher "
+            + "has no recipe for it yet, so add it as a runner if you want to try it.");
+
+    private UIElement BuildNotice(string title, string detail)
     {
         var icon = new Grid
         {
@@ -1233,14 +1309,14 @@ public partial class MainWindow : Window
         var text = new StackPanel();
         text.Children.Add(new TextBlock
         {
-            Text = "This port has not been officially supported by this Launcher",
+            Text = title,
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
         text.Children.Add(new TextBlock
         {
-            Text = "Expect issues and wait for an update.",
+            Text = detail,
             Style = (Style)FindResource("Meta"),
             FontSize = 11.5,
             Margin = new Thickness(0, 2, 0, 0)
@@ -3320,7 +3396,15 @@ public sealed class PortRow : INotifyPropertyChanged
                             || g.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A port the tracker lists that this build has no recipe for.</summary>
+    /// <summary>A port the tracker lists that this build has no recipe for, or one from vi.hails.app.</summary>
     public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
+
+    /// <summary>The triangle: no recipe here, or listed by vi.hails.app and not tested.</summary>
+    public bool Warned => Effort.FromHails || Unsupported;
+
+    public string WarnTip => Effort.FromHails
+        ? HailsClient.Warning
+        : "This port is not supported by this launcher version yet";
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
     public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 ? Effort.Fit.ToString() : "–";

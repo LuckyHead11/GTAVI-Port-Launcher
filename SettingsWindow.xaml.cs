@@ -47,6 +47,7 @@ public partial class SettingsWindow : Window
 
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
+        HailsCheck.IsChecked = settings.HailsSources;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
         AutoApp.IsChecked = settings.AutoUpdateApp;
         MinimiseCheck.IsChecked = settings.MinimiseOnLaunch;
@@ -180,6 +181,13 @@ public partial class SettingsWindow : Window
         LastCheckText.Text = checkedUtc is { } when
             ? "last checked " + MainWindow.Ago(when)
             : "never checked";
+    }
+
+    private void Hails_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.HailsSources = HailsCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
     }
 
     private void Theme_Checked(object sender, RoutedEventArgs e)    {

@@ -29,6 +29,9 @@ public sealed class Effort
     public double Render { get; set; }
     public double Stability { get; set; }
 
+    /// <summary>Listed by vi.hails.app rather than the PortWatch tracker, and not tested by this launcher.</summary>
+    public bool FromHails { get; set; }
+
     public double Loads { get; set; }
     public double Boots { get; set; }
     public double Menu { get; set; }
