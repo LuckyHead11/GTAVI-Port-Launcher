@@ -604,7 +604,7 @@ def run() -> int:
         from . import toolchain
         saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
                  toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
-                 toolchain.run)
+                 toolchain.run, toolchain.install_rustup)
 
         def fake_capture(argv, workdir=None, timeout=15, env=None):
             return "release: 1.98.1" if str(argv[0]).endswith("rustc") else ""
@@ -656,10 +656,30 @@ def run() -> int:
             finally:
                 os.environ.pop("RUSTC_WRAPPER", None)
                 os.environ.pop("CARGO_TARGET_DIR", None)
+            # no cargo and no rustup anywhere: the launcher installs Rust instead of giving up
+            toolchain.find_cargo = lambda: None
+            toolchain.find_rustup = lambda: None
+            toolchain.run_capture = lambda *a, **k: None
+            asked = []
+            toolchain.install_rustup = lambda log, cancel: asked.append(True) or None
+            message = ""
+            try:
+                toolchain.ensure_rust(lambda _line: None, None)
+            except RuntimeError as ex:
+                message = str(ex)
+            check("a machine with no Rust gets an install attempt, not a dead end",
+                  bool(asked) and "could not be installed" in message, message[:80])
+
+            check("rustup is fetched for this CPU",
+                  toolchain.rustup_arch("aarch64") == "aarch64-unknown-linux-gnu"
+                  and toolchain.rustup_arch("x86_64") == "x86_64-unknown-linux-gnu",
+                  toolchain.rustup_arch())
+            check("rustup comes from its official host, over TLS",
+                  toolchain.RUSTUP_DIST == "https://static.rust-lang.org/rustup/dist", toolchain.RUSTUP_DIST)
         finally:
             (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
              toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
-             toolchain.run) = saved
+             toolchain.run, toolchain.install_rustup) = saved
 
     guard("toolchain target", toolchain_target)
 

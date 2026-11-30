@@ -437,8 +437,13 @@ class InstallEngine:
                 "what the next attempt trips over.")
 
         progress(InstallProgress("Building", None, "Checking Rust"))
-        cargo = toolchain.ensure_rust(log, cancel)
         windows = toolchain.is_windows_target(app, self.recipe.run.exe)
+        if windows:
+            # The cross-linker needs root, so it cannot be installed for the user. Check it before
+            # Rust: installing a 200 MB toolchain for a build that cannot link would be wasted.
+            toolchain.require_mingw()
+
+        cargo = toolchain.ensure_rust(log, cancel)
         env = {}
         if windows:
             # Build with the toolchain the port pins, which is the one the target was added to.

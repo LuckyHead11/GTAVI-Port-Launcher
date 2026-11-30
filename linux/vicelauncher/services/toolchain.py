@@ -8,15 +8,19 @@ back as an error that names the exact command for this distribution.
 from __future__ import annotations
 
 import os
+import platform
 import re
+import shutil
+import tempfile
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .cancel import CancelToken
-from . import fs_util
+from . import fs_util, http
 from .launcher import run, run_capture, tool_path, which
 
 WINDOWS_TARGET = "x86_64-pc-windows-gnu"
 MINGW_GCC = "x86_64-w64-mingw32-gcc"
+RUSTUP_DIST = "https://static.rust-lang.org/rustup/dist"
 
 
 def os_release() -> Dict[str, str]:
@@ -153,19 +157,76 @@ def ensure_rust(log: Callable[[str], None], cancel: Optional[CancelToken]) -> st
     cargo = find_cargo()
     if cargo and run_capture([cargo, "--version"]) is not None:
         return cargo
+
     rustup = find_rustup()
-    if rustup:
+    if rustup is not None:
         # rustup on its own may have no toolchain selected; give it the stable one.
-        log("rustup has no default toolchain — installing Rust stable (about 200 MB, once)…")
-        code = run([rustup, "toolchain", "install", "stable", "--profile", "minimal"], os.path.expanduser("~"),
-                   None, log, cancel)
+        log("rustup is here but has no usable toolchain. Installing Rust stable (about 200 MB, once)...")
+        code = run([rustup, "toolchain", "install", "stable", "--profile", "minimal"],
+                   os.path.expanduser("~"), None, log, cancel)
         if code == 0:
             run([rustup, "default", "stable"], os.path.expanduser("~"), None, log, cancel)
-        cargo = find_cargo()
-        if cargo and run_capture([cargo, "--version"]) is not None:
-            return cargo
-    raise RuntimeError("Rust is not installed. Install it with: " + install_command("rust")
-                       + ", then press Retry install.")
+    else:
+        # Neither cargo nor rustup: install both, per user, with the official installer and no
+        # root. Reported from CachyOS, where every source port stopped at "Rust is not installed".
+        install_rustup(log, cancel)
+
+    cargo = find_cargo()
+    if cargo and run_capture([cargo, "--version"]) is not None:
+        return cargo
+
+    # A distro cargo that does not run (no default toolchain behind the shim, or a broken
+    # package) must not shadow the one just installed into ~/.cargo/bin.
+    fresh = os.path.join(os.environ.get("CARGO_HOME", os.path.join(os.path.expanduser("~"), ".cargo")),
+                         "bin", "cargo")
+    if os.path.isfile(fresh) and run_capture([fresh, "--version"]) is not None:
+        return fresh
+
+    raise RuntimeError(
+        "Rust could not be installed automatically. Install it with: " + install_command("rust")
+        + ", then press Retry install. ViceLauncher looked in ~/.cargo/bin, /usr/local/bin and /usr/bin.")
+
+
+def rustup_arch(machine: Optional[str] = None) -> str:
+    """The rustup-init build for this CPU."""
+    m = (machine or platform.machine() or "").lower()
+    return "aarch64-unknown-linux-gnu" if m in ("aarch64", "arm64") else "x86_64-unknown-linux-gnu"
+
+
+def install_rustup(log: Callable[[str], None], cancel: Optional[CancelToken]) -> Optional[str]:
+    """Fetches rustup and installs a minimal stable toolchain into ~/.cargo, without root.
+
+    rustup publishes a SHA-256 beside every rustup-init, so the download is checked like every
+    other one. --no-modify-path keeps it out of the user's shell files; the launcher already
+    looks in ~/.cargo/bin.
+    """
+    target = rustup_arch()
+    url = f"{RUSTUP_DIST}/{target}/rustup-init"
+    work = tempfile.mkdtemp(prefix="vl-rustup-")
+    exe = os.path.join(work, "rustup-init")
+    try:
+        log(f"Rust is needed for this build and is not installed. Fetching rustup for {target}...")
+        http.download(url, exe, cancel=cancel, timeout=120)
+
+        expected = http.get_text(url + ".sha256").split()[0].strip().lower()
+        if not expected or fs_util.sha256_file(exe) != expected:
+            raise RuntimeError("the rustup download did not match its published SHA-256")
+
+        os.chmod(exe, 0o755)
+        log("Installing Rust stable (about 200 MB, once, into ~/.cargo)...")
+        code = run([exe, "-y", "--profile", "minimal", "--default-toolchain", "stable",
+                    "--no-modify-path"], os.path.expanduser("~"), None, log, cancel)
+        if code != 0:
+            raise RuntimeError(f"the installer exited with code {code}")
+        log("Rust installed in " + os.path.join(os.path.expanduser("~"), ".cargo", "bin"))
+        return find_cargo()
+    except Exception as ex:  # noqa: BLE001
+        log("Automatic Rust install did not work: " + str(ex))
+        return None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 
 
 def is_windows_target(app_dir: str, run_exe: str) -> bool:
@@ -424,14 +485,20 @@ def windows_std_present(cargo: str, workdir: str = "") -> bool:
         return False
 
 
-def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken],
-                           workdir: str = "") -> Dict[str, str]:
-    """The environment for `cargo build --target x86_64-pc-windows-gnu` with the MinGW linker."""
+def require_mingw() -> str:
+    """The cross-linker, or the exact package to install for this distribution."""
     gcc = find_mingw_gcc()
     if gcc is None:
         raise RuntimeError(
             "This port is a Windows program, so it is cross-compiled with MinGW and run with Proton. The MinGW "
             f"linker ({MINGW_GCC}) is missing. {mingw_help()}")
+    return gcc
+
+
+def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken],
+                           workdir: str = "") -> Dict[str, str]:
+    """The environment for `cargo build --target x86_64-pc-windows-gnu` with the MinGW linker."""
+    require_mingw()
 
     cargo = find_cargo()
     rustup = find_rustup()

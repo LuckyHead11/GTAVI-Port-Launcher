@@ -1711,7 +1711,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if "vcruntime140" in low or "msvcp140" in low or "0xc000007b" in low:
             self.append_log("Fix: run the port with a current Proton (Settings → Proton & compatibility); Proton "
                             "bundles the Visual C++ runtime. Proton Experimental has the newest one.")
-        if "not on path" in low or ("cargo" in low and "not found" in low) or "rust is not installed" in low:
+        if "not on path" in low or ("cargo" in low and "not found" in low) or "rust" in low and "installed" in low:
             self.append_log("Fix: install Rust with rustup (https://rustup.rs), then press Retry install.")
         if "mingw" in low and "missing" in low:
             self.append_log("Fix: install the MinGW cross-compiler named above, then press Retry install.")

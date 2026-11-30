@@ -143,7 +143,11 @@ You need Python 3 with PyGObject and GTK 4.10 (`sudo dnf install python3-gobject
 any Proton. Source ports also need `git`, Rust and the MinGW cross-linker, because a port is a Windows
 program: it is cross-compiled and then run under Proton. Rust has to come from **rustup**, with the
 Windows target added (`rustup target add x86_64-pc-windows-gnu`); a distribution `rust` package alone
-cannot build for Windows. Ports that ship a release `.exe` need none of this.
+cannot build for Windows. **If Rust is missing, the launcher installs it**: it fetches `rustup-init`
+from `static.rust-lang.org`, checks the SHA-256 rustup publishes beside it, and installs a minimal
+stable toolchain into `~/.cargo` — no root, no change to your shell files, about 200 MB once. The
+MinGW cross-linker is the one thing it cannot install for you, because that needs root; the failure
+names the exact command for your distribution. Ports that ship a release `.exe` need none of this.
 
 - **Proton detection.** Every Steam library, `compatibilitytools.d` (GE-Proton) and the system tool
   folders are scanned. A folder only counts if it holds a `proton` script plus `toolmanifest.vdf` or a
