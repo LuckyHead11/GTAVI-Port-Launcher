@@ -20,7 +20,7 @@ front end and runs the ports through Proton, found in your Steam install.
 
 [What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
 [Settings](#settings) · [Where things go](#where-things-go) · [Build from source](#build-from-source) ·
-[Linux](#linux) · [Good to know](#good-to-know) · [Security](#security) ·
+[Linux](#linux) · [Good to know](#good-to-know) · [The board](#the-board) · [Security](#security) ·
 [Reporting problems](#reporting-problems) · [Support](#support) · [License](#license)
 
 ## What it does
@@ -206,6 +206,21 @@ test on pushes and pull requests, and attaches the packages when a GitHub Releas
 - Hardlinks share the file record: a port that rewrites an existing game file would reach the
   original. The app detects and names any file that changed.
 - The Windows interface is WPF; Linux has its own GTK 4 front end.
+
+## The board
+
+An optional, anonymous board at <https://vice.kirbybirdies.com>: how many people have the
+launcher open, how many are inside each port, and what the people who ran a port said about it.
+The page is static (`site/`), the numbers behind it are a small Python service (`board/`).
+
+Sharing is a choice, asked once. The prompt says exactly what would be sent — the CPU, RAM and
+GPU, the port, how far the build got, and how it ran — and what never is: your name or account,
+your game folder, your saves, your logs. Saying no is final, including after updates. The full
+list, field by field with an example request, is on the board's privacy page, and the same page
+is linked from the second prompt.
+
+Turning it off: **Settings → Share anonymous counts and reviews with the board**. The launcher
+works exactly as before either way, and nothing about it waits on the network.
 
 ## Security
 
