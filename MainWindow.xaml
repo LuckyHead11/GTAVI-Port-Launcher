@@ -141,6 +141,16 @@
                     <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" MaxWidth="230"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center"/>
+                    <Border x:Name="installed" Style="{StaticResource RowChip}" Visibility="Collapsed"
+                            Margin="8,0,0,0" ToolTip="Installed: the card below has Launch">
+                      <TextBlock Text="INSTALLED" FontSize="9" FontWeight="Bold"
+                                 Foreground="{DynamicResource SuccessBrush}"/>
+                    </Border>
+                    <Border x:Name="missing" Style="{StaticResource RowChip}" Visibility="Collapsed"
+                            Margin="8,0,0,0" ToolTip="Not installed yet: the card below has Install">
+                      <TextBlock Text="NOT INSTALLED" FontSize="9" FontWeight="Bold"
+                                 Foreground="{DynamicResource WarnBrush}"/>
+                    </Border>
                     <Border x:Name="best" Style="{StaticResource RowChip}" Visibility="Collapsed"
                             Margin="8,0,0,0">
                       <TextBlock Text="RECOMMENDED" FontSize="9.5" FontWeight="Bold"
@@ -188,6 +198,12 @@
                            VerticalAlignment="Center" HorizontalAlignment="Center"/>
                 </Grid>
                 <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                    <Setter TargetName="installed" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding IsInstalled}" Value="False">
+                    <Setter TargetName="missing" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
                   <DataTrigger Binding="{Binding IsBest}" Value="True">
                     <Setter TargetName="best" Property="Visibility" Value="Visible"/>
                   </DataTrigger>

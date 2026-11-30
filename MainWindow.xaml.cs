@@ -3241,7 +3241,10 @@ public sealed class PortRow : INotifyPropertyChanged
     public string VersionDetail { get; private set; } = "";
 
     /// <summary>Version in words for the table, so a fresh port does not look blank.</summary>
-    public string VersionText => string.IsNullOrWhiteSpace(VersionShort) ? "Not installed" : VersionShort;
+    public string VersionText => IsInstalled ? VersionShort : "";
+
+    /// <summary>The row's own state, shown as a word in the table so it is not just a dot colour.</summary>
+    public bool IsInstalled => _phase is "Ready" or "Running" or "Stopped";
 
     /// <summary>Just the tag or commit, for the table column.</summary>
     public string VersionShort
@@ -3312,13 +3315,11 @@ public sealed class PortRow : INotifyPropertyChanged
     {
         get
         {
-            var installed = _phase is "Ready" or "Running" or "Stopped";
-
             return _updateState switch
             {
-                UpdateState.Available when installed => (Brush)Application.Current.FindResource("WarnBrush"),
+                UpdateState.Available when IsInstalled => (Brush)Application.Current.FindResource("WarnBrush"),
                 UpdateState.Checking => (Brush)Application.Current.FindResource("MutedBrush"),
-                _ => (Brush)Application.Current.FindResource(installed ? "SuccessBrush" : "DangerBrush")
+                _ => (Brush)Application.Current.FindResource(IsInstalled ? "SuccessBrush" : "DangerBrush")
             };
         }
     }
@@ -3327,13 +3328,11 @@ public sealed class PortRow : INotifyPropertyChanged
     {
         get
         {
-            var installed = _phase is "Ready" or "Running" or "Stopped";
-
             return _updateState switch
             {
-                UpdateState.Available when installed => "Update available",
+                UpdateState.Available when IsInstalled => "Update available",
                 UpdateState.Checking => "Checking for updates",
-                _ => installed ? "Installed" : "Not installed"
+                _ => IsInstalled ? "Installed" : "Not installed"
             };
         }
     }
@@ -3391,6 +3390,8 @@ public sealed class PortRow : INotifyPropertyChanged
     public void SetPhase(string phase)
     {
         _phase = phase;
+        OnPropertyChanged(nameof(IsInstalled));
+        OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(DotBrush));
         OnPropertyChanged(nameof(DotTip));
     }
@@ -3408,6 +3409,8 @@ public sealed class PortRow : INotifyPropertyChanged
     public void Update(PortState state, Effort effort)
     {
         _phase = state.Phase;
+        OnPropertyChanged(nameof(IsInstalled));
+        OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(DotBrush));
         OnPropertyChanged(nameof(DotTip));
     }
