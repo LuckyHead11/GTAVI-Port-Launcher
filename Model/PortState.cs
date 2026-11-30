@@ -53,6 +53,18 @@ public sealed class Settings
     /// <summary>The one-time "leave a star" question was asked, either way.</summary>
     public bool StarAsked { get; set; }
 
+    /// <summary>Share anonymous counts and reviews with the public board. Null means nobody has asked yet.</summary>
+    public bool? ShareData { get; set; }
+
+    /// <summary>The launcher version that last showed the question, so it is asked once per update.</summary>
+    public string? ShareAskedVersion { get; set; }
+
+    /// <summary>The random id this install is counted by. Not derived from anything.</summary>
+    public string? InstallId { get; set; }
+
+    /// <summary>Where the board answers. Empty means the real one; a test build points it elsewhere.</summary>
+    public string? BoardUrl { get; set; }
+
     /// <summary>Height of the port list in pixels; 0 keeps the default. The grip between the two writes it.</summary>
     public double TableHeight { get; set; }
 

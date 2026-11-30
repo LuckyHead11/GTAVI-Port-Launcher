@@ -124,6 +124,27 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
         }
 
+        // Last in the start sequence: the one question about sharing anonymous counts. It is asked
+        // once per version while nobody has answered, and a no is final.
+        if (settings.ShareData is null &&
+            !string.Equals(settings.ShareAskedVersion, BoardClient.Version, StringComparison.Ordinal))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var consent = new ConsentWindow(settings);
+            consent.ShowDialog();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+
+            if (consent.Share is { } answer)
+            {
+                settings.ShareData = answer;
+                if (answer) BoardClient.InstallId(settings);
+            }
+            settings.ShareAskedVersion = BoardClient.Version;
+            PortStore.SaveSettings(settings);
+        }
+
+        if (settings.ShareData == true) BoardClient.Start(settings);
+
         var window = new MainWindow();
         MainWindow = window;
         window.Show();

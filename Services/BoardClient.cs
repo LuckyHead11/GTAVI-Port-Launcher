@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using ViceLauncher.Model;
+
+namespace ViceLauncher.Services;
+
+/// <summary>
+/// The board: a heartbeat now and then while sharing is on, and a review when someone asks for one.
+/// Nothing here blocks the launcher or raises a dialog. A board that is down is a board that is
+/// down, and the launcher carries on as if it had never heard of it.
+/// </summary>
+public static class BoardClient
+{
+    public const string DefaultUrl = "https://vice.kirbybirdies.com";
+
+    /// <summary>Idle heartbeats are five minutes apart; while a port runs, one a minute.</summary>
+    private static readonly TimeSpan Idle = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Playing = TimeSpan.FromSeconds(60);
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly object Gate = new();
+
+    private static Timer? _timer;
+    private static Settings? _settings;
+    private static DateTime _sent = DateTime.MinValue;
+    private static string? _portId;
+    private static string? _portName;
+    private static string? _portGpu;
+
+    public static string Version =>
+        (typeof(BoardClient).Assembly.GetName().Version ?? new Version(1, 2, 0)).ToString(3);
+
+    public static string BaseUrl(Settings s) =>
+        string.IsNullOrWhiteSpace(s.BoardUrl) ? DefaultUrl : s.BoardUrl!.TrimEnd('/');
+
+    /// <summary>The random id this install is counted by. Made once, never derived from the machine.</summary>
+    public static string InstallId(Settings s)
+    {
+        if (!string.IsNullOrWhiteSpace(s.InstallId)) return s.InstallId!;
+        s.InstallId = Guid.NewGuid().ToString();
+        PortStore.SaveSettings(s);
+        return s.InstallId!;
+    }
+
+    public static void Start(Settings s)
+    {
+        lock (Gate)
+        {
+            _settings = s;
+            if (_timer is not null) return;
+            _timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(15));
+        }
+    }
+
+    /// <summary>Names the port that is running, or clears it when it stops.</summary>
+    public static void SetPlaying(string? id, string? name, string? gpu)
+    {
+        lock (Gate)
+        {
+            _portId = id;
+            _portName = name;
+            _portGpu = gpu;
+        }
+    }
+
+    private static async void Tick()
+    {
+        try
+        {
+            Settings? s;
+            string? port, name, gpu;
+            lock (Gate)
+            {
+                s = _settings;
+                port = _portId;
+                name = _portName;
+                gpu = _portGpu;
+            }
+
+            if (s is null || s.ShareData != true) return;
+
+            var wait = port is null ? Idle : Playing;
+            if (DateTime.UtcNow - _sent < wait) return;
+            _sent = DateTime.UtcNow;
+
+            await SendAsync(s, port, name, gpu, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("board", "heartbeat failed: " + ex.Message);
+        }
+    }
+
+    private static async Task SendAsync(Settings s, string? port, string? name, string? gpu, CancellationToken ct)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["install"] = InstallId(s),
+            ["version"] = Version,
+            ["os"] = "windows"
+        };
+        if (!string.IsNullOrWhiteSpace(port))
+        {
+            body["port"] = port;
+            body["name"] = name;
+            body["gpu"] = gpu;
+        }
+
+        using var content = new StringContent(JsonSerializer.Serialize(body, Json), Encoding.UTF8, "application/json");
+        using var res = await Http.PostAsync(BaseUrl(s) + "/api/heartbeat", content, ct);
+        if (!res.IsSuccessStatusCode)
+            DebugLog.Write("board", $"heartbeat answered {(int)res.StatusCode}");
+    }
+
+    public sealed record ReviewRequest(
+        string Port, string? Name, string? Gpu, int Verdict, int? Fps, string? Resolution,
+        string[] Issues, string? Build);
+
+    public sealed record ReviewAnswer(bool Ok, string Message, DateTime? NextAllowed);
+
+    /// <summary>Sends one review. The answer is meant for the window that asked, so it says what happened.</summary>
+    public static async Task<ReviewAnswer> ReviewAsync(Settings s, ReviewRequest request, CancellationToken ct = default)
+    {
+        var rig = SystemInfo.Detect(s.GpuAdapter);
+        var body = new Dictionary<string, object?>
+        {
+            ["install"] = InstallId(s),
+            ["port"] = request.Port,
+            ["verdict"] = request.Verdict,
+            ["fps"] = request.Fps,
+            ["resolution"] = request.Resolution,
+            ["issues"] = string.Join(",", request.Issues),
+            ["cpu"] = rig.Cpu,
+            ["ram_gb"] = rig.RamGb,
+            ["gpu"] = rig.GpuName,
+            ["os"] = "windows",
+            ["version"] = Version,
+            ["build"] = request.Build
+        };
+
+        try
+        {
+            using var content = new StringContent(JsonSerializer.Serialize(body, Json), Encoding.UTF8, "application/json");
+            using var res = await Http.PostAsync(BaseUrl(s) + "/api/review", content, ct);
+            var text = await res.Content.ReadAsStringAsync(ct);
+            var next = NextAllowed(text);
+
+            if (res.IsSuccessStatusCode) return new ReviewAnswer(true, "Sent. It is on the board.", next);
+            if ((int)res.StatusCode == 409)
+                return new ReviewAnswer(false,
+                    next is { } when2
+                        ? $"This port was already reviewed today. The next one opens {when2.ToLocalTime():ddd HH:mm}."
+                        : "This port was already reviewed today.", next);
+            if ((int)res.StatusCode == 422)
+                return new ReviewAnswer(false, "The board has not seen this port yet. Run it once, then try again.", null);
+
+            DebugLog.Write("board", $"review answered {(int)res.StatusCode}: {text}");
+            return new ReviewAnswer(false, $"The board refused the review ({(int)res.StatusCode}).", null);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("board", "review failed: " + ex.Message);
+            return new ReviewAnswer(false, "The board could not be reached, so nothing was sent.", null);
+        }
+    }
+
+    private static DateTime? NextAllowed(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.TryGetProperty("next_allowed", out var value) && value.TryGetInt64(out var epoch))
+                return DateTimeOffset.FromUnixTimeSeconds(epoch).UtcDateTime;
+        }
+        catch (JsonException) { }
+        return null;
+    }
+}

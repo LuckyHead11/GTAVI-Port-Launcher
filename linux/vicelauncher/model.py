@@ -113,6 +113,12 @@ class Settings(JsonModel):
     hails_sources: bool = True            # also list vi.hails.app's top ports, marked untested
     table_height: int = 0                 # port list height in pixels; 0 keeps the default
 
+    # --- 1.2 settings: the public board (the Windows build writes the same names)
+    share_data: Optional[bool] = None     # None = never asked, True = sharing, False = refused
+    share_asked_version: Optional[str] = None   # the version that last asked, so it asks once per update
+    install_id: Optional[str] = None      # the random id this install is counted by
+    board_url: Optional[str] = None       # empty means the real board; a test build points elsewhere
+
     # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
     proton_version: str = "auto"          # "auto" or an absolute Proton directory
     proton_use_slr: bool = True           # run inside the Steam Linux Runtime container

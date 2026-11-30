@@ -9,8 +9,8 @@ import traceback
 
 from gi.repository import Gio, GLib, Gtk
 
-from .. import APP_ID
-from ..services import debug_log, paths, port_store
+from .. import APP_ID, VERSION
+from ..services import board, debug_log, paths, port_store
 from . import theme
 
 
@@ -62,6 +62,23 @@ class ViceLauncherApp(Gtk.Application):
                 from .smoke import run_smoke
                 run_smoke(self, self.main_window, int(smoke))
 
+        def ask_then_main():
+            # Last in the start sequence: the one question about sharing anonymous counts. It is
+            # asked once per version while nobody has answered, and a no is final.
+            s = port_store.load_settings()
+            if smoke:
+                if s.share_data is True:
+                    board.start(s)
+                show_main()
+                return
+            if s.share_data is None and (s.share_asked_version or "") != VERSION:
+                from .consent_dialog import ConsentDialog
+                ConsentDialog(self, s, on_done=show_main).present()
+                return
+            if s.share_data is True:
+                board.start(s)
+            show_main()
+
         def after_notice():
             s = port_store.load_settings()
             if not s.seen_hardlink_notice:
@@ -69,7 +86,7 @@ class ViceLauncherApp(Gtk.Application):
                 port_store.save_settings(s)
             if not (s.game_folder or "").strip():
                 from .first_run_window import FirstRunWindow
-                win = FirstRunWindow(self, s, lambda _finished: show_main())
+                win = FirstRunWindow(self, s, lambda _finished: ask_then_main())
                 win.present()
                 if smoke:
                     shots = os.environ.get("VICELAUNCHER_SMOKE_SNAPSHOTS")
@@ -85,7 +102,7 @@ class ViceLauncherApp(Gtk.Application):
                         return False
                     GLib.timeout_add(1500, shoot_and_close)
                 return
-            show_main()
+            ask_then_main()
 
         if not settings.seen_hardlink_notice:
             from .notice_window import NoticeWindow

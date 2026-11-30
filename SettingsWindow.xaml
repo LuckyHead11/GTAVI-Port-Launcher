@@ -102,6 +102,12 @@
                   Content="Check when the launcher starts" Margin="0,0,0,8"
                   Checked="StartCheck_Changed" Unchecked="StartCheck_Changed"/>
 
+        <CheckBox x:Name="ShareCheck" Style="{StaticResource Check}"
+                  Content="Share anonymous counts and reviews with the board" Margin="0,0,0,4"
+                  Checked="ShareCheck_Changed" Unchecked="ShareCheck_Changed"/>
+        <TextBlock Style="{StaticResource Meta}" Margin="24,0,0,10"
+                   Text="CPU, RAM and GPU, the port, and how it ran. No name, no account, no address. Details on the board's privacy page."/>
+
         <CheckBox x:Name="AutoPorts" Style="{StaticResource Check}"
                   Content="Update installed ports automatically" Margin="0,0,0,8"
                   Checked="AutoPorts_Changed" Unchecked="AutoPorts_Changed"/>

@@ -47,6 +47,7 @@ public partial class SettingsWindow : Window
 
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
+        ShareCheck.IsChecked = settings.ShareData == true;
         HailsCheck.IsChecked = settings.HailsSources;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
         AutoApp.IsChecked = settings.AutoUpdateApp;
@@ -278,6 +279,18 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         _settings.CheckOnStart = StartCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+    }
+
+    private void ShareCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.ShareData = ShareCheck.IsChecked == true;
+        if (_settings.ShareData == true)
+        {
+            BoardClient.InstallId(_settings);
+            BoardClient.Start(_settings);
+        }
         PortStore.SaveSettings(_settings);
     }
 

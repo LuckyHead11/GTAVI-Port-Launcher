@@ -154,6 +154,10 @@ class SettingsWindow(Gtk.Window):
                 save()
             return cb
         content.append(check("Check when the launcher starts", settings.check_on_start, flag("check_on_start")))
+        content.append(margins(check("Share anonymous counts and reviews with the board",
+                                     settings.share_data is True, self._share_changed), top=8))
+        note("CPU, RAM and GPU, the port, and how it ran. No name, no account, no address — the board's "
+             "privacy page lists every field.")
         content.append(margins(check("Update installed ports automatically", settings.auto_update_ports,
                                      flag("auto_update_ports")), top=8))
         content.append(margins(check("Tell me about ViceLauncher updates automatically", settings.auto_update_app,
@@ -384,6 +388,15 @@ class SettingsWindow(Gtk.Window):
     def _update_last_check(self) -> None:
         last = parse_utc(self.settings.last_check_utc)
         self.last_check.set_text("never checked" if last is None else "last checked " + ago(last))
+
+    def _share_changed(self, active: bool) -> None:
+        """The Settings switch: on starts sharing at once, off stops it at the next tick."""
+        from ..services import board
+        self.settings.share_data = bool(active)
+        if active:
+            board.install_id(self.settings)
+            board.start(self.settings)
+        port_store.save_settings(self.settings)
 
     def _check_now(self) -> None:
         if self.check_now is None:

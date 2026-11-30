@@ -1,0 +1,149 @@
+"""The public board: a heartbeat now and then, and a review when someone asks for one.
+
+Nothing here may take the launcher down: every failure is one line in the debug log and the
+next tick tries again. A board that is down is a board that is down.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from typing import Optional, Tuple
+
+from .. import VERSION
+from . import debug_log, port_store, system_info
+
+DEFAULT_URL = "https://vice.kirbybirdies.com"
+IDLE_SECONDS = 300      # five minutes while the launcher just sits there
+PLAYING_SECONDS = 60    # a minute while a port runs
+
+_lock = threading.Lock()
+_settings = None
+_playing: Optional[Tuple[str, Optional[str], Optional[str]]] = None
+_sent = 0.0
+_thread: Optional[threading.Thread] = None
+
+
+def base_url(settings) -> str:
+    return (getattr(settings, "board_url", None) or DEFAULT_URL).rstrip("/")
+
+
+def install_id(settings) -> str:
+    """The random id this install is counted by. Made once, never derived from the machine."""
+    if not getattr(settings, "install_id", None):
+        settings.install_id = str(uuid.uuid4())
+        port_store.save_settings(settings)
+    return settings.install_id
+
+
+def start(settings) -> None:
+    global _settings, _thread
+    with _lock:
+        _settings = settings
+        if _thread is not None:
+            return
+        _thread = threading.Thread(target=_loop, name="board", daemon=True)
+        _thread.start()
+
+
+def set_playing(port_id: Optional[str], name: Optional[str] = None,
+                gpu: Optional[str] = None) -> None:
+    global _playing
+    with _lock:
+        _playing = (port_id, name, gpu) if port_id else None
+
+
+def _loop() -> None:
+    while True:
+        try:
+            _tick()
+        except Exception as ex:  # noqa: BLE001 - the board must never take the launcher down
+            debug_log.write("board", f"heartbeat failed: {ex}")
+        time.sleep(15)
+
+
+def _tick() -> None:
+    global _sent
+    with _lock:
+        settings, playing = _settings, _playing
+    if settings is None or getattr(settings, "share_data", None) is not True:
+        return
+    wait = IDLE_SECONDS if playing is None else PLAYING_SECONDS
+    if time.time() - _sent < wait:
+        return
+    _sent = time.time()
+
+    body = {"install": install_id(settings), "version": VERSION, "os": "linux"}
+    if playing:
+        body.update({"port": playing[0], "name": playing[1], "gpu": playing[2]})
+
+    status, _answer = _post(base_url(settings) + "/api/heartbeat", body)
+    if status >= 300:
+        debug_log.write("board", f"heartbeat answered {status}")
+
+
+def review(settings, port: str, verdict: int, fps: Optional[int],
+           resolution: Optional[str], issues, build: Optional[str]) -> Tuple[bool, str]:
+    """One review. The answer is meant for the window that asked, so it says what happened."""
+    rig = system_info.detect()
+    body = {
+        "install": install_id(settings),
+        "port": port,
+        "verdict": verdict,
+        "fps": fps,
+        "resolution": resolution,
+        "issues": ",".join(issues or []),
+        "cpu": rig.cpu,
+        "ram_gb": rig.ram_gb,
+        "gpu": rig.gpu_name,
+        "os": "linux",
+        "version": VERSION,
+        "build": build,
+    }
+    try:
+        status, answer = _post(base_url(settings) + "/api/review", body)
+    except RuntimeError as ex:
+        debug_log.write("board", f"review failed: {ex}")
+        return False, "The board could not be reached, so nothing was sent."
+
+    if 200 <= status < 300:
+        return True, "Sent. It is on the board."
+    if status == 409:
+        return False, "This port was already reviewed today. Tomorrow it opens again."
+    if status == 422:
+        return False, "The board has not seen this port yet. Run it once, then try again."
+    debug_log.write("board", f"review answered {status}: {answer}")
+    return False, f"The board refused the review ({status})."
+
+
+def _post(url: str, body: dict, timeout: float = 15) -> Tuple[int, dict]:
+    data = json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=data, method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": f"ViceLauncher/{VERSION} (Linux; +desktop launcher)",
+        })
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as res:
+            return res.status, _json(res.read())
+    except urllib.error.HTTPError as ex:
+        try:
+            raw = ex.read()
+        except Exception:  # noqa: BLE001
+            raw = b""
+        return ex.code, _json(raw)
+    except (urllib.error.URLError, OSError) as ex:
+        raise RuntimeError(str(ex)) from ex
+
+
+def _json(raw: bytes) -> dict:
+    try:
+        got = json.loads(raw.decode("utf-8"))
+        return got if isinstance(got, dict) else {}
+    except (ValueError, UnicodeDecodeError):
+        return {}

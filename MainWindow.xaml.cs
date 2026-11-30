@@ -922,6 +922,20 @@ public partial class MainWindow : Window
         repo.Click += (_, _) => OpenPath("https://github.com/" + (_effort?.Repo ?? ""));
         row.Children.Add(repo);
 
+        // Only when sharing is on: a review is a public post, and it is one per port per day.
+        if (_settings.ShareData == true && PortStore.PortExists(_settings, _effort!.Id))
+        {
+            var rate = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "How did it run?",
+                ToolTip = "Post a public review of this port: a verdict, and the machine it ran on.",
+                Margin = new Thickness(4, 0, 0, 0)
+            };
+            rate.Click += (_, _) => OpenReview();
+            row.Children.Add(rate);
+        }
+
         _logToggle = new Button
         {
             Style = (Style)FindResource("Ghost"),
@@ -3340,6 +3354,28 @@ public partial class MainWindow : Window
         foreach (var row in _rows)
             if (string.Equals(row.Effort.Id, id, StringComparison.OrdinalIgnoreCase))
                 row.SetRunning(running);
+
+        // The board is told which port is open, so its "playing" count means something.
+        if (!running)
+        {
+            BoardClient.SetPlaying(null, null, null);
+            return;
+        }
+
+        foreach (var row in _rows)
+        {
+            if (!string.Equals(row.Effort.Id, id, StringComparison.OrdinalIgnoreCase)) continue;
+            BoardClient.SetPlaying(row.Effort.Id, row.Effort.Name, string.Join("/", row.Effort.Gpu));
+            break;
+        }
+    }
+
+    /// <summary>One review window for the port on the card, tagged with the build it is installed at.</summary>
+    private void OpenReview()
+    {
+        if (_effort is null) return;
+        var state = PortStore.LoadState(_settings, _effort.Id);
+        new ReviewWindow(_settings, _effort, state.InstalledRef) { Owner = this }.ShowDialog();
     }
 
     /// <summary>Re-works the fit score after the chosen graphics card changed.</summary>

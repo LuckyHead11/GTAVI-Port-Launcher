@@ -1,0 +1,458 @@
+"""ViceLauncher board: the numbers behind the public site.
+
+Standard library only, one SQLite file, one process. It answers four things:
+a heartbeat, the board, one review, and the reviews of one port.
+
+Nothing here stores or logs an address, a name, a path or a log line: the only
+identifier is the random install id the launcher makes for itself.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
+ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
+PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
+VERSION = "1.2.0"
+
+ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
+PLAYING_WINDOW = 5 * 60      # and named a port in the last five
+BOARD_CACHE_SECONDS = 15
+MAX_BODY = 8 * 1024
+
+ISSUES = {"crash", "stutter", "colours", "audio", "controller", "loading", "camera", "other"}
+OSES = {"windows", "linux"}
+
+# The page lives on GitHub Pages; localhost is for working on it.
+PAGES_ORIGIN = "https://luckyhead11.github.io"
+LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS install (
+  id            TEXT PRIMARY KEY,
+  created_at    INTEGER NOT NULL,
+  last_seen     INTEGER NOT NULL,
+  os            TEXT NOT NULL,
+  app_version   TEXT NOT NULL,
+  playing_port  TEXT,
+  playing_since INTEGER
+);
+CREATE INDEX IF NOT EXISTS install_seen ON install(last_seen);
+
+CREATE TABLE IF NOT EXISTS port (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  gpu        TEXT NOT NULL DEFAULT '',
+  first_seen INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS review (
+  id          INTEGER PRIMARY KEY,
+  install_id  TEXT NOT NULL,
+  port        TEXT NOT NULL,
+  day         TEXT NOT NULL,
+  verdict     INTEGER NOT NULL,
+  fps         INTEGER,
+  resolution  TEXT,
+  issues      TEXT NOT NULL DEFAULT '',
+  cpu         TEXT NOT NULL,
+  ram_gb      INTEGER NOT NULL,
+  gpu         TEXT NOT NULL,
+  os          TEXT NOT NULL,
+  app_version TEXT NOT NULL,
+  build       TEXT,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (install_id, port, day)
+);
+CREATE INDEX IF NOT EXISTS review_port ON review(port, created_at DESC);
+"""
+
+
+class Bad(Exception):
+    """A request the server refuses, with the status and message the client gets."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+# ---------------------------------------------------------------- storage
+
+def connect(path: str | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(path or DB_PATH, timeout=5)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    return conn
+
+
+def init_db(path: str) -> None:
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with connect(path) as conn:
+        conn.executescript(SCHEMA)
+
+
+# ---------------------------------------------------------------- validation
+
+def text(value, limit: int, field: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise Bad(400, f"{field} must be a string")
+    cleaned = "".join(ch for ch in value if ch.isprintable()).strip()
+    return cleaned[:limit]
+
+
+def ident(value, field: str, limit: int = 64) -> str:
+    got = text(value, limit, field)
+    if not re.fullmatch(r"[A-Za-z0-9._-]{6,%d}" % limit, got):
+        raise Bad(400, f"{field} is not a valid id")
+    return got
+
+
+def number(value, field: str, low: int, high: int) -> int:
+    try:
+        got = int(value)
+    except (TypeError, ValueError):
+        raise Bad(400, f"{field} must be a number") from None
+    if not low <= got <= high:
+        raise Bad(400, f"{field} must be between {low} and {high}")
+    return got
+
+
+def day_of(epoch: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(epoch))
+
+
+_prune_lock = threading.Lock()
+_last_prune = 0
+PRUNE_AFTER = 90 * 86400  # installs not seen for 90 days are dropped, as the privacy page says
+
+
+def prune(conn: sqlite3.Connection, now: int) -> None:
+    """Forget installs nobody has seen in a while. At most once an hour."""
+    global _last_prune
+    with _prune_lock:
+        if now - _last_prune < 3600:
+            return
+        _last_prune = now
+    conn.execute("DELETE FROM install WHERE last_seen < ?", (now - PRUNE_AFTER,))
+    conn.commit()
+
+
+def next_day_epoch(epoch: int) -> int:
+    return (epoch // 86400 + 1) * 86400
+
+
+# ---------------------------------------------------------------- operations
+
+def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
+    install = ident(body.get("install"), "install")
+    os_name = text(body.get("os"), 12, "os").lower()
+    if os_name not in OSES:
+        raise Bad(400, "os must be windows or linux")
+    version = text(body.get("version"), 20, "version")
+
+    port = body.get("port")
+    port_id = ident(port, "port") if port else None
+    playing_since = now if port_id else None
+
+    if port_id:
+        # First name and family win, so a stranger cannot rename someone's port.
+        conn.execute(
+            "INSERT OR IGNORE INTO port (id, name, gpu, first_seen) VALUES (?, ?, ?, ?)",
+            (port_id, text(body.get("name"), 80, "name") or port_id,
+             text(body.get("gpu"), 16, "gpu"), now),
+        )
+
+    row = conn.execute("SELECT playing_port FROM install WHERE id = ?", (install,)).fetchone()
+    if row is None:
+        conn.execute(
+            "INSERT INTO install (id, created_at, last_seen, os, app_version, playing_port, playing_since)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (install, now, now, os_name, version, port_id, playing_since),
+        )
+    else:
+        keep_since = playing_since
+        if port_id and row["playing_port"] == port_id:
+            keep_since = conn.execute(
+                "SELECT playing_since FROM install WHERE id = ?", (install,)
+            ).fetchone()[0]
+        conn.execute(
+            "UPDATE install SET last_seen = ?, os = ?, app_version = ?,"
+            " playing_port = ?, playing_since = ? WHERE id = ?",
+            (now, os_name, version, port_id, keep_since, install),
+        )
+    conn.commit()
+    prune(conn, now)
+
+
+def board(conn: sqlite3.Connection, now: int) -> dict:
+    online_since = now - ONLINE_WINDOW
+    playing_since = now - PLAYING_WINDOW
+
+    online = conn.execute(
+        "SELECT count(*) FROM install WHERE last_seen >= ?", (online_since,)
+    ).fetchone()[0]
+    installs = conn.execute("SELECT count(*) FROM install").fetchone()[0]
+    playing = conn.execute(
+        "SELECT count(*) FROM install WHERE last_seen >= ? AND playing_port IS NOT NULL",
+        (playing_since,),
+    ).fetchone()[0]
+
+    rows = conn.execute(
+        """
+        SELECT p.id, p.name, p.gpu,
+               (SELECT count(*) FROM install i
+                 WHERE i.playing_port = p.id AND i.last_seen >= :playing) AS playing,
+               (SELECT count(*) FROM install i
+                 WHERE i.playing_port = p.id AND i.last_seen >= :online) AS online,
+               (SELECT count(*) FROM review r WHERE r.port = p.id) AS reviews,
+               (SELECT avg(r.verdict) FROM review r WHERE r.port = p.id) AS verdict
+          FROM port p
+        """,
+        {"playing": playing_since, "online": online_since},
+    ).fetchall()
+
+    issues: dict[str, dict[str, int]] = {}
+    for row in conn.execute("SELECT port, issues FROM review WHERE issues <> ''"):
+        tally = issues.setdefault(row["port"], {})
+        for name in row["issues"].split(","):
+            if name:
+                tally[name] = tally.get(name, 0) + 1
+
+    ports = [
+        {
+            "id": row["id"],
+            "name": row["name"],
+            "gpu": row["gpu"],
+            "online": row["online"],
+            "playing": row["playing"],
+            "reviews": row["reviews"],
+            "verdict": round(row["verdict"], 1) if row["verdict"] is not None else None,
+            "issues": issues.get(row["id"], {}),
+        }
+        for row in rows
+    ]
+    ports.sort(key=lambda p: (-p["playing"], -p["online"], -(p["reviews"]), p["name"].lower()))
+
+    return {
+        "generated_at": now,
+        "online": online,
+        "installs": installs,
+        "playing": playing,
+        "ports": ports,
+    }
+
+
+def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
+    install = ident(body.get("install"), "install")
+    port = ident(body.get("port"), "port")
+
+    seen = conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone()
+    if seen is None:
+        raise Bad(422, "the board has not seen this install yet")
+    known = conn.execute("SELECT 1 FROM port WHERE id = ?", (port,)).fetchone()
+    if known is None:
+        raise Bad(422, "the board has not seen this port yet")
+
+    verdict = number(body.get("verdict"), "verdict", 1, 5)
+    fps = body.get("fps")
+    fps = number(fps, "fps", 1, 2000) if fps not in (None, "") else None
+    resolution = text(body.get("resolution"), 20, "resolution") or None
+    issues = sorted({
+        name for name in text(body.get("issues"), 200, "issues").split(",")
+        if name in ISSUES
+    })
+
+    day = day_of(now)
+    row = {
+        "install": install, "port": port, "day": day, "verdict": verdict,
+        "fps": fps, "resolution": resolution, "issues": ",".join(issues),
+        "cpu": text(body.get("cpu"), 120, "cpu") or "Unknown CPU",
+        "ram_gb": number(body.get("ram_gb") or 0, "ram_gb", 0, 4096),
+        "gpu": text(body.get("gpu"), 120, "gpu") or "Unknown GPU",
+        "os": text(body.get("os"), 12, "os").lower(),
+        "app_version": text(body.get("version"), 20, "version"),
+        "build": text(body.get("build"), 60, "build") or None,
+        "created_at": now,
+    }
+    if row["os"] not in OSES:
+        raise Bad(400, "os must be windows or linux")
+
+    try:
+        conn.execute(
+            "INSERT INTO review (install_id, port, day, verdict, fps, resolution, issues,"
+            " cpu, ram_gb, gpu, os, app_version, build, created_at)"
+            " VALUES (:install, :port, :day, :verdict, :fps, :resolution, :issues,"
+            " :cpu, :ram_gb, :gpu, :os, :app_version, :build, :created_at)",
+            row,
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        raise Bad(409, "this port was already reviewed today") from None
+    return {"next_allowed": next_day_epoch(now)}
+
+
+def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
+    rows = conn.execute(
+        "SELECT port, verdict, fps, resolution, issues, cpu, ram_gb, gpu, os,"
+        " app_version, build, created_at FROM review WHERE port = ?"
+        " ORDER BY created_at DESC LIMIT ?",
+        (port, limit),
+    ).fetchall()
+    return {
+        "port": port,
+        "reviews": [
+            {
+                "verdict": row["verdict"],
+                "fps": row["fps"],
+                "resolution": row["resolution"],
+                "issues": [name for name in row["issues"].split(",") if name],
+                "cpu": row["cpu"],
+                "ram_gb": row["ram_gb"],
+                "gpu": row["gpu"],
+                "os": row["os"],
+                "version": row["app_version"],
+                "build": row["build"],
+                "at": row["created_at"],
+            }
+            for row in rows
+        ],
+    }
+
+
+# ---------------------------------------------------------------- http
+
+_cache_lock = threading.Lock()
+_cache: dict[str, object] = {"at": 0, "body": None}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "viceboard"
+    protocol_version = "HTTP/1.1"
+
+    # No access log, and therefore no addresses on disk.
+    def log_message(self, fmt, *args):
+        return
+
+    def log_error(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ"), fmt % args))
+
+    def origin(self) -> str | None:
+        got = self.headers.get("Origin", "")
+        if got == PAGES_ORIGIN or LOCAL_ORIGIN.match(got):
+            return got
+        return None
+
+    def send(self, status: int, body: dict | None = None, extra: dict | None = None):
+        payload = b"" if body is None else json.dumps(body, separators=(",", ":")).encode()
+        self.send_response(status)
+        if body is not None:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        allowed = self.origin()
+        if allowed:
+            self.send_header("Access-Control-Allow-Origin", allowed)
+            self.send_header("Vary", "Origin")
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        if payload:
+            self.wfile.write(payload)
+
+    def body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return {}
+        if length > MAX_BODY:
+            raise Bad(413, "body too large")
+        raw = self.rfile.read(length)
+        try:
+            got = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise Bad(400, "body must be JSON") from None
+        if not isinstance(got, dict):
+            raise Bad(400, "body must be a JSON object")
+        return got
+
+    def do_OPTIONS(self):
+        self.send(204, None, {
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Max-Age": "86400",
+        })
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        try:
+            with connect() as conn:
+                if url.path == "/api/health":
+                    return self.send(200, {"ok": True, "version": VERSION})
+                if url.path == "/api/board":
+                    return self.send(200, self.board_cached(conn))
+                if url.path == "/api/reviews":
+                    port = ident((parse_qs(url.query).get("port") or [""])[0], "port")
+                    return self.send(200, reviews(conn, port))
+            self.send(404, {"error": "no such endpoint"})
+        except Bad as bad:
+            self.send(bad.status, {"error": bad.message})
+        except Exception as ex:  # a bug must not take the board down
+            self.log_error("GET %s failed: %r", url.path, ex)
+            self.send(500, {"error": "internal error"})
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        try:
+            body = self.body()
+            with connect() as conn:
+                now = int(time.time())
+                if url.path == "/api/heartbeat":
+                    heartbeat(conn, body, now)
+                    return self.send(204)
+                if url.path == "/api/review":
+                    answer = review(conn, body, now)
+                    return self.send(201, answer)
+            self.send(404, {"error": "no such endpoint"})
+        except Bad as bad:
+            self.send(bad.status, {"error": bad.message})
+        except Exception as ex:
+            self.log_error("POST %s failed: %r", url.path, ex)
+            self.send(500, {"error": "internal error"})
+
+    def board_cached(self, conn: sqlite3.Connection) -> dict:
+        now = int(time.time())
+        with _cache_lock:
+            if _cache["body"] is not None and now - int(_cache["at"]) < BOARD_CACHE_SECONDS:
+                return _cache["body"]  # type: ignore[return-value]
+        body = board(conn, now)
+        with _cache_lock:
+            _cache["at"] = now
+            _cache["body"] = body
+        return body
+
+
+def serve(db_path: str = DB_PATH, addr: str = ADDR, port: int = PORT) -> None:
+    init_db(db_path)
+    os.environ["VICEBOARD_DB"] = db_path
+    server = ThreadingHTTPServer((addr, port), Handler)
+    server.daemon_threads = True
+    sys.stderr.write(f"viceboard {VERSION} on {addr}:{port}, database {db_path}\n")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    serve(*(sys.argv[1:] or []))

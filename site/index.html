@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ViceLauncher board — how the ports are running</title>
+<meta name="description" content="Live counts of people running ViceLauncher's ports, and what they reported about how each one ran on their hardware.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="wordmark" href="index.html"><span class="mark"></span>ViceLauncher</a>
+    <nav>
+      <a href="index.html" aria-current="page">Board</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="download.html">Download</a>
+      <a class="gh" href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <span class="eyebrow"><span class="dot"></span>Live</span>
+    <h1>How the ports are running.</h1>
+    <p class="lede">
+      Counts from people who chose to share them: who has the launcher open, who is inside a port
+      right now, and what each port actually did on the hardware it ran on.
+    </p>
+
+    <div class="stats">
+      <div class="stat live">
+        <div class="label">Online now</div>
+        <div class="value" id="online">—</div>
+        <div class="note" id="updated">reading the board</div>
+      </div>
+      <div class="stat">
+        <div class="label">In a port</div>
+        <div class="value" id="playing">—</div>
+        <div class="note">playing this moment</div>
+      </div>
+      <div class="stat">
+        <div class="label">Launchers seen</div>
+        <div class="value" id="installs">—</div>
+        <div class="note">ever, by this board</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <h2>Ports</h2>
+    <span class="count" id="count">reading…</span>
+    <div class="seg" role="group" aria-label="Sort ports">
+      <button data-sort="playing" aria-pressed="true">Playing</button>
+      <button data-sort="verdict" aria-pressed="false">Verdict</button>
+      <button data-sort="reviews" aria-pressed="false">Reviews</button>
+      <button data-sort="name" aria-pressed="false">Name</button>
+    </div>
+  </div>
+
+  <p class="count" id="offline" hidden>
+    The board cannot be reached right now, so the counts are missing. The rest of the page still works.
+  </p>
+
+  <div class="board">
+    <div class="row head">
+      <span>Port</span>
+      <span class="h-playing">Playing</span>
+      <span class="h-online">Online</span>
+      <span class="h-reviews">Reviews</span>
+      <span class="h-verdict">Verdict</span>
+      <span class="h-issues">Reported</span>
+    </div>
+    <div id="rows">
+      <div class="empty">Reading the board…</div>
+    </div>
+  </div>
+
+  <section class="grid2" style="margin-bottom:64px">
+    <div class="panel">
+      <h2>Where the numbers come from</h2>
+      <p style="color:#C3C9D1;font-size:13.5px;margin:0">
+        The launcher sends a short report when it opens, and while a port is running. It carries the
+        CPU, RAM and GPU of the machine, the port, and how it ran. Nothing else. People who would rather
+        not take part are never asked twice.
+      </p>
+    </div>
+    <div class="panel">
+      <h2>Never collected</h2>
+      <p style="color:#C3C9D1;font-size:13.5px;margin:0">
+        Your name or account, your game folder, your saves, your logs, and your IP address — the server
+        keeps no access log at all. What is sent is listed field by field on the
+        <a href="privacy.html" style="color:#7B5CFF">privacy page</a>.
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
+    <span class="grad"></span>
+  </div>
+</footer>
+
+<script src="assets/board.js"></script>
+</body>
+</html>

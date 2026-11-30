@@ -16,10 +16,10 @@ from gi.repository import GLib, Gtk
 
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
-from ..services import (app_updater, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner, fs_util,
-                        gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store, prefs, proton,
-                        recipe_store, reports, runners, saves, score, shaders, star, system_info, tracker_client,
-                        update_checker)
+from ..services import (app_updater, board, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner,
+                        fs_util, gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store,
+                        prefs, proton, recipe_store, reports, runners, saves, score, shaders, star, system_info,
+                        tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
@@ -803,6 +803,11 @@ class MainWindow(Gtk.ApplicationWindow):
         row.append(self.uninstall_button)
         row.append(margins(button("Repository", "ghost",
                                   lambda: open_uri(self, "https://github.com/" + (self.effort.repo or ""))), left=4))
+        # Only when sharing is on: a review is a public post, and it is one per port per day.
+        if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
+            row.append(margins(button("How did it run?", "ghost", self._open_review,
+                                      tooltip="Post a public review of this port: a verdict, and the machine it ran on."),
+                               left=4))
         self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=4)
         self.log_toggle.set_sensitive(False)
         row.append(self.log_toggle)
@@ -1242,6 +1247,15 @@ class MainWindow(Gtk.ApplicationWindow):
             self.bar.set_visible(True)
             self.bar.set_indeterminate(True)
 
+    def _open_review(self) -> None:
+        """One review window for the port on screen, tagged with the build it is installed at."""
+        if self.effort is None:
+            return
+        from .review_dialog import ReviewDialog
+        state = self.state or port_store.load_state(self.settings, self.effort.id)
+        ReviewDialog(self.get_application(), self.settings, self.effort.id, self.effort.name,
+                     state.installed_ref, lambda _ok: self.build_detail()).present()
+
     def _open_tools(self) -> None:
         if self.effort is None or self.recipe is None:
             return
@@ -1657,6 +1671,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.running = True
         self.launch_owner = effort
+        board.set_playing(effort.id, effort.name, "/".join(effort.gpu or []))
         cancel = self.run_cancel = CancelToken()
         if self.settings.minimise_on_launch:
             self.minimize()
@@ -1796,6 +1811,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _launch_finished(self, effort: Effort, state: PortState, attempt: Optional[LaunchAttempt]) -> None:
         plan_label = self.current_plan.label if self.current_plan is not None else "native"
         self.running = False
+        board.set_playing(None)
         self.launch_owner = None
         self.current_runner = None
         self.current_plan = None
