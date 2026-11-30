@@ -272,8 +272,8 @@ filled in, titled `[Suggestion]` so it lands in one place. Nothing is posted unt
 ## Support
 
 If it has done well for you, a star on the repository helps other people find it. The app asks once,
-after a run long enough to count as a real one — **Star on GitHub** in the corner is always there
-for after that.
+after a run long enough to count as a real one; **Star on GitHub** in the corner of the window stays
+there for after that.
 
 ## License
 
