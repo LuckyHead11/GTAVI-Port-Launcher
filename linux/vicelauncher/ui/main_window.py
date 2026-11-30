@@ -10,7 +10,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from gi.repository import GLib, Gtk
 
@@ -639,6 +639,7 @@ class MainWindow(Gtk.ApplicationWindow):
         return card
 
     def _build_actions(self) -> Gtk.Widget:
+        outer = box(True, 0)
         row = margins(box(False, 0), bottom=14)
         self.primary = PrimaryButton("", self._primary_clicked, big=True)
         self.primary.button.set_size_request(138, -1)
@@ -648,7 +649,9 @@ class MainWindow(Gtk.ApplicationWindow):
         row.append(self.cancel_button)
 
         # Right beside Launch: only for an installed port whose warm-up command is known.
-        self.prep_button = margins(button("Prepare shaders", "secondary", self._prepare_clicked), left=8)
+        prepared = bool(self.state is not None and self.state.shaders_prepared_at)
+        self.prep_button = margins(button("Prepare shaders again" if prepared else "Prepare shaders",
+                                          "secondary", self._prepare_clicked), left=8)
         self.prep_button.set_visible(self._can_prepare())
         row.append(self.prep_button)
 
@@ -678,7 +681,27 @@ class MainWindow(Gtk.ApplicationWindow):
         badge.set_tooltip_text("How this port runs on Linux. Change it under Options → Runtime.")
         row.append(badge)
         self._update_runtime_badge()
-        return row
+        outer.append(row)
+
+        text, css = self._shader_note()
+        if text:
+            outer.append(margins(label(text, css, wrap=True), bottom=14))
+        return outer
+
+    def _shader_note(self) -> Tuple[str, str]:
+        """(text, css class) for the shader line under the buttons, or ("", "") when not applicable."""
+        if self.state is None or not self._can_prepare():
+            return "", ""
+        st = self.state
+        if shaders.status(st) == "none":
+            return ("Shaders are not prepared for this build. The first launch compiles them as it plays; "
+                    "Prepare shaders does it in one go.", "meta")
+        when = ago(parse_utc(st.shaders_prepared_at))
+        if shaders.status(st) == "stale":
+            return (f"Shaders were prepared {when} for {st.shaders_prepared_for or 'another build'}, but "
+                    f"{st.installed_ref or 'another build'} is installed now, so they are out of date: "
+                    "prepare them again.", "warn-text")
+        return (f"Shaders prepared {when} for {st.installed_ref or 'this build'}.", "success-text")
 
     def _build_progress(self) -> Gtk.Widget:
         stack = margins(box(True, 0), bottom=10)
@@ -1052,6 +1075,14 @@ class MainWindow(Gtk.ApplicationWindow):
         if not prep.finished:
             return True
         self.prep = None
+        if prep.exit_code == 0 and self.state is not None and self.effort is not None:
+            # The caches belong to the build that was warm: record which one, so an update can
+            # say they are out of date.
+            self.state.shaders_prepared_for = self.state.installed_ref or ""
+            self.state.shaders_prepared_at = utc_iso()
+            port_store.save_state(self.settings, self.effort.id, self.state)
+            if self._is_current(self.effort):
+                self.build_detail()
         if self.prep_button is not None:
             self.prep_button.set_label("Prepare shaders")
         if self.bar is not None:

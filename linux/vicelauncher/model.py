@@ -142,6 +142,8 @@ class PortState(JsonModel):
     work_dir: Optional[str] = None
     installed_ref: Optional[str] = None
     ref_kind: str = ""
+    shaders_prepared_for: Optional[str] = None   # the installed build the warm-up was last run for
+    shaders_prepared_at: Optional[str] = None    # ISO-8601 UTC
     snapshot: list = field(default_factory=list)
     _extra: dict = field(default_factory=dict, repr=False)
 

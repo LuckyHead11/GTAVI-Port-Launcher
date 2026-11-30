@@ -732,6 +732,7 @@ public partial class MainWindow : Window
 
         // Right beside Launch: only for an installed port that documents a warm-up command.
         // There is nothing to warm before the port's own files exist.
+        System.Windows.Controls.TextBlock? shaderNote = null;
         var shaderRecipe = _recipe;
         if (shaderRecipe is not null && _state.IsReady &&
             (shaderRecipe.ShaderPrep.IsConfigured ||
@@ -740,11 +741,12 @@ public partial class MainWindow : Window
             var prep = new Button
             {
                 Style = (Style)FindResource("Secondary"),
-                Content = "Prepare shaders",
+                Content = ShaderStatus.Prepared(_state) ? "Prepare shaders again" : "Prepare shaders",
                 Margin = new Thickness(8, 0, 0, 0)
             };
             prep.Click += async (_, _) => await PrepareShadersAsync(prep);
             row.Children.Add(prep);
+            shaderNote = ShaderNote();
         }
 
         var open = new Button
@@ -835,7 +837,52 @@ public partial class MainWindow : Window
             row.Children.Add(edit);
         }
 
-        return row;
+        if (shaderNote is null) return row;
+
+        // The note sits under the buttons, in the card's own column, so it is read with the build.
+        row.Margin = new Thickness(0);
+        var stack = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+        stack.Children.Add(row);
+        stack.Children.Add(shaderNote);
+        return stack;
+    }
+
+    /// <summary>One line on the card saying whether this build's shaders are warm, and when.</summary>
+    private System.Windows.Controls.TextBlock ShaderNote()
+    {
+        var note = new System.Windows.Controls.TextBlock
+        {
+            Style = (Style)FindResource("Meta"),
+            FontSize = 11.5,
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+
+        if (!ShaderStatus.Prepared(_state))
+        {
+            note.Text = "Shaders are not prepared for this build. The first launch compiles them as it plays; "
+                        + "Prepare shaders does it in one go.";
+            return note;
+        }
+
+        var at = _state.ShadersPreparedAt!.Value;
+        if (ShaderStatus.Stale(_state))
+        {
+            note.Foreground = Brush("WarnBrush");
+            note.Text = $"Shaders were prepared {Ago(at)} for "
+                        + $"{Shorten(_state.ShadersPreparedFor ?? "another build", 20)}, but "
+                        + $"{Shorten(_state.InstalledRef ?? "another build", 20)} is installed now, so they are out "
+                        + "of date: prepare them again.";
+            return note;
+        }
+
+        note.Foreground = Brush("SuccessBrush");
+        note.Text = "Shaders prepared " + Ago(at) + " for "
+                    + Shorten(_state.InstalledRef ?? "this build", 20) + ".";
+        return note;
     }
 
     /// <summary>A simple queue: install every port in the list that is not installed, one at a time.</summary>
@@ -951,6 +998,13 @@ public partial class MainWindow : Window
 
             AppendLog("Shader warm-up exited with " + code + ".");
             StatusText.Text = code == 0 ? "Shader warm-up finished." : "Shader warm-up exited with " + code + ".";
+
+            // The card says when this build's shaders were made, so redraw it with the answer.
+            if (code == 0 && ReferenceEquals(_effort, effort))
+            {
+                _state = PortStore.LoadState(_settings, effort.Id);
+                BuildDetail();
+            }
         }
         catch (OperationCanceledException)
         {

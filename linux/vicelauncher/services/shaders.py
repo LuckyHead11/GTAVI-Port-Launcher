@@ -56,6 +56,13 @@ def available(s: Settings, pid: str, recipe: Recipe) -> bool:
     return bool(build_argv(s, pid, recipe))
 
 
+def status(state) -> str:
+    """'none', 'current' or 'stale': are this build's shaders warm, and for which build?"""
+    if state is None or not getattr(state, "shaders_prepared_at", None):
+        return "none"
+    return "current" if (state.shaders_prepared_for or "") == (state.installed_ref or "") else "stale"
+
+
 def build_plan(s: Settings, pid: str, recipe: Recipe) -> "proton.LaunchPlan":
     """The warm-up command as it has to run here.
 

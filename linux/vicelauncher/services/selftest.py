@@ -580,6 +580,15 @@ def run() -> int:
         check("a Linux warm-up runs as it is",
               not native.uses_proton and native.argv[0].endswith("warm.sh"), native.argv[0])
 
+        # The card says whether this build's shaders are warm; that answer is per build, not per port.
+        st = PortState(phase="Ready", installed_ref="v2")
+        check("a port with no warm-up says so", shaders.status(st) == "none")
+        st.shaders_prepared_for = "v2"
+        st.shaders_prepared_at = "2026-01-01T00:00:00Z"
+        check("a warm-up for this build counts", shaders.status(st) == "current")
+        st.installed_ref = "v3"
+        check("an update makes the warm-up stale", shaders.status(st) == "stale")
+
     guard("shader warm-up plan", shader_warmup_plan)
 
     def suggestions_check():

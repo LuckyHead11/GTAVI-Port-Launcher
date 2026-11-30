@@ -76,6 +76,10 @@ public sealed class PortState
     public string? InstalledRef { get; set; }
     public string RefKind { get; set; } = "";
 
+    /// <summary>The installed build whose shaders were last warmed, and when.</summary>
+    public string? ShadersPreparedFor { get; set; }
+    public DateTime? ShadersPreparedAt { get; set; }
+
     public List<FileStamp> Snapshot { get; set; } = new();
 
     public bool IsReady => Phase is "Ready" or "Running" or "Stopped";

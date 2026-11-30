@@ -407,6 +407,18 @@ public static class PortTools
         args = args.Replace("{game}", s.GameFolder ?? "", StringComparison.OrdinalIgnoreCase)
                    .Replace("{port}", PathService.PortDir(s, id), StringComparison.OrdinalIgnoreCase);
 
-        return await Runner.RunAsync(exe, PathService.PortDir(s, id), args, env, log, ct, started);
+        var code = await Runner.RunAsync(exe, PathService.PortDir(s, id), args, env, log, ct, started);
+
+        // The warm-up leaves its caches beside the installed build, so remember which build they
+        // belong to: an update makes them stale and the card can say so.
+        if (code == 0)
+        {
+            var state = PortStore.LoadState(s, id);
+            state.ShadersPreparedFor = state.InstalledRef ?? "";
+            state.ShadersPreparedAt = DateTime.UtcNow;
+            PortStore.SaveState(s, id, state);
+        }
+
+        return code;
     }
 }

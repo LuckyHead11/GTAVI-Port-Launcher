@@ -250,6 +250,16 @@ public static class SelfTest
 
         Directory.Delete(root, true);
 
+        // Shaders are warm for a build, not for ever: an update makes the note say so.
+        var warm = new PortState { Phase = "Ready", InstalledRef = "v2" };
+        Check("a fresh install has no shader note", !ShaderStatus.Prepared(warm) && !ShaderStatus.Stale(warm));
+        warm.ShadersPreparedFor = "v2";
+        warm.ShadersPreparedAt = DateTime.UtcNow;
+        Check("shaders prepared for this build are not stale",
+            ShaderStatus.Prepared(warm) && !ShaderStatus.Stale(warm));
+        warm.InstalledRef = "v3";
+        Check("an updated build makes them stale", ShaderStatus.Stale(warm));
+
         // The star ask: a short look must never trigger it, and it must never come back once asked.
         Check("a star is asked for after a real session",
             StarAsk.Due(TimeSpan.FromMinutes(30), false) && !StarAsk.Due(TimeSpan.FromMinutes(2), false));
