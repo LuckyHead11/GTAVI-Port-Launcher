@@ -99,11 +99,32 @@
             <Border Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
+
+            <!--
+              Hover: the same turning gradient the running row wears, on this button's own border.
+              A separate border with its own brush, because the shared OutlineBrush must not be
+              animated and every other button would turn with it.
+            -->
+            <Border x:Name="ring" CornerRadius="8" BorderThickness="2" IsHitTestVisible="False"
+                    Visibility="Collapsed">
+              <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <LinearGradientBrush.RelativeTransform>
+                    <RotateTransform x:Name="spin" CenterX="0.5" CenterY="0.5" Angle="0"/>
+                  </LinearGradientBrush.RelativeTransform>
+                  <GradientStop Color="#8468FF" Offset="0"/>
+                  <GradientStop Color="#C64BEC" Offset="0.38"/>
+                  <GradientStop Color="#FF4F8B" Offset="0.7"/>
+                  <GradientStop Color="#FFBE66" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.BorderBrush>
+            </Border>
           </Grid>
 
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2Brush}"/>
+              <Setter TargetName="ring" Property="Visibility" Value="Visible"/>
               <Trigger.EnterActions>
                 <BeginStoryboard>
                   <Storyboard>
@@ -119,6 +140,12 @@
                         <CubicEase EasingMode="EaseOut"/>
                       </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+                <BeginStoryboard x:Name="spinStory">
+                  <Storyboard RepeatBehavior="Forever">
+                    <DoubleAnimation Storyboard.TargetName="spin" Storyboard.TargetProperty="Angle"
+                                     From="0" To="360" Duration="0:0:5"/>
                   </Storyboard>
                 </BeginStoryboard>
               </Trigger.EnterActions>
@@ -139,6 +166,7 @@
                     </DoubleAnimation>
                   </Storyboard>
                 </BeginStoryboard>
+                <StopStoryboard BeginStoryboardName="spinStory"/>
               </Trigger.ExitActions>
             </Trigger>
 
