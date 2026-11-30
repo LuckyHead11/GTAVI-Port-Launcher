@@ -242,7 +242,12 @@ def run() -> int:
             check(f"recipe {pid}", r.id == pid and len(r.repo) > 0, r.repo)
         vn = recipe_store.load("victory-nvidia")
         vn_args = launcher.build_args(vn, vn.flags, r"C:\g", r"C:\g\game.exe")
-        check("victory-nvidia passes --set pairs, not env vars", "--set VICTORY_BVH_BUILDER=1" in vn_args, vn_args)
+        # Its settings live in victory-settings.txt (its F1 menu). A value here overrides that file on
+        # every launch, which is what made a changed setting look unsaved.
+        check("victory-nvidia passes no --set until one is chosen", "--set" not in vn_args, vn_args)
+        chosen = [FlagOption(key=f.key, kind=f.kind, is_checked=True, value="0") for f in vn.flags]
+        chosen_args = launcher.build_args(vn, chosen, r"C:\g", r"C:\g\game.exe")
+        check("and passes it once it is", "--set VICTORY_BVH_BUILDER=0" in chosen_args, chosen_args)
         check("recipe paths normalise to POSIX",
               install_engine.resolve_path(Settings(workspace_root="/w"), "marvis", "app\\target\\release\\victory.exe")
               == "/w/marvis/app/target/release/victory.exe")
