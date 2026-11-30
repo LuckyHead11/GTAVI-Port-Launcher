@@ -578,14 +578,20 @@ def run() -> int:
     guard("shader warm-up plan", shader_warmup_plan)
 
     def suggestions_check():
-        from . import suggestions
+        from . import star, suggestions
         u = suggestions.url("Add a thing", "It should do X & Y", "1.1.0", "Linux")
         check("suggestion link is the prefilled issue form",
-              u.startswith("https://github.com/LuckyHead11/ViceLauncher/issues/new?labels=suggestion&title="), u)
+              u.startswith("https://github.com/LuckyHead11/ViceLauncher/issues/new?labels=enhancement&title="), u)
         check("suggestion title is encoded", "Add%20a%20thing" in u)
+        check("suggestion title starts with its marker", "title=%5BSuggestion%5D%20Add%20a%20thing" in u, u)
         check("suggestion body is encoded", "X%20%26%20Y" in u)
         check("suggestion names the app and version", "ViceLauncher%201.1.0" in u)
         check("a very long suggestion is capped", len(suggestions.url("t", "x" * 5000, "1.1.1", "Linux")) < 9000)
+
+        # The star ask: a short look must never trigger it, and it must never come back once asked.
+        check("a star is asked for after a real session", star.due(1800, False) and not star.due(120, False))
+        check("a star is never asked twice", not star.due(1800, True))
+        check("the star link is the project", star.URL == "https://github.com/" + suggestions.REPO, star.URL)
 
     guard("suggestions", suggestions_check)
 
