@@ -85,14 +85,12 @@ public partial class MainWindow : Window
         PortList.ItemsSource = _visible;
         // The first filter chip raises Checked while InitializeComponent is still setting fields.
         _uiReady = true;
-        if (_settings.TableHeight >= 120) TableRow.Height = new GridLength(_settings.TableHeight);
         UpdateSortHeads();
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
 
         SourceInitialized += (_, _) => ApplyWindowTheme();
-        SizeChanged += (_, _) => ClampTable();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
         _clockTimer.Tick += (_, _) => UpdateCheckText();
@@ -394,23 +392,6 @@ public partial class MainWindow : Window
     {
         _filter = (sender as FrameworkElement)?.Tag as string ?? "all";
         RefreshVisible();
-    }
-
-    private void TableSplit_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
-    {
-        // The list row has a minimum as well: without it a hard drag leaves a card too short to grab.
-        var max = Math.Max(160, ActualHeight - 360);
-        if (TableRow.ActualHeight > max) TableRow.Height = new GridLength(max);
-        _settings.TableHeight = Math.Round(TableRow.ActualHeight);
-        PortStore.SaveSettings(_settings);
-    }
-
-    /// <summary>Keep the port below the list on screen when the window itself is made shorter.</summary>
-    private void ClampTable()
-    {
-        if (TableRow is null || ActualHeight <= 0) return;
-        var max = Math.Max(160, ActualHeight - 360);
-        if (TableRow.ActualHeight > max) TableRow.Height = new GridLength(max);
     }
 
     private readonly Dictionary<string, long> _portSizes = new();
