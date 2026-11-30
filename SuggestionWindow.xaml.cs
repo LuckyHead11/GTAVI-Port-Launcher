@@ -16,7 +16,7 @@ public partial class SuggestionWindow : Window
     }
 
     private static string Version =>
-        (Assembly.GetExecutingAssembly().GetName().Version is { } v ? v.ToString(3) : "1.1.9");
+        (Assembly.GetExecutingAssembly().GetName().Version is { } v ? v.ToString(3) : "1.2.0");
 
     private static string Os => Environment.OSVersion.VersionString;
 
