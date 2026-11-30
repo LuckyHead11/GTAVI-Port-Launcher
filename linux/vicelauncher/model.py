@@ -111,6 +111,7 @@ class Settings(JsonModel):
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
     star_asked: bool = False              # the one-time "leave a star" question was asked
     hails_sources: bool = True            # also list vi.hails.app's top ports, marked untested
+    table_height: int = 0                 # port list height in pixels; 0 keeps the default
 
     # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
     proton_version: str = "auto"          # "auto" or an absolute Proton directory

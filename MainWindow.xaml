@@ -59,11 +59,12 @@
       </Grid>
     </Border>
 
-    <!-- body: the port table, then the selected port -->
+    <!-- body: the port table, a grip, then the selected port -->
     <Grid Grid.Row="1">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/>
+        <RowDefinition x:Name="TableRow" Height="290" MinHeight="120"/>
+        <RowDefinition Height="7"/>
+        <RowDefinition Height="*" MinHeight="140"/>
       </Grid.RowDefinitions>
 
       <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
@@ -72,7 +73,7 @@
             <RowDefinition Height="28"/>
             <RowDefinition Height="36"/>
             <RowDefinition Height="28"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
 
           <Grid Margin="16,0,10,0">
@@ -149,7 +150,7 @@
           </Grid>
 
           <ListBox x:Name="PortList" Grid.Row="3" Style="{StaticResource PortList}"
-                   ItemContainerStyle="{StaticResource PortRow}" MaxHeight="198"
+                   ItemContainerStyle="{StaticResource PortRow}"
                    SelectionChanged="PortList_SelectionChanged">
             <ListBox.ItemTemplate>
               <DataTemplate>
@@ -256,7 +257,18 @@
         </Grid>
       </Border>
 
-      <ScrollViewer Grid.Row="1" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
+      <!-- the grip between the board and the port below it: drag to give either more room -->
+      <Border Grid.Row="1" Background="Transparent">
+        <Border Height="1" VerticalAlignment="Center" Background="{DynamicResource LineBrush}"
+                IsHitTestVisible="False"/>
+      </Border>
+      <GridSplitter Grid.Row="1" Height="7" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                    Background="Transparent" ShowsPreview="False" ResizeDirection="Rows"
+                    ResizeBehavior="PreviousAndNext" Cursor="SizeNS"
+                    DragCompleted="TableSplit_DragCompleted"
+                    ToolTip="Drag to resize the port list and the port below it"/>
+
+      <ScrollViewer Grid.Row="2" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled" Padding="0">
         <StackPanel x:Name="DetailPanel" Margin="28,16,28,24"/>
       </ScrollViewer>

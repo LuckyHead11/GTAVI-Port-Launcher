@@ -244,16 +244,24 @@ class MainWindow(Gtk.ApplicationWindow):
                                      if a in self.row_of and b in self.row_of else 0)
         self.port_list.connect("row-selected", self._row_selected)
         list_scroll = scrolled(self.port_list)
-        list_scroll.set_max_content_height(270)
-        list_scroll.set_propagate_natural_height(True)
+        list_scroll.set_vexpand(True)
         margins(list_scroll, left=0, right=0)
         table.append(list_scroll)
-        root.append(table)
 
         self.detail = margins(box(True, 0), 16, 28, 24, 28)
         self.detail_scroll = scrolled(self.detail)
         self.detail_scroll.set_vexpand(True)
-        root.append(self.detail_scroll)
+
+        # A drag grip between the board and the port below it, so either can be given more room.
+        self.paned = Gtk.Paned.new(Gtk.Orientation.VERTICAL)
+        self.paned.set_start_child(table)
+        self.paned.set_end_child(self.detail_scroll)
+        self.paned.set_vexpand(True)
+        self.paned.set_resize_start_child(True)
+        self.paned.set_resize_end_child(True)
+        self.paned.set_shrink_start_child(False)
+        self.paned.set_position(int(self.settings.table_height) if (self.settings.table_height or 0) > 120 else 300)
+        root.append(self.paned)
 
         status = box(False, 0, "statusbar")
         self.status_text = label("", "meta", ellipsize=True)
@@ -2260,4 +2268,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._check_timer:
             GLib.source_remove(self._check_timer)
             self._check_timer = 0
+        # Remember where the grip was left, so the split survives a restart.
+        if getattr(self, "paned", None) is not None:
+            self.settings.table_height = self.paned.get_position()
+            port_store.save_settings(self.settings)
         return False

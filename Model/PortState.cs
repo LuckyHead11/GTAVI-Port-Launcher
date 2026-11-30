@@ -53,6 +53,9 @@ public sealed class Settings
     /// <summary>The one-time "leave a star" question was asked, either way.</summary>
     public bool StarAsked { get; set; }
 
+    /// <summary>Height of the port list in pixels; 0 keeps the default. The grip between the two writes it.</summary>
+    public double TableHeight { get; set; }
+
     /// <summary>Ids seen at the last check, so a "new port" really is new.</summary>
     public System.Collections.Generic.List<string> KnownPorts { get; set; } = new();
 
