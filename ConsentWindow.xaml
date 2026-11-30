@@ -20,8 +20,11 @@
                Visibility="Collapsed"/>
 
     <Grid Margin="0,22,0,0">
-      <Button x:Name="LaterButton" Style="{StaticResource Ghost}" HorizontalAlignment="Left"
-              Content="Ask me later" Click="Later_Click"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+        <Button x:Name="LaterButton" Style="{StaticResource Ghost}" Content="Not now" Click="Later_Click"/>
+        <Button x:Name="BackButton" Style="{StaticResource Ghost}" Content="Back" Margin="8,0,0,0"
+                Visibility="Collapsed" Click="Back_Click"/>
+      </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="NoButton" Style="{StaticResource Secondary}" Click="No_Click"/>
         <Button x:Name="YesButton" Style="{StaticResource Primary}" MinWidth="152"

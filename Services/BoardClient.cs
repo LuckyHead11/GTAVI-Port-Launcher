@@ -66,6 +66,8 @@ public static class BoardClient
             _portId = id;
             _portName = name;
             _portGpu = gpu;
+            // Starting or stopping a port should show up now, not at the next idle tick.
+            _sent = DateTime.MinValue;
         }
     }
 
@@ -159,7 +161,7 @@ public static class BoardClient
                         ? $"This port was already reviewed today. The next one opens {when2.ToLocalTime():ddd HH:mm}."
                         : "This port was already reviewed today.", next);
             if ((int)res.StatusCode == 422)
-                return new ReviewAnswer(false, "The board has not seen this port yet. Run it once, then try again.", null);
+                return new ReviewAnswer(false, ServerSays(text) ?? "The board has not seen this port yet. Run it once, then try again.", null);
 
             DebugLog.Write("board", $"review answered {(int)res.StatusCode}: {text}");
             return new ReviewAnswer(false, $"The board refused the review ({(int)res.StatusCode}).", null);
@@ -169,6 +171,19 @@ public static class BoardClient
             DebugLog.Write("board", "review failed: " + ex.Message);
             return new ReviewAnswer(false, "The board could not be reached, so nothing was sent.", null);
         }
+    }
+
+    /// <summary>The server's own sentence for a refusal, when it sent one.</summary>
+    private static string? ServerSays(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.TryGetProperty("error", out var value) && value.ValueKind == JsonValueKind.String)
+                return value.GetString();
+        }
+        catch (JsonException) { }
+        return null;
     }
 
     private static DateTime? NextAllowed(string text)

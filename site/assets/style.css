@@ -14,7 +14,7 @@
   --line-soft: #22262C;
   --text: #E6E8EA;
   --muted: #9AA2AD;
-  --dim: #6C7480;
+  --dim: #8A929D;
 
   --violet: #7B5CFF;
   --pink: #F2508C;
@@ -105,7 +105,7 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 68px 68px minmax(96px, 1fr) 66px;
+  grid-template-columns: minmax(0, 1fr) 62px minmax(96px, 1fr) 62px;
   align-items: center; gap: 14px;
   padding: 11px 16px;
   border-top: 1px solid var(--line-soft);
@@ -128,7 +128,7 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 .gpu.amd { color: var(--amd); background: #f0525214; }
 
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; }
-.num.zero { color: #4A515B; }
+.num.zero { color: #7C8794; }
 
 .verdict { display: flex; align-items: center; gap: 9px; }
 .verdict .bar { height: 4px; border-radius: 2px; background: #242A31; flex: 1; overflow: hidden; }
@@ -174,6 +174,8 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 
 /* ---------- chart ---------- */
 
+.chart-caption { font-size: 11.5px; color: var(--dim); margin-top: 8px; }
+
 .chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; height: 74px; margin-top: 14px; }
 .chart .col { display: grid; grid-template-rows: minmax(0, 1fr) 12px; gap: 4px; height: 100%; min-width: 0; }
 .chart .bar {
@@ -182,7 +184,7 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
   transition: transform 0.8s cubic-bezier(.2,.8,.2,1);
 }
 .chart .bar.empty { background: #242A31; }
-.chart .day { font-size: 8.5px; color: var(--dim); font-family: var(--mono); text-align: center; align-self: end; }
+.chart .day { font-size: 10px; color: var(--dim); font-family: var(--mono); text-align: center; align-self: end; }
 
 /* ---------- promo band ---------- */
 
@@ -190,7 +192,7 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
   background: linear-gradient(100deg, #1B2027 0%, #15181D 60%);
   border: 1px solid var(--line); border-radius: 10px;
-  padding: 14px 18px; margin: 18px 0 22px;
+  padding: 10px 16px; margin: 16px 0 18px;
   position: relative; overflow: hidden;
 }
 .promo::before {
@@ -228,7 +230,10 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 /* ---------- port page ---------- */
 
 .port-head { display: flex; align-items: flex-start; gap: 20px; padding: 30px 0 4px; flex-wrap: wrap; }
-.port-head .side-ring { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.port-head .side-ring { margin-left: auto; display: flex; align-items: flex-start; gap: 14px; }
+.score { text-align: right; }
+.score .num { font-size: 22px; color: var(--text); }
+.score .label { display: block; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); margin-top: 2px; }
 
 .dist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; margin-top: 12px; }
 .dist .line { display: grid; grid-template-columns: 76px minmax(0, 1fr) 28px; gap: 10px; align-items: center; font-size: 12px; }
@@ -295,11 +300,18 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
   .cards { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 640px) {
   .wrap { width: calc(100vw - 28px); }
-  .row { grid-template-columns: minmax(0, 1fr) 56px 56px 60px; gap: 10px; padding: 10px 12px; }
-  .row .col-verdict, .row.head .h-verdict { display: none; }
+  nav { flex-wrap: wrap; gap: 14px; }
+  nav .nav-cta { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) 46px minmax(80px, 1fr); gap: 10px; padding: 10px 12px; }
+  .row .col-reviews { display: none; }
+  .gpu { display: none; }
+  .promo .btn { margin-left: 0; }
+  .promo { padding: 12px 14px; }
+  .fields th:nth-child(3), .fields td:nth-child(3) { display: none; }
   .status .wrap { height: auto; padding: 7px 0; gap: 10px; }
 }

@@ -85,10 +85,11 @@ CREATE INDEX IF NOT EXISTS review_port ON review(port, created_at DESC);
 class Bad(Exception):
     """A request the server refuses, with the status and message the client gets."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, extra: dict | None = None):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.extra = extra or {}
 
 
 # ---------------------------------------------------------------- storage
@@ -345,7 +346,7 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
 
     seen = conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone()
     if seen is None:
-        raise Bad(422, "the board has not seen this install yet")
+        raise Bad(422, "the board has not seen this launcher yet")
     known = conn.execute("SELECT 1 FROM port WHERE id = ?", (port,)).fetchone()
     if known is None:
         raise Bad(422, "the board has not seen this port yet")
@@ -354,6 +355,8 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     fps = body.get("fps")
     fps = number(fps, "fps", 1, 2000) if fps not in (None, "") else None
     resolution = text(body.get("resolution"), 20, "resolution") or None
+    if resolution is not None and not re.fullmatch(r"\d{3,5}x\d{3,5}", resolution):
+        raise Bad(400, "resolution must look like 1920x1080")
     issues = sorted({
         name for name in text(body.get("issues"), 200, "issues").split(",")
         if name in ISSUES
@@ -387,7 +390,8 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
         )
         conn.commit()
     except sqlite3.IntegrityError:
-        raise Bad(409, "this port was already reviewed today") from None
+        raise Bad(409, "this port was already reviewed today",
+                  {"next_allowed": next_day_epoch(now)}) from None
     return {"next_allowed": next_day_epoch(now)}
 
 
@@ -496,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, reviews(conn, port))
             self.send(404, {"error": "no such endpoint"})
         except Bad as bad:
-            self.send(bad.status, {"error": bad.message})
+            self.send(bad.status, {"error": bad.message, **bad.extra})
         except Exception as ex:  # a bug must not take the board down
             self.log_error("GET %s failed: %r", url.path, ex)
             self.send(500, {"error": "internal error"})
@@ -515,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(201, answer)
             self.send(404, {"error": "no such endpoint"})
         except Bad as bad:
-            self.send(bad.status, {"error": bad.message})
+            self.send(bad.status, {"error": bad.message, **bad.extra})
         except Exception as ex:
             self.log_error("POST %s failed: %r", url.path, ex)
             self.send(500, {"error": "internal error"})

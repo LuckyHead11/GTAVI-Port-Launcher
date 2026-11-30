@@ -5,6 +5,7 @@ No free text: there is nothing to moderate, and nothing that could identify anyo
 
 from __future__ import annotations
 
+import re
 import threading
 from typing import Callable, Optional
 
@@ -39,8 +40,8 @@ class ReviewDialog(Gtk.Window):
         self._port_id = port_id
         self._build_ref = build
         self._on_done = on_done
-        self._verdict = 2
-        self._stage = STAGE_IDS[1]
+        self._verdict = None      # nothing is chosen for the person
+        self._stage = None
         self._checks: dict[str, Gtk.CheckButton] = {}
 
         root = margins(box(True, 0), 24, 28, 22, 28)
@@ -48,10 +49,10 @@ class ReviewDialog(Gtk.Window):
         root.append(margins(label(f"{port_name} · {port_id}", "meta"), top=6))
 
         root.append(margins(label("How it ran", "h-small"), top=20, bottom=8))
-        root.append(segmented(VERDICTS, self._verdict, self._choose))
+        root.append(segmented(VERDICTS, -1, self._choose))
 
         root.append(margins(label("How far it got", "h-small"), top=18, bottom=8))
-        root.append(segmented(STAGES, 1, self._choose_stage))
+        root.append(segmented(STAGES, -1, self._choose_stage))
 
         numbers = box(False, 16)
         self.fps = self._entry(numbers, "Frames per second (optional)", 4)
@@ -104,6 +105,10 @@ class ReviewDialog(Gtk.Window):
         self._stage = STAGE_IDS[index] if 0 <= index < len(STAGE_IDS) else None
 
     def _send(self) -> None:
+        if self._verdict is None:
+            self._show("Pick how it ran first.")
+            return
+
         fps_text = (self.fps.get_text() or "").strip()
         fps = None
         if fps_text:
@@ -114,6 +119,9 @@ class ReviewDialog(Gtk.Window):
 
         issues = [key for key, widget in self._checks.items() if widget.get_active()]
         resolution = (self.resolution.get_text() or "").strip() or None
+        if resolution is not None and not re.fullmatch(r"\d{3,5}x\d{3,5}", resolution):
+            self._show("Resolution should look like 1920x1080, or be left empty.")
+            return
 
         self.send.set_sensitive(False)
         self.send.set_label("Sending…")

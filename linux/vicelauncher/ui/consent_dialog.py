@@ -19,7 +19,8 @@ BODY_ONE = (
     "ViceLauncher can send a small report now and then: the CPU, RAM and GPU of this PC, which "
     "port you have open, and how well it ran. It appears on the board with everyone else's, so "
     "people can see which ports are worth trying.\n\n"
-    "Never sent: your name or account, your game folder, your saves, your logs, your IP address."
+    "Never sent: your name or account, your game folder, your saves, your logs. Your IP address "
+    "is never recorded — the board keeps no access log."
 )
 
 HEAD_TWO = "All of it is public"
@@ -57,8 +58,7 @@ class ConsentDialog(Gtk.Window):
 
         row = box(False, 8)
         row.set_halign(Gtk.Align.END)
-        later = button("Ask me later", "ghost", self._later)
-        row.append(later)
+        row.append(button("Not now", "ghost", self._later))
         row.append(button("No thanks", "secondary", self._show_second))
         share = PrimaryButton("Share anonymously", self._share)
         share.widget.set_size_request(160, -1)
@@ -78,6 +78,7 @@ class ConsentDialog(Gtk.Window):
 
         row = box(False, 8)
         row.set_halign(Gtk.Align.END)
+        row.append(button("Back", "ghost", self._show_first))
         row.append(button("No, don't ask again", "secondary", self._refuse))
         change = PrimaryButton("Change my mind", self._share)
         change.widget.set_size_request(160, -1)
@@ -89,6 +90,9 @@ class ConsentDialog(Gtk.Window):
 
     def _show_second(self) -> None:
         self._stack.set_visible_child_name("two")
+
+    def _show_first(self) -> None:
+        self._stack.set_visible_child_name("one")
 
     def _share(self) -> None:
         self._finish(True)

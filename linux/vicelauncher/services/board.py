@@ -116,7 +116,7 @@ def review(settings, port: str, verdict: int, reached: Optional[str], fps: Optio
     if status == 409:
         return False, "This port was already reviewed today. Tomorrow it opens again."
     if status == 422:
-        return False, "The board has not seen this port yet. Run it once, then try again."
+        return False, answer.get("error") or "The board has not seen this port yet. Run it once."
     debug_log.write("board", f"review answered {status}: {answer}")
     return False, f"The board refused the review ({status})."
 

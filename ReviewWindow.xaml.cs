@@ -48,6 +48,7 @@ public partial class ReviewWindow : Window
     private readonly List<CheckBox> _issueBoxes = new();
     private int _verdict;
     private string? _stage;
+    private bool _sending;
 
     public ReviewWindow(Settings settings, Effort port, string? build)
     {
@@ -156,13 +157,21 @@ public partial class ReviewWindow : Window
         foreach (var box in _issueBoxes)
             if (box.IsChecked == true) issues.Add((string)box.Tag);
 
+        _sending = true;
         SendButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
         SendButton.Content = "Sending…";
 
         var answer = await BoardClient.ReviewAsync(_settings, new BoardClient.ReviewRequest(
             _port.Id, _port.Name, string.Join("/", _port.Gpu), _verdict, _stage, fps,
             string.IsNullOrWhiteSpace(ResolutionBox.Text) ? null : ResolutionBox.Text.Trim(),
             issues.ToArray(), _build));
+
+        // The window can be closed while the request is in flight; a closed window cannot
+        // own a dialog or set a result.
+        if (!IsLoaded || !_sending) return;
+        _sending = false;
+        CancelButton.IsEnabled = true;
 
         if (answer.Ok)
         {
@@ -183,5 +192,9 @@ public partial class ReviewWindow : Window
         Message.Visibility = Visibility.Visible;
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sending) return;
+        Close();
+    }
 }

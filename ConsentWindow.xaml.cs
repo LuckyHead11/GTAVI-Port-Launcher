@@ -36,10 +36,13 @@ public partial class ConsentWindow : Window
             "ViceLauncher can send a small report now and then: the CPU, RAM and GPU of this PC, " +
             "which port you have open, and how well it ran. It appears on the board with everyone " +
             "else's, so people can see which ports are worth trying." + Environment.NewLine + Environment.NewLine +
-            "Never sent: your name or account, your game folder, your saves, your logs, your IP address.";
+            "Never sent: your name or account, your game folder, your saves, your logs. Your IP address " +
+            "is never recorded — the board keeps no access log.";
 
+        _secondStep = false;
         Fine.Visibility = Visibility.Collapsed;
         LaterButton.Visibility = Visibility.Visible;
+        BackButton.Visibility = Visibility.Collapsed;
         NoButton.Content = "No thanks";
         YesButton.Content = "Share anonymously";
     }
@@ -65,6 +68,7 @@ public partial class ConsentWindow : Window
         Fine.Visibility = Visibility.Visible;
 
         LaterButton.Visibility = Visibility.Collapsed;
+        BackButton.Visibility = Visibility.Visible;
         NoButton.Content = "No, don't ask again";
         YesButton.Content = "Change my mind";
     }
@@ -92,6 +96,8 @@ public partial class ConsentWindow : Window
         Share = true;
         Close();
     }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => ShowStepOne();
 
     private void Later_Click(object sender, RoutedEventArgs e)
     {

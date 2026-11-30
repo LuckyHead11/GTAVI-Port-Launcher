@@ -286,11 +286,10 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         _settings.ShareData = ShareCheck.IsChecked == true;
-        if (_settings.ShareData == true)
-        {
-            BoardClient.InstallId(_settings);
-            BoardClient.Start(_settings);
-        }
+        if (_settings.ShareData == true) BoardClient.InstallId(_settings);
+        // Always hand over this settings object: the board reads ShareData on every tick, and
+        // it must be reading the one the switch just changed.
+        BoardClient.Start(_settings);
         PortStore.SaveSettings(_settings);
     }
 

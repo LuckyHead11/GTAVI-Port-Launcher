@@ -928,7 +928,7 @@ public partial class MainWindow : Window
             var rate = new Button
             {
                 Style = (Style)FindResource("Ghost"),
-                Content = "How did it run?",
+                Content = "Review",
                 ToolTip = "Post a public review of this port: a verdict, and the machine it ran on.",
                 Margin = new Thickness(4, 0, 0, 0)
             };

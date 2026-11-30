@@ -395,7 +395,9 @@ class SettingsWindow(Gtk.Window):
         self.settings.share_data = bool(active)
         if active:
             board.install_id(self.settings)
-            board.start(self.settings)
+        # Always hand over this settings object: the board reads share_data on every tick, and
+        # it must be reading the one the switch just changed.
+        board.start(self.settings)
         port_store.save_settings(self.settings)
 
     def _check_now(self) -> None:
