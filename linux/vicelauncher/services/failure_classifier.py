@@ -317,3 +317,89 @@ def tail(output: str, lines: int = 20) -> str:
     """Last few meaningful lines, with terminal colour codes removed."""
     kept = [l.rstrip() for l in strip(output).split("\n") if l.strip()]
     return "\n".join(kept[-lines:])
+
+
+@dataclass
+class InstallFailure:
+    """An install failure, in the same three parts a launch failure uses."""
+
+    kind: str
+    reason: str
+    explanation: str
+    advice: str
+
+    @property
+    def offer_issue(self) -> bool:
+        """Only an unrecognised failure is worth a launcher report; the rest name their own cause."""
+        return self.kind == UNKNOWN
+
+
+def install(message: str) -> InstallFailure:
+    """Reads an install error and says which side it is on, in words a user can act on."""
+    text = strip(message or "")
+    low = text.lower()
+
+    if "rate limit" in low or "403" in text:
+        return InstallFailure(ENVIRONMENT, "GitHub's hourly limit was reached",
+                              "GitHub allows a limited number of requests per hour from one connection. "
+                              "The install stopped before anything was placed.",
+                              "Wait until the limit resets, usually within an hour, then press Retry install.")
+
+    if any(x in low for x in ("ssl", "tls", "handshake", "certificate")):
+        return InstallFailure(ENVIRONMENT, "the secure connection to GitHub was interrupted",
+                              "Something between this PC and GitHub ended or rewrote the TLS handshake: a "
+                              "proxy, a VPN, or a filter that inspects HTTPS.",
+                              "Allow github.com in that tool, then press Retry install.")
+
+    if any(x in low for x in ("checksum", "sha-256", "did not match")):
+        return InstallFailure(ENVIRONMENT, "the download did not match its published checksum",
+                              "The file arrived but was not the file GitHub published for it, so it was "
+                              "deleted before anything was unpacked. A proxy or a cache that rewrites "
+                              "downloads does this.",
+                              "Press Retry install. If it happens twice, allow github.com in your antivirus "
+                              "or proxy first.")
+
+    if any(x in low for x in ("no space", "not enough space", "enospc", "disk full")):
+        return InstallFailure(ENVIRONMENT, "the drive ran out of space",
+                              "A source build needs about 15 GB free before it links, and the ports folder "
+                              "has less.",
+                              "Free space on the drive that holds the ports folder, or move the ports folder "
+                              "in Settings.")
+
+    if "no such file" in low and ("cargo" in low or "rustc" in low or "git" in low):
+        return InstallFailure(ENVIRONMENT, "a build tool is missing",
+                              "The build needs a tool that is not on this PC or not on the launcher's path.",
+                              "Install the tool named above, then press Retry install. Rust and git are "
+                              "installed by the launcher when a port needs them.")
+
+    if "too long" in low or ("path" in low and "length" in low):
+        return InstallFailure(ENVIRONMENT, "a file path is too long for this folder",
+                              "The port's folder nested deeper than the filesystem allows.",
+                              "Move the ports folder closer to the drive root and press Retry install.")
+
+    if any(x in low for x in ("corrupt", "crc", "unexpected end of archive")):
+        return InstallFailure(ENVIRONMENT, "the downloaded archive was damaged",
+                              "The archive unpacked only partly, so the install stopped before placing it.",
+                              "Press Retry install; the launcher deletes the bad archive first.")
+
+    if "404" in text or "taken down" in low or "no downloadable files" in low:
+        return InstallFailure(PORT, "the project or its release is gone",
+                              "The repository or its latest release no longer exists. Projects in this scene "
+                              "are removed regularly.",
+                              "Look for another build of the same project, or another port on the board.")
+
+    if any(x in low for x in ("network", "timed out", "connection", "name or service", "no such host")):
+        return InstallFailure(ENVIRONMENT, "the download could not reach GitHub",
+                              "The connection failed or was blocked before any file arrived.",
+                              "Check the network, a proxy or a firewall, then press Retry install.")
+
+    if any(x in low for x in ("denied", "read-only", "permission")):
+        return InstallFailure(ENVIRONMENT, "a file or folder could not be written",
+                              "The drive refused a write: permissions, free space, or a file in use.",
+                              "Check free space and that the ports folder is writable, then press Retry install.")
+
+    return InstallFailure(UNKNOWN, "the install failed unexpectedly",
+                          "The launcher does not recognise this error, so a report with the log is the "
+                          "fastest way to find out.",
+                          "A prefilled report is ready.")
+

@@ -129,6 +129,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         GLib.timeout_add(120, self._flush_queue)
         GLib.timeout_add_seconds(30, lambda: (self._update_check_text(), True)[1])
+        GLib.timeout_add(700, self._maybe_check_setup)
         self.connect("close-request", self._on_close)
         GLib.idle_add(self._loaded)
 
@@ -192,6 +193,22 @@ class MainWindow(Gtk.ApplicationWindow):
         top.append(self.port_count)
         table.append(top)
 
+        # search and the quick filters; typing narrows the board without hiding anything for good
+        find = box(False, 8)
+        find.set_size_request(-1, 34)
+        margins(find, left=16, right=10)
+        self.search_box = Gtk.SearchEntry()
+        self.search_box.set_placeholder_text("Search by name or repository")
+        self.search_box.set_size_request(220, -1)
+        self.search_box.connect("search-changed", lambda *_: self._apply_filter())
+        find.append(self.search_box)
+        self.filter_key = "all"
+        self.filter_switch = segmented(("All", "Installed", "Update", "Untested"), 0, self._filter_changed)
+        find.append(self.filter_switch)
+        self.filter_note = label("", "meta", "small")
+        find.append(self.filter_note)
+        table.append(find)
+
         heads = box(False, 0)
         heads.set_size_request(-1, 28)
         margins(heads, left=16, right=10)
@@ -248,6 +265,27 @@ class MainWindow(Gtk.ApplicationWindow):
         self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)
         status.append(self.tracker_text)
         root.append(status)
+
+    def _maybe_check_setup(self) -> bool:
+        """Once per install: prove the folders and the tools before the first install has to."""
+        marker = os.path.join(paths.local_root(), "setup-checked")
+        if os.path.exists(marker):
+            return False
+        try:
+            os.makedirs(os.path.dirname(marker), exist_ok=True)
+            open(marker, "w", encoding="utf-8").close()
+        except OSError:
+            pass
+        self._check_setup("Checked just now, on first start.")
+        return False
+
+    def _check_setup(self, subtitle: str = "Checked just now, using the folders in Settings.") -> None:
+        from ..services import setup_check
+
+        items = setup_check.run(self.settings)
+        title, body = setup_check.describe(items)
+        ErrorReportWindow(self, "Setup check", body, subtitle, offer_issue=False, external_url=None,
+                          header=title, settings=self.settings).present()
 
     def _is_current(self, effort: Optional[Effort]) -> bool:
         """The selected port is this one. Compared by id: a tracker refresh rebuilds the Effort objects."""
@@ -444,6 +482,30 @@ class MainWindow(Gtk.ApplicationWindow):
         self.rows = items
         self.port_list.invalidate_sort()
         self._update_sort_heads()
+        self._apply_filter()
+
+    def _filter_changed(self, index: int) -> None:
+        self.filter_key = ("all", "installed", "update", "untested")[index] if 0 <= index < 4 else "all"
+        self._apply_filter()
+
+    def _apply_filter(self) -> None:
+        """Hides rows that do not match the search box and the chosen chip; keeps the order."""
+        text = (self.search_box.get_text() or "").strip().lower() if self.search_box is not None else ""
+        shown = 0
+        for r in self.rows:
+            e = r.effort
+            hit = (not text
+                   or text in (e.name or "").lower()
+                   or text in (e.repo or "").lower()
+                   or text in (e.id or "").lower())
+            if hit:
+                hit = {"installed": r.installed, "update": r.needs_update,
+                       "untested": e.from_hails}.get(self.filter_key, True)
+            r.row.set_visible(hit)
+            if hit:
+                shown += 1
+        if self.filter_note is not None:
+            self.filter_note.set_text("" if shown == len(self.rows) else f"{shown} of {len(self.rows)}")
 
     def _update_sort_heads(self) -> None:
         arrow = " ▾" if self.sort_desc else " ▴"
@@ -1303,9 +1365,15 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.state = state
                 self._update_progress(InstallProgress(state.phase, None, state.last_error or ""))
                 if not cancelled:
-                    self.set_status("Install failed: " + str(ex))
-                    self._explain_failure(str(ex))
-                    self._offer_issue("Install failed", effort, str(ex))
+                    failure = failure_classifier.install(str(ex))
+                    self.set_status("Install failed: " + failure.reason)
+                    self.append_log("Why: " + failure.explanation)
+                    self.append_log("Fix: " + failure.advice)
+                    if failure.offer_issue:
+                        self._explain_failure(str(ex))
+                        self._offer_issue("Install failed", effort, str(ex))
+                    else:
+                        self._show_install_failure(effort, str(ex), failure)
             finish()
 
         background(lambda: engine.install(state, progress, lambda line: self.enqueue(line), cancel), done, failed)
@@ -1820,6 +1888,22 @@ class MainWindow(Gtk.ApplicationWindow):
         if "vk_error" in low or "vkcreateinstance" in low or "no adapters found" in low:
             self.append_log("Fix: Proton needs Vulkan. Install your GPU's Vulkan driver and check `vulkaninfo "
                             "--summary`.")
+
+    def _show_install_failure(self, effort: Effort, message: str, failure) -> None:
+        """An install failure that names its own cause: no launcher issue is offered."""
+        body = (f"Install failed for {effort.name} ({effort.repo}).\n\n{failure.reason}.\n\n"
+                f"{failure.explanation}\n\n{failure.advice}\n\n"
+                f"Error:\n{failure_classifier.strip(message)}")
+        try:
+            ErrorReportWindow(self, f"Install failed for {effort.name}", body,
+                              failure.explanation + " " + failure.advice, offer_issue=False,
+                              external_url=("https://github.com/" + effort.repo) if effort.repo.strip() else None,
+                              header=("This is the project, not the launcher" if failure.kind == "Port"
+                                      else "This is the machine or the network, not the launcher"),
+                              settings=self.settings, effort=effort).present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status(failure.reason + ".")
+            self.append_log("Could not show the failure details: " + str(ex))
 
     def _show_port_failure(self, effort: Effort, attempt: LaunchAttempt, failure) -> None:
         code = attempt.exit_code & 0xFFFFFFFF

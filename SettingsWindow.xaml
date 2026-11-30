@@ -167,6 +167,9 @@
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,14" MaxWidth="440"/>
 
         <StackPanel x:Name="HwPanel" Margin="0,0,0,8"/>
+        <Button x:Name="SetupCheckButton" Style="{StaticResource Secondary}" Content="Check my setup"
+                Click="SetupCheck_Click" Padding="12,5" HorizontalAlignment="Left" Margin="0,6,0,10"
+                ToolTip="Re-check the folders, free space and build tools this launcher depends on"/>
         <TextBlock Text="The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate."
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,20" MaxWidth="440"/>
 

@@ -223,6 +223,7 @@ class SettingsWindow(Gtk.Window):
         content.append(margins(label(rig.os, "meta"), top=2))
         content.append(margins(label("The fit score on each port comes from this hardware, the port's GPU target and "
                                      "its measured frame rate.", "meta", "small", wrap=True), top=6))
+        content.append(margins(button("Check my setup", "secondary", self._check_setup), top=10))
         content.append(margins(label(f"ViceLauncher {VERSION} (Linux) · {REPO_ROOT}", "meta", "small", wrap=True),
                                top=10))
 
@@ -351,6 +352,17 @@ class SettingsWindow(Gtk.Window):
         self.settings.output_folder = None
         port_store.save_settings(self.settings)
         self.output_text.set_text(paths.output_root(self.settings))
+
+    def _check_setup(self) -> None:
+        """Run the setup check and show it, with the folders as they are set now."""
+        from ..services import setup_check
+        from .error_report_window import ErrorReportWindow
+
+        items = setup_check.run(self.settings)
+        title, body = setup_check.describe(items)
+        ErrorReportWindow(self, "Setup check", body, "Checked just now, using the folders in Settings.",
+                          offer_issue=False, external_url=None, header=title,
+                          settings=self.settings).present()
 
     # ---------------------------------------------------------------------------------- misc
 

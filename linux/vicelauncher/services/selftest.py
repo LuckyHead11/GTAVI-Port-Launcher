@@ -627,6 +627,29 @@ def run() -> int:
 
     guard("hails ladder", hails_check)
 
+    def install_failures():
+        from . import failure_classifier as f
+        cases = [("Response status code does not indicate success: 403 (rate limit)", "limit"),
+                 ("The SSL connection could not be established", "secure connection"),
+                 ("There is not enough space on the disk", "space"),
+                 ("unexpected end of archive", "archive")]
+        for text, expect in cases:
+            result = f.install(text)
+            check(f"an install failure is named: {expect}", expect in result.reason.lower(), result.reason)
+            check("and it offers no launcher issue", not result.offer_issue, result.reason)
+        unknown = f.install("qwerty")
+        check("an unknown install failure still offers a report", unknown.offer_issue, unknown.reason)
+
+    guard("install failures", install_failures)
+
+    def setup_check_text():
+        from . import setup_check
+        title, body = setup_check.describe([(True, "A", "ok"), (False, "B", "bad")])
+        check("the setup check counts what needs attention", title.startswith("One thing"), title)
+        check("and lists a tick and a cross", "✓ A" in body and "✗ B" in body)
+
+    guard("setup check", setup_check_text)
+
     def toolchain_target():
         from . import toolchain
         saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,

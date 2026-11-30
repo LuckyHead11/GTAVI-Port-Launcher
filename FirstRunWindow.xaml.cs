@@ -264,6 +264,20 @@ public partial class FirstRunWindow : Window
 
             PortStore.SaveSettings(_settings);
 
+            // Prove the two folders before the first install has to: ticks for what is right,
+            // and one line per thing that is not.
+            try
+            {
+                var (title, body) = SetupCheck.Describe(SetupCheck.Run(_settings));
+                new ErrorReportWindow("Setup check", body,
+                    "Checked just now, using the folders you picked.", offerIssue: false,
+                    externalUrl: null, header: title) { Owner = this }.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("error", "first-run setup check: " + ex);
+            }
+
             DialogResult = true;
             Close();
         }

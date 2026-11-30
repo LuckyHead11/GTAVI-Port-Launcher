@@ -250,6 +250,47 @@ public static class FailureClassifier
                 "stopped before anything was placed.",
                 "Wait until the limit resets — usually within an hour — then press Retry install.");
 
+        // A TLS inspection proxy or an antivirus that breaks the handshake: the update checker has
+        // this text too, and an install should read the same way.
+        if (text.Contains("SSL", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("TLS", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("handshake", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("certificate", StringComparison.OrdinalIgnoreCase))
+            return Environment("the secure connection to GitHub was interrupted",
+                "Something between this PC and GitHub ended or rewrote the TLS handshake: an antivirus " +
+                "that inspects HTTPS, a corporate proxy, or a VPN.",
+                "Allow github.com in that tool, or turn off HTTPS scanning for it, then press Retry install.");
+
+        if (text.Contains("checksum", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("SHA-256", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("did not match", StringComparison.OrdinalIgnoreCase))
+            return Environment("the download did not match its published checksum",
+                "The file arrived but was not the file GitHub published for it, so it was deleted before " +
+                "anything was unpacked. A proxy or a cache that rewrites downloads does this.",
+                "Press Retry install. If it happens twice, allow github.com in your antivirus or proxy first.");
+
+        if (text.Contains("no space", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("not enough space", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("0x80070070", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("disk full", StringComparison.OrdinalIgnoreCase))
+            return Environment("the drive ran out of space",
+                "A source build needs about 15 GB free before it links, and the ports folder has less.",
+                "Free space on the drive that holds the ports folder, or move the ports folder in Settings.");
+
+        if (text.Contains("too long", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("path", StringComparison.OrdinalIgnoreCase) && text.Contains("length", StringComparison.OrdinalIgnoreCase))
+            return Environment("a file path is too long for this folder",
+                "The port's folder nested deeper than Windows can address. Long paths are enabled in the " +
+                "launcher's own manifest, but a port that copies its own tree can still exceed the limit.",
+                "Move the ports folder closer to the drive root (for example D:\\Ports) and press Retry install.");
+
+        if (text.Contains("corrupt", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("CRC", StringComparison.Ordinal) ||
+            text.Contains("unexpected end of archive", StringComparison.OrdinalIgnoreCase))
+            return Environment("the downloaded archive was damaged",
+                "The archive unpacked only partly, so the install stopped before placing it.",
+                "Press Retry install; the launcher deletes the bad archive first.");
+
         if (text.Contains("404", StringComparison.Ordinal) ||
             text.Contains("taken down", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("no downloadable files", StringComparison.OrdinalIgnoreCase))

@@ -22,6 +22,9 @@ public partial class MainWindow : Window
 {
     private readonly Settings _settings = PortStore.LoadSettings();
     private readonly ObservableCollection<PortRow> _rows = new();
+    private readonly ObservableCollection<PortRow> _visible = new();
+    private string _filter = "all";
+    private bool _uiReady;
     private readonly StringBuilder _log = new();
     private readonly List<FlagOption> _flags = new();
     private readonly DispatcherTimer _checkTimer = new() { Interval = TimeSpan.FromHours(1) };
@@ -79,7 +82,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        PortList.ItemsSource = _rows;
+        PortList.ItemsSource = _visible;
+        // The first filter chip raises Checked while InitializeComponent is still setting fields.
+        _uiReady = true;
         UpdateSortHeads();
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
@@ -327,6 +332,62 @@ public partial class MainWindow : Window
         }
 
         UpdateSortHeads();
+        RefreshVisible();
+    }
+
+    /// <summary>The search box and the quick filters narrow the board; nothing is removed from it.</summary>
+    private bool MatchesFilter(PortRow row)
+    {
+        var text = SearchBox?.Text?.Trim() ?? "";
+        if (text.Length > 0)
+        {
+            var hit = row.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
+                      || (row.Effort.Repo ?? "").Contains(text, StringComparison.OrdinalIgnoreCase)
+                      || row.Effort.Id.Contains(text, StringComparison.OrdinalIgnoreCase);
+            if (!hit) return false;
+        }
+
+        return _filter switch
+        {
+            "installed" => row.IsInstalled,
+            "update" => row.NeedsUpdate,
+            "untested" => row.Effort.FromHails,
+            _ => true
+        };
+    }
+
+    private void RefreshVisible()
+    {
+        if (!_uiReady) return;
+
+        var show = _rows.Where(MatchesFilter).ToList();
+        var keep = PortList.SelectedItem as PortRow;
+
+        _restoring = true;
+        try
+        {
+            _visible.Clear();
+            foreach (var row in show) _visible.Add(row);
+        }
+        finally
+        {
+            _restoring = false;
+        }
+
+        if (keep is not null && show.Contains(keep)) PortList.SelectedItem = keep;
+        FilterNote.Text = show.Count == _rows.Count ? "" : $"{show.Count} of {_rows.Count}";
+    }
+
+    private void Search_Changed(object sender, TextChangedEventArgs e)
+    {
+        SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshVisible();
+    }
+
+    private void Filter_Click(object sender, RoutedEventArgs e)
+    {
+        _filter = (sender as FrameworkElement)?.Tag as string ?? "all";
+        RefreshVisible();
     }
 
     private readonly Dictionary<string, long> _portSizes = new();
@@ -1854,6 +1915,7 @@ public partial class MainWindow : Window
             _portSizes.Remove(effort.Id);
             LoadPortSizes();
             if (ReferenceEquals(_effort, effort)) UpdateActions();
+            RefreshVisible();
         }
     }
 
@@ -2210,6 +2272,7 @@ public partial class MainWindow : Window
                 : _effort.Name + " is partly removed — some files in " + dir + " were in use.";
 
             BuildDetail();
+            RefreshVisible();
         }
         catch (Exception ex)
         {

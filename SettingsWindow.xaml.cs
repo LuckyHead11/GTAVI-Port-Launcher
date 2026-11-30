@@ -183,6 +183,14 @@ public partial class SettingsWindow : Window
             : "never checked";
     }
 
+    private void SetupCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var (title, body) = SetupCheck.Describe(SetupCheck.Run(_settings));
+        new ErrorReportWindow("Setup check", body,
+            "What an install needs on this PC, checked just now.", offerIssue: false,
+            externalUrl: null, header: title) { Owner = this }.ShowDialog();
+    }
+
     private void Hails_Changed(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
