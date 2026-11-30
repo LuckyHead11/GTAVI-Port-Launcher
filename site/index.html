@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ViceLauncher board — how the ports are running</title>
-<meta name="description" content="Live counts of people running ViceLauncher's ports, and what they reported about how each one ran on their hardware.">
+<meta name="description" content="Live counts of people running ViceLauncher's ports, which port they are in, what they run on, and how each port performed.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -18,88 +18,109 @@
       <a href="index.html" aria-current="page">Board</a>
       <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a class="gh" href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
   </div>
 </header>
 
+<div class="status">
+  <div class="wrap">
+    <span><span class="dot"></span> <b id="st-online">—</b> online</span>
+    <span><b id="st-playing">—</b> in a port</span>
+    <span class="right" id="st-updated">reading the board</span>
+  </div>
+</div>
+
 <main class="wrap">
+  <div class="layout">
 
-  <section class="hero">
-    <span class="eyebrow"><span class="dot"></span>Live</span>
-    <h1>How the ports are running.</h1>
-    <p class="lede">
-      Counts from people who chose to share them: who has the launcher open, who is inside a port
-      right now, and what each port actually did on the hardware it ran on.
-    </p>
-
-    <div class="stats">
-      <div class="stat live">
-        <div class="label">Online now</div>
-        <div class="value" id="online">—</div>
-        <div class="note" id="updated">reading the board</div>
+    <section>
+      <div class="list-head">
+        <div>
+          <h1>Ports</h1>
+          <p class="lede" id="count">reading…</p>
+        </div>
+        <div class="right">
+          <div class="seg" role="group" aria-label="Sort ports">
+            <button data-sort="playing" aria-pressed="true">Playing</button>
+            <button data-sort="verdict" aria-pressed="false">Verdict</button>
+            <button data-sort="reviews" aria-pressed="false">Reviews</button>
+            <button data-sort="name" aria-pressed="false">Name</button>
+          </div>
+        </div>
       </div>
-      <div class="stat">
-        <div class="label">In a port</div>
-        <div class="value" id="playing">—</div>
-        <div class="note">playing this moment</div>
-      </div>
-      <div class="stat">
-        <div class="label">Launchers seen</div>
-        <div class="value" id="installs">—</div>
-        <div class="note">ever, by this board</div>
-      </div>
-    </div>
-  </section>
 
-  <div class="toolbar">
-    <h2>Ports</h2>
-    <span class="count" id="count">reading…</span>
-    <div class="seg" role="group" aria-label="Sort ports">
-      <button data-sort="playing" aria-pressed="true">Playing</button>
-      <button data-sort="verdict" aria-pressed="false">Verdict</button>
-      <button data-sort="reviews" aria-pressed="false">Reviews</button>
-      <button data-sort="name" aria-pressed="false">Name</button>
-    </div>
-  </div>
-
-  <p class="count" id="offline" hidden>
-    The board cannot be reached right now, so the counts are missing. The rest of the page still works.
-  </p>
-
-  <div class="board">
-    <div class="row head">
-      <span>Port</span>
-      <span class="h-playing">Playing</span>
-      <span class="h-online">Online</span>
-      <span class="h-reviews">Reviews</span>
-      <span class="h-verdict">Verdict</span>
-      <span class="h-issues">Reported</span>
-    </div>
-    <div id="rows">
-      <div class="empty">Reading the board…</div>
-    </div>
-  </div>
-
-  <section class="grid2" style="margin-bottom:64px">
-    <div class="panel">
-      <h2>Where the numbers come from</h2>
-      <p style="color:#C3C9D1;font-size:13.5px;margin:0">
-        The launcher sends a short report when it opens, and while a port is running. It carries the
-        CPU, RAM and GPU of the machine, the port, and how it ran. Nothing else. People who would rather
-        not take part are never asked twice.
+      <p class="note" id="offline" hidden style="color:#C9A227;margin:0 0 10px">
+        The board cannot be reached right now, so these numbers are missing.
       </p>
-    </div>
-    <div class="panel">
-      <h2>Never collected</h2>
-      <p style="color:#C3C9D1;font-size:13.5px;margin:0">
-        Your name or account, your game folder, your saves, your logs, and your IP address — the server
-        keeps no access log at all. What is sent is listed field by field on the
-        <a href="privacy.html" style="color:#7B5CFF">privacy page</a>.
-      </p>
-    </div>
-  </section>
 
+      <div class="list" id="ports">
+        <div class="empty">Reading the board…</div>
+      </div>
+
+      <p class="note" style="margin-top:10px">
+        A port appears the moment someone runs it. Verdict is the mean of its reviews, out of five.
+      </p>
+
+      <div class="list-head" style="margin-top:34px">
+        <div>
+          <h1 style="font-size:15px">Latest reviews</h1>
+          <p class="lede">The newest ones, from any port.</p>
+        </div>
+      </div>
+      <div class="panel" id="recent">
+        <p class="note">Reading reviews…</p>
+      </div>
+    </section>
+
+    <aside class="side">
+
+      <div class="panel">
+        <h2>Online</h2>
+        <div class="big" id="online">—</div>
+        <div class="note" id="online-note">launchers seen in the last ten minutes</div>
+        <div class="split">
+          <i class="win" id="split-win" style="width:50%"></i>
+          <i class="lin" id="split-lin" style="width:50%"></i>
+        </div>
+        <div class="legend">
+          <span class="line"><span class="sw" style="background:#5B8DEF"></span>Windows <b id="sys-win">—</b></span>
+          <span class="line"><span class="sw" style="background:#F2508C"></span>Linux <b id="sys-lin">—</b></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>In a port</h2>
+        <div class="big" id="playing">—<span class="sub" id="playing-sub"></span></div>
+        <div class="note" id="playing-note">playing this moment</div>
+      </div>
+
+      <div class="panel">
+        <h2>Reviews</h2>
+        <div class="big" id="reviews">—<span class="sub" id="reviews-sub"></span></div>
+        <div class="chart" id="chart"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Most common GPU</h2>
+        <div class="rank" id="rank-gpu"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Most common CPU</h2>
+        <div class="rank" id="rank-cpu"></div>
+      </div>
+
+      <div class="panel">
+        <h2>What is sent</h2>
+        <p class="note" style="margin-top:8px">
+          CPU, RAM and GPU, the port, and how it ran — only from people who said yes.
+          <a href="privacy.html" style="color:#C7BFFF">Every field is listed here.</a>
+        </p>
+      </div>
+
+    </aside>
+  </div>
 </main>
 
 <footer>

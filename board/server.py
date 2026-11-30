@@ -211,6 +211,16 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         (playing_since,),
     ).fetchone()[0]
 
+    # Windows and Linux, counted apart: the board says which one it is looking at.
+    os_online = {row["os"]: row["n"] for row in conn.execute(
+        "SELECT os, count(*) AS n FROM install WHERE last_seen >= ? GROUP BY os", (online_since,))}
+    os_installs = {row["os"]: row["n"] for row in conn.execute(
+        "SELECT os, count(*) AS n FROM install GROUP BY os")}
+    systems = {
+        name: {"online": os_online.get(name, 0), "installs": os_installs.get(name, 0)}
+        for name in ("windows", "linux")
+    }
+
     rows = conn.execute(
         """
         SELECT p.id, p.name, p.gpu,
@@ -252,7 +262,70 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         "online": online,
         "installs": installs,
         "playing": playing,
+        "systems": systems,
+        "reviews": reviews_summary(conn, now),
+        "recent": recent_reviews(conn, 6),
         "ports": ports,
+    }
+
+
+def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
+    """The newest reviews anywhere, so the page has something to read besides counts."""
+    return [
+        {
+            "port": row["port"],
+            "name": row["name"] or row["port"],
+            "verdict": row["verdict"],
+            "cpu": row["cpu"],
+            "ram_gb": row["ram_gb"],
+            "gpu": row["gpu"],
+            "fps": row["fps"],
+            "resolution": row["resolution"],
+            "issues": [name for name in (row["issues"] or "").split(",") if name],
+            "at": row["created_at"],
+        }
+        for row in conn.execute(
+            """
+            SELECT r.port, p.name, r.verdict, r.cpu, r.ram_gb, r.gpu, r.fps, r.resolution,
+                   r.issues, r.created_at
+              FROM review r LEFT JOIN port p ON p.id = r.port
+             ORDER BY r.created_at DESC LIMIT ?
+            """,
+            (limit,),
+        )
+    ]
+
+
+def reviews_summary(conn: sqlite3.Connection, now: int) -> dict:
+    """Everything the page shows about reviews: how many, how they land, and what ran them."""
+    total = conn.execute("SELECT count(*) FROM review").fetchone()[0]
+
+    verdict = {str(score): 0 for score in range(1, 6)}
+    for row in conn.execute("SELECT verdict, count(*) AS n FROM review GROUP BY verdict"):
+        verdict[str(row["verdict"])] = row["n"]
+
+    today = now // 86400
+    counts = {row["day"]: row["n"] for row in conn.execute(
+        "SELECT day, count(*) AS n FROM review GROUP BY day")}
+    days = []
+    for offset in range(13, -1, -1):
+        day = time.strftime("%Y-%m-%d", time.gmtime((today - offset) * 86400))
+        days.append({"day": day, "count": counts.get(day, 0)})
+
+    def top(column: str) -> list[dict]:
+        return [
+            {"name": row[column], "count": row["n"]}
+            for row in conn.execute(
+                f"SELECT {column}, count(*) AS n FROM review WHERE {column} <> '' "
+                f"GROUP BY {column} ORDER BY n DESC, {column} LIMIT 5")
+        ]
+
+    return {
+        "total": total,
+        "verdict": verdict,
+        "days": days,
+        "cpu": top("cpu"),
+        "gpu": top("gpu"),
     }
 
 

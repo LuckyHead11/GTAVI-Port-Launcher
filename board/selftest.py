@@ -69,11 +69,20 @@ def main() -> int:
     check("the first name wins", row["name"] == "VIctory-NVIDIA", row["name"])
     check("so does the first family", row["gpu"] == "NVIDIA", row["gpu"])
 
+    systems = server.board(conn, now + 6 * 60)["systems"]
+    check("windows and linux are counted apart",
+          systems["windows"]["online"] == 1 and systems["linux"]["online"] == 0, str(systems))
+    beat(conn, now + 6 * 60, install="install-bbbbbb", os_name="linux")
+    systems = server.board(conn, now + 6 * 60)["systems"]
+    check("a linux install lands on the linux side", systems["linux"]["online"] == 1, str(systems))
+    check("and the two sides add up",
+          systems["windows"]["online"] + systems["linux"]["online"] == 2, str(systems))
+
     later = now + 17 * 60  # eleven minutes after the last heartbeat, which was at +6
     got = server.board(conn, later)
     check("a heartbeat older than ten minutes is offline", got["online"] == 0)
     check("and no longer playing", got["playing"] == 0)
-    check("the install still counts as known", got["installs"] == 1)
+    check("the installs still count as known", got["installs"] == 2)
 
     # --- reviews ---
     body = {"install": "install-aaaaaa", "port": "victory-nvidia", "verdict": 4,

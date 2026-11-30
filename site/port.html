@@ -17,43 +17,52 @@
       <a href="index.html">Board</a>
       <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a class="gh" href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
 
-  <section class="port-head">
+  <div class="port-head">
     <div>
-      <span class="eyebrow">Port</span>
-      <h1 id="port-title" style="margin-top:8px">Reading…</h1>
-      <p class="lede" id="port-meta" style="margin-top:10px">reading the board</p>
+      <h1 id="port-title">Reading…</h1>
+      <p class="lede" id="port-meta">reading the board</p>
+      <div id="port-gpu" style="margin-top:9px"></div>
     </div>
-    <a class="btn grow" href="index.html">All ports</a>
-  </section>
-
-  <div class="grid2">
-    <div class="panel">
-      <h2>How it was rated</h2>
-      <div class="dist" id="dist"><span class="count">reading…</span></div>
-    </div>
-    <div class="panel">
-      <h2>What went wrong</h2>
-      <div class="issues" id="issue-list"><span class="count">reading…</span></div>
-      <p class="count" style="margin-top:14px;line-height:1.6">
-        Counted across every review of this port. A port can be playable and still stutter.
-      </p>
+    <div class="side-ring">
+      <span class="num" id="port-ring" style="font-size:24px;color:#9AA2AD">—</span>
+      <a class="btn" href="index.html">All ports</a>
     </div>
   </div>
 
-  <div class="toolbar" style="margin-top:34px">
-    <h2>Recent reviews</h2>
-    <span class="count">each one shows the machine it ran on</span>
-  </div>
+  <div class="layout" style="margin-top:26px">
 
-  <div class="panel" id="reviews">
-    <div class="empty">Reading reviews…</div>
+    <section>
+      <div class="list-head">
+        <div>
+          <h1 style="font-size:15px">Recent reviews</h1>
+          <p class="lede">Each one shows the machine it ran on.</p>
+        </div>
+      </div>
+      <div class="panel" id="reviews">
+        <p class="note">Reading reviews…</p>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="panel">
+        <h2>How it was rated</h2>
+        <div class="dist" id="dist"><span class="note">reading…</span></div>
+      </div>
+      <div class="panel">
+        <h2>What went wrong</h2>
+        <div class="issues" id="issue-list" style="margin-top:10px"><span class="note">reading…</span></div>
+        <p class="note" style="margin-top:12px">
+          Counted across every review of this port. A port can be playable and still stutter.
+        </p>
+      </div>
+    </aside>
   </div>
 
 </main>
