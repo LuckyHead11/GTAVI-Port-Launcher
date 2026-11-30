@@ -50,7 +50,7 @@ header { border-bottom: 1px solid var(--line-soft); }
 header .wrap { display: flex; align-items: center; gap: 22px; height: 54px; }
 
 .wordmark { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; }
-.mark { width: 13px; height: 13px; border-radius: 4px; background: var(--grad); }
+.mark { width: 36px; height: 36px; border-radius: 9px; display: block; object-fit: contain; box-shadow: 0 0 0 1px var(--line); }
 
 nav { display: flex; gap: 20px; margin-left: auto; font-size: 12.5px; color: var(--muted); }
 nav a:hover, nav a[aria-current="page"] { color: var(--text); }
