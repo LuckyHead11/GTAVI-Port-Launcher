@@ -21,7 +21,7 @@ front end and runs the ports through Proton, found in your Steam install.
 [What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
 [Settings](#settings) · [Where things go](#where-things-go) · [Build from source](#build-from-source) ·
 [Linux](#linux) · [Good to know](#good-to-know) · [Security](#security) ·
-[Reporting problems](#reporting-problems) · [License](#license) · [Support](#support)
+[Reporting problems](#reporting-problems) · [Support](#support) · [License](#license)
 
 ## What it does
 
