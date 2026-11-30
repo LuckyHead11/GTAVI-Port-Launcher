@@ -1,0 +1,342 @@
+/* Activity: one chart per port, and one for the launcher itself, all zoomable together. */
+
+const API = new URLSearchParams(location.search).get("api") || "https://vice.kirbybirdies.com";
+
+/* A colour per port, in order of how busy they are. Violet first, since it is the house colour. */
+const COLOURS = ["#7B5CFF", "#F2508C", "#F6C67C", "#4FC3F7", "#4F9E6A", "#B44BE4", "#F05252", "#5B8DEF"];
+
+const FETCHED_HOURS = 168;
+const MIN_SPAN = 15 * 60;          // a quarter hour, the width of one point
+const STATE = { data: null, from: 0, to: 0, min: 0, max: 0, hours: 24 };
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function get(path) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 12000);
+  try {
+    const res = await fetch(API + path, { signal: stop.signal, mode: "cors" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function clock(epoch, long) {
+  const date = new Date(epoch * 1000);
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  if (!long) return hh + ":" + mm;
+  const day = date.toLocaleDateString(undefined, { weekday: "short" });
+  return day + " " + hh + ":" + mm;
+}
+
+/* One plot. Everything is drawn into an SVG sized to its container, so it stays crisp. */
+function drawPlot(host, series, colour, options) {
+  const opts = options || {};
+  host.replaceChildren();
+
+  const width = Math.max(260, host.clientWidth || 600);
+  const height = opts.height || 140;
+  const pad = { left: 34, right: 10, top: 10, bottom: 20 };
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+
+  const data = STATE.data;
+  const from = STATE.from;
+  const to = STATE.to;
+  const span = Math.max(1, to - from);
+
+  const values = [];
+  for (let i = 0; i < data.at.length; i++) {
+    const t = data.at[i];
+    if (t < from || t > to) continue;
+    const v = series[i];
+    if (v !== null && v !== undefined) values.push(v);
+  }
+  const peak = Math.max(1, ...values);
+  const top = Math.max(1, Math.ceil(peak));
+
+  const x = (t) => pad.left + ((t - from) / span) * innerW;
+  const y = (v) => pad.top + innerH - (v / top) * innerH;
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", opts.label || "activity over time");
+
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const area = document.createElementNS("http://www.w3.org/2000/svg", "path");
+
+  // horizontal guides: whole numbers while the count is small, halves once it grows
+  const guides = top <= 6 ? Array.from({ length: top + 1 }, (_, i) => i) : [0, top / 2, top];
+  for (const v of guides) {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    g.setAttribute("x1", String(pad.left));
+    g.setAttribute("x2", String(width - pad.right));
+    g.setAttribute("y1", String(y(v)));
+    g.setAttribute("y2", String(y(v)));
+    g.setAttribute("class", "grid");
+    svg.append(g);
+
+    const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    label.setAttribute("x", String(pad.left - 6));
+    label.setAttribute("y", String(y(v) + 3.5));
+    label.setAttribute("class", "tick");
+    label.setAttribute("text-anchor", "end");
+    label.textContent = String(Math.round(v * 10) / 10);
+    svg.append(label);
+  }
+
+  // the line, broken where a slot has no data
+  let d = "";
+  let started = false;
+  let firstX = null;
+  let lastX = null;
+  for (let i = 0; i < data.at.length; i++) {
+    const t = data.at[i];
+    if (t < from || t > to) continue;
+    const v = series[i];
+    if (v === null || v === undefined) {
+      started = false;
+      continue;
+    }
+    const px = x(t);
+    const py = y(v);
+    d += (started ? "L" : "M") + px.toFixed(1) + " " + py.toFixed(1) + " ";
+    started = true;
+    if (firstX === null) firstX = px;
+    lastX = px;
+  }
+
+  if (d) {
+    if (opts.fill && firstX !== null) {
+      area.setAttribute("d", d + "L" + lastX.toFixed(1) + " " + y(0) + " L" + firstX.toFixed(1) + " " + y(0) + " Z");
+      area.setAttribute("fill", colour);
+      area.setAttribute("fill-opacity", "0.14");
+      area.setAttribute("stroke", "none");
+      svg.append(area);
+    }
+    line.setAttribute("d", d.trim());
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", colour);
+    line.setAttribute("stroke-width", "2");
+    line.setAttribute("stroke-linejoin", "round");
+    line.setAttribute("stroke-linecap", "round");
+    svg.append(line);
+  } else {
+    const none = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    none.setAttribute("x", String(width / 2));
+    none.setAttribute("y", String(height / 2));
+    none.setAttribute("class", "tick");
+    none.setAttribute("text-anchor", "middle");
+    none.textContent = "no points in this window yet";
+    svg.append(none);
+  }
+
+  // four time labels along the bottom
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const t = from + (span * i) / ticks;
+    const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    label.setAttribute("x", String(x(t)));
+    label.setAttribute("y", String(height - 6));
+    label.setAttribute("class", "tick");
+    label.setAttribute("text-anchor", i === 0 ? "start" : i === ticks ? "end" : "middle");
+    label.textContent = clock(t, span > 36 * 3600);
+    svg.append(label);
+  }
+
+  // hover: a line and a readout
+  const cross = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  cross.setAttribute("class", "cross");
+  cross.setAttribute("y1", String(pad.top));
+  cross.setAttribute("y2", String(pad.top + innerH));
+  cross.style.opacity = "0";
+  svg.append(cross);
+
+  const readout = el("div", "readout");
+  readout.hidden = true;
+  host.append(svg, readout);
+
+  const onMove = (event) => {
+    const box = svg.getBoundingClientRect();
+    const px = event.clientX - box.left;
+    const t = from + ((px - pad.left) / innerW) * span;
+    let best = null;
+    for (let i = 0; i < data.at.length; i++) {
+      const at = data.at[i];
+      if (at < from || at > to) continue;
+      if (best === null || Math.abs(at - t) < Math.abs(best - t)) best = at;
+    }
+    if (best === null) return;
+    const i = data.at.indexOf(best);
+    const v = series[i];
+    const bx = x(best);
+    cross.setAttribute("x1", String(bx));
+    cross.setAttribute("x2", String(bx));
+    cross.style.opacity = "1";
+    readout.hidden = false;
+    readout.textContent = clock(best, true) + " · " + (v === null || v === undefined ? "no data" : v);
+    const left = Math.min(Math.max(8, bx - 46), width - 110);
+    readout.style.left = left + "px";
+  };
+
+  svg.addEventListener("mousemove", onMove);
+  svg.addEventListener("mouseleave", () => {
+    cross.style.opacity = "0";
+    readout.hidden = true;
+  });
+  svg.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    zoomAt(event, svg);
+  }, { passive: false });
+
+  host.append(svg);
+  return svg;
+}
+
+function zoomAt(event, svg) {
+  const box = svg.getBoundingClientRect();
+  const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+  const anchor = STATE.from + (STATE.to - STATE.from) * fraction;
+  const factor = event.deltaY > 0 ? 1.25 : 0.8;
+  setWindow(anchor - (anchor - STATE.from) * factor, anchor + (STATE.to - anchor) * factor);
+}
+
+function setWindow(from, to) {
+  const min = STATE.min;
+  const max = STATE.max;
+  let span = to - from;
+  if (span < MIN_SPAN) span = MIN_SPAN;
+  if (span > max - min) span = max - min;
+
+  let start = from;
+  if (start < min) start = min;
+  if (start + span > max) start = max - span;
+  STATE.from = Math.round(start);
+  STATE.to = Math.round(start + span);
+  render();
+}
+
+function attachPan(svg) {
+  let dragging = false;
+  let lastX = 0;
+  svg.style.cursor = "grab";
+  svg.addEventListener("mousedown", (event) => {
+    dragging = true;
+    lastX = event.clientX;
+    svg.style.cursor = "grabbing";
+  });
+  window.addEventListener("mouseup", () => {
+    dragging = false;
+    svg.style.cursor = "grab";
+  });
+  svg.addEventListener("mousemove", (event) => {
+    if (!dragging) return;
+    const span = STATE.to - STATE.from;
+    const box = svg.getBoundingClientRect();
+    const shift = ((event.clientX - lastX) / box.width) * span;
+    lastX = event.clientX;
+    setWindow(STATE.from - shift, STATE.to - shift);
+  });
+}
+
+function render() {
+  const data = STATE.data;
+  if (!data) return;
+
+  const onlineHost = document.getElementById("plot-online");
+  const online = drawPlot(onlineHost, data.online, COLOURS[0], {
+    height: 170, fill: true, label: "launchers open over time",
+  });
+  attachPan(online);
+
+  const seen = data.at.filter((t) => t >= STATE.from && t <= STATE.to).length;
+  const values = [];
+  for (let i = 0; i < data.at.length; i++) {
+    const t = data.at[i];
+    if (t >= STATE.from && t <= STATE.to && data.online[i] !== null) values.push(data.online[i]);
+  }
+  const peak = values.length ? Math.max(...values) : 0;
+  const mean = values.length ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) : "0";
+  document.getElementById("online-summary").textContent = values.length
+    ? `peak ${peak} · mean ${mean} over ${seen} points`
+    : "no points in this window yet";
+
+  const host = document.getElementById("plots");
+  host.replaceChildren();
+  if (!data.ports.length) {
+    host.append(el("p", "note", "No port has had anyone in it yet. Charts appear as soon as someone runs one."));
+  }
+  data.ports.forEach((port, index) => {
+    const colour = COLOURS[index % COLOURS.length];
+    const card = el("div", "panel plot-card");
+    const head = el("div", "chart-title");
+    const title = el("h2");
+    title.append(el("span", "swatch"), document.createTextNode(port.name || port.id));
+    title.querySelector(".swatch").style.background = colour;
+    const uptime = port.uptime === null ? "no data" : Math.round(port.uptime * 100) + "% uptime";
+    head.append(title, el("span", "note", uptime));
+    card.append(head);
+    const plot = el("div", "plot");
+    card.append(plot);
+    host.append(card);
+    attachPan(drawPlot(plot, port.playing, colour, { label: (port.name || port.id) + " players over time" }));
+  });
+
+  document.getElementById("range-note").textContent =
+    `the last ${labelFor(STATE.to - STATE.from)}, one point every fifteen minutes`;
+}
+
+function labelFor(seconds) {
+  const hours = seconds / 3600;
+  if (hours <= 7) return hours <= 1.5 ? Math.round(seconds / 60) + " minutes" : Math.round(hours) + " hours";
+  if (hours <= 48) return Math.round(hours) + " hours";
+  return Math.round(hours / 24) + " days";
+}
+
+function setPreset(hours) {
+  STATE.hours = hours;
+  for (const button of document.querySelectorAll("[data-range]")) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.range) === hours));
+  }
+  const end = STATE.max;
+  setWindow(end - hours * 3600, end);
+}
+
+async function main() {
+  let data;
+  try {
+    data = await get("/api/history?hours=" + FETCHED_HOURS);
+  } catch {
+    document.getElementById("plot-online").append(el("p", "note", "The history cannot be reached right now."));
+    document.getElementById("plots").replaceChildren();
+    return;
+  }
+
+  STATE.data = data;
+  STATE.min = data.at[0];
+  STATE.max = data.at[data.at.length - 1];
+  STATE.hours = 24;
+  setPreset(24);
+
+  for (const button of document.querySelectorAll("[data-range]")) {
+    button.addEventListener("click", () => setPreset(Number(button.dataset.range)));
+  }
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(render, 150);
+  });
+}
+
+main();

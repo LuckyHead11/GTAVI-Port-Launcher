@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity — ViceLauncher board</title>
+<meta name="description" content="How many launchers were open, and which ports had people in them, over the last week.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="wordmark" href="index.html"><span class="mark"></span>ViceLauncher</a>
+    <nav>
+      <a href="index.html">Board</a>
+      <a href="history.html" aria-current="page">Activity</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="download.html">Download</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="list-head" style="margin-top:26px">
+    <div>
+      <h1>Activity</h1>
+      <p class="lede" id="range-note">the last day, one point every fifteen minutes</p>
+    </div>
+    <div class="right">
+      <div class="seg" role="group" aria-label="Time range">
+        <button data-range="6" aria-pressed="false">6 h</button>
+        <button data-range="24" aria-pressed="true">24 h</button>
+        <button data-range="72" aria-pressed="false">3 d</button>
+        <button data-range="168" aria-pressed="false">7 d</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="note" id="hint" style="margin:0 0 14px">
+    Scroll over a chart to zoom, drag to pan, hover for the exact number.
+  </p>
+
+  <section class="panel" style="padding:18px 18px 10px">
+    <div class="chart-title">
+      <h2>In the launcher</h2>
+      <span class="note" id="online-summary">reading…</span>
+    </div>
+    <div class="plot" id="plot-online"></div>
+  </section>
+
+  <div class="list-head" style="margin-top:30px">
+    <div>
+      <h2 style="font-size:15px;letter-spacing:-0.01em;text-transform:none;color:var(--text)">Ports</h2>
+      <p class="lede">One line per port: how many people were inside it. Sitting at zero is downtime.</p>
+    </div>
+  </div>
+
+  <div class="plots" id="plots">
+    <p class="note">Reading the history…</p>
+  </div>
+
+  <p class="note" style="margin-top:18px">
+    A point is written every fifteen minutes and kept for a month. “Uptime” is the share of those
+    points with at least one person in the port; a break in a line means the board recorded nothing
+    then, not that nobody was playing.
+  </p>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
+    <span class="grad"></span>
+  </div>
+</footer>
+
+<script src="assets/history.js"></script>
+</body>
+</html>

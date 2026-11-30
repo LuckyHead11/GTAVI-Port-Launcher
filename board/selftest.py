@@ -137,6 +137,28 @@ def main() -> int:
     check("and says how far the build got", got["reviews"][0]["reached"] == "ingame",
           str(got["reviews"][0]["reached"]))
 
+    # --- history ---
+    made = server.snapshot(conn, now + 30 * 60)
+    check("a snapshot writes one point", made)
+    check("the same quarter hour is not written twice",
+          server.snapshot(conn, now + 30 * 60) is False)
+    beat(conn, now + 44 * 60, port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA")
+    server.snapshot(conn, now + 45 * 60)
+
+    got = server.history(conn, now + 45 * 60, 2)
+    check("the history is a dense grid",
+          len(got["at"]) == len(got["online"]) == 9, str(len(got["at"])))
+    check("a slot with nothing recorded is null", got["online"][0] is None)
+    check("the newest slot carries the count", got["online"][-1] == 1, str(got["online"][-1]))
+    check("the window starts where asked",
+          got["at"][-1] - got["at"][0] == 8 * server.SNAPSHOT_STEP)
+    port = next(p for p in got["ports"] if p["id"] == "victory-nvidia")
+    check("the port series says who was in it", port["playing"][-1] == 1, str(port["playing"]))
+    check("uptime is the share of slots someone was in it",
+          port["uptime"] == 0.333, str(port["uptime"]))
+    check("every series is as long as the grid",
+          all(len(p["playing"]) == len(got["at"]) for p in got["ports"]))
+
     # --- text handling ---
     check("control characters are stripped", server.text("a\x00b\nc", 10, "x") == "abc")
     check("text is capped", len(server.text("x" * 500, 120, "x")) == 120)

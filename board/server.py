@@ -26,6 +26,9 @@ VERSION = "1.2.0"
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
 BOARD_CACHE_SECONDS = 15
+SNAPSHOT_STEP = 15 * 60      # one point every quarter of an hour
+RETENTION = 30 * 86400       # a month of history, no more
+MAX_HOURS = 24 * 30
 MAX_BODY = 8 * 1024
 
 # The things these ports actually do: they run, but badly. Taken from the ports' own
@@ -79,6 +82,22 @@ CREATE TABLE IF NOT EXISTS review (
   UNIQUE (install_id, port, day)
 );
 CREATE INDEX IF NOT EXISTS review_port ON review(port, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS snapshot (
+  at       INTEGER PRIMARY KEY,
+  online   INTEGER NOT NULL,
+  playing  INTEGER NOT NULL,
+  windows  INTEGER NOT NULL DEFAULT 0,
+  linux    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS port_snapshot (
+  at      INTEGER NOT NULL,
+  port    TEXT NOT NULL,
+  playing INTEGER NOT NULL,
+  PRIMARY KEY (at, port)
+);
+CREATE INDEX IF NOT EXISTS port_snapshot_port ON port_snapshot(port, at);
 """
 
 
@@ -206,6 +225,7 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
         )
     conn.commit()
     prune(conn, now)
+    snapshot(conn, now)
 
 
 def board(conn: sqlite3.Connection, now: int) -> dict:
@@ -424,6 +444,111 @@ def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
     }
 
 
+# ---------------------------------------------------------------- history
+
+def snapshot(conn: sqlite3.Connection, now: int) -> bool:
+    """One point for this quarter hour. Called by the timer, and by the first heartbeat of a slot."""
+    at = now - (now % SNAPSHOT_STEP)
+    if conn.execute("SELECT 1 FROM snapshot WHERE at = ?", (at,)).fetchone():
+        return False
+
+    online_since = now - ONLINE_WINDOW
+    playing_since = now - PLAYING_WINDOW
+    online = conn.execute(
+        "SELECT count(*) FROM install WHERE last_seen >= ?", (online_since,)).fetchone()[0]
+    playing = conn.execute(
+        "SELECT count(*) FROM install WHERE last_seen >= ? AND playing_port IS NOT NULL",
+        (playing_since,)).fetchone()[0]
+    by_os = {row["os"]: row["n"] for row in conn.execute(
+        "SELECT os, count(*) AS n FROM install WHERE last_seen >= ? GROUP BY os", (online_since,))}
+
+    conn.execute(
+        "INSERT INTO snapshot (at, online, playing, windows, linux) VALUES (?, ?, ?, ?, ?)",
+        (at, online, playing, by_os.get("windows", 0), by_os.get("linux", 0)))
+
+    for row in conn.execute(
+            "SELECT playing_port, count(*) AS n FROM install"
+            " WHERE last_seen >= ? AND playing_port IS NOT NULL GROUP BY playing_port",
+            (playing_since,)):
+        conn.execute("INSERT OR REPLACE INTO port_snapshot (at, port, playing) VALUES (?, ?, ?)",
+                     (at, row["playing_port"], row["n"]))
+
+    conn.execute("DELETE FROM snapshot WHERE at < ?", (now - RETENTION,))
+    conn.execute("DELETE FROM port_snapshot WHERE at < ?", (now - RETENTION,))
+    conn.commit()
+    return True
+
+
+def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
+    """The last few hours as a dense grid: one slot per quarter hour, null where nothing was recorded."""
+    hours = max(1, min(hours, MAX_HOURS))
+    end = now - (now % SNAPSHOT_STEP)
+    start = end - (hours * 3600)
+    slots = [start + i * SNAPSHOT_STEP for i in range(int(hours * 3600 / SNAPSHOT_STEP) + 1)]
+    index = {at: i for i, at in enumerate(slots)}
+
+    online = [None] * len(slots)
+    windows = [None] * len(slots)
+    linux = [None] * len(slots)
+    playing = [None] * len(slots)
+    for row in conn.execute(
+            "SELECT at, online, playing, windows, linux FROM snapshot WHERE at >= ? AND at <= ?",
+            (start, end)):
+        i = index.get(row["at"])
+        if i is None:
+            continue
+        online[i] = row["online"]
+        playing[i] = row["playing"]
+        windows[i] = row["windows"]
+        linux[i] = row["linux"]
+
+    known = {row["id"]: row for row in conn.execute("SELECT id, name, gpu FROM port")}
+    series: dict[str, list[int | None]] = {}
+    for row in conn.execute(
+            "SELECT at, port, playing FROM port_snapshot WHERE at >= ? AND at <= ?", (start, end)):
+        i = index.get(row["at"])
+        if i is None:
+            continue
+        series.setdefault(row["port"], [None] * len(slots))[i] = row["playing"]
+
+    # A port with nobody in it is a zero, not a gap — but only in the slots the board actually
+    # recorded. Missing slots stay null so the chart can show its own downtime.
+    for port_id in known:
+        series.setdefault(port_id, [None] * len(slots))
+    for values in series.values():
+        for i, value in enumerate(values):
+            if value is None and online[i] is not None:
+                values[i] = 0
+
+    ports = []
+    for port_id, values in series.items():
+        meta = known.get(port_id)
+        recorded = [values[i] for i in range(len(slots)) if online[i] is not None]
+        up = sum(1 for v in recorded if v and v > 0)
+        ports.append({
+            "id": port_id,
+            "name": meta["name"] if meta else port_id,
+            "gpu": meta["gpu"] if meta else "",
+            "playing": values,
+            "uptime": round(up / len(recorded), 3) if recorded else None,
+        })
+    # the busiest ports first, so the small multiples read in order of interest
+    ports.sort(key=lambda p: (-sum(v or 0 for v in p["playing"]), p["name"].lower()))
+
+    return {
+        "step": SNAPSHOT_STEP,
+        "hours": hours,
+        "from": start,
+        "to": end,
+        "at": slots,
+        "online": online,
+        "playing": playing,
+        "windows": windows,
+        "linux": linux,
+        "ports": ports,
+    }
+
+
 # ---------------------------------------------------------------- http
 
 _cache_lock = threading.Lock()
@@ -495,6 +620,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, {"ok": True, "version": VERSION})
                 if url.path == "/api/board":
                     return self.send(200, self.board_cached(conn))
+                if url.path == "/api/history":
+                    query = parse_qs(url.query)
+                    try:
+                        hours = int((query.get("hours") or ["24"])[0])
+                    except ValueError:
+                        hours = 24
+                    return self.send(200, history(conn, int(time.time()), hours))
                 if url.path == "/api/reviews":
                     port = ident((parse_qs(url.query).get("port") or [""])[0], "port")
                     return self.send(200, reviews(conn, port))
@@ -546,4 +678,9 @@ def serve(db_path: str = DB_PATH, addr: str = ADDR, port: int = PORT) -> None:
 
 
 if __name__ == "__main__":
-    serve(*(sys.argv[1:] or []))
+    if len(sys.argv) > 1 and sys.argv[1] == "--snapshot":
+        with connect() as _conn:
+            made = snapshot(_conn, int(time.time()))
+        sys.stderr.write("snapshot: " + ("written" if made else "already had this slot") + "\n")
+    else:
+        serve(*(sys.argv[1:] or []))

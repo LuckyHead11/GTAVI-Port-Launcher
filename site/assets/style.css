@@ -227,6 +227,36 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 .btn:hover::before { opacity: 1; animation: turn 4s linear infinite; }
 @keyframes turn { to { --spin: 360deg; } }
 
+
+/* ---------- activity charts ---------- */
+
+.chart-title { display: flex; align-items: baseline; gap: 12px; }
+.chart-title h2 {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; letter-spacing: -0.01em; text-transform: none; color: var(--text);
+}
+.chart-title .note { margin-left: auto; }
+.swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: 0 0 auto; }
+
+.plot { position: relative; margin-top: 6px; }
+.plot svg { display: block; touch-action: none; }
+.plot .grid { stroke: #222932; stroke-width: 1; }
+.plot .tick { fill: var(--dim); font-size: 10px; font-family: var(--mono); }
+.plot .cross { stroke: #59616D; stroke-width: 1; stroke-dasharray: 3 3; }
+
+.readout {
+  position: absolute; top: 0; padding: 3px 8px; border-radius: 6px;
+  background: #0F1216; border: 1px solid var(--line); color: var(--text);
+  font-size: 11.5px; font-family: var(--mono); white-space: nowrap; pointer-events: none;
+}
+
+.plots { display: grid; gap: 12px; }
+.plot-card { padding: 16px 18px 8px; }
+
+@media (min-width: 1000px) {
+  .plots { grid-template-columns: 1fr 1fr; }
+}
+
 /* ---------- port page ---------- */
 
 .port-head { display: flex; align-items: flex-start; gap: 20px; padding: 30px 0 4px; flex-wrap: wrap; }

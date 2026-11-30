@@ -39,11 +39,29 @@ python3 board/selftest.py
 | GET | `/api/board` | — | counts, per-port rows, review summary, recent reviews |
 | POST | `/api/review` | verdict, reached, fps?, resolution?, issues, cpu, ram_gb, gpu, os, version, build? | `201`, `409` with `next_allowed` if already today |
 | GET | `/api/reviews?port=<id>` | — | the last 50 reviews of one port |
+| GET | `/api/history?hours=24` | — | the last N hours as a dense grid of counts |
 | GET | `/api/health` | — | `{ok: true}` |
 
 `os` is `windows` or `linux`. `reached` is one of `menu`, `prologue`, `ingame`, `mission`.
 `issues` is a comma list from `crash, fps, stutter, black, missing, stretched, lighting, audio,
 controller, loading`. A resolution must look like `1920x1080`.
+
+## History
+
+One point is written every quarter hour into `snapshot` (launchers online, in a port, Windows,
+Linux) and `port_snapshot` (how many were in each port). Points are kept for 30 days. Missing
+slots stay null, so a chart can tell its own downtime from a quiet night.
+
+The timer does it even when nobody is using the board:
+
+```
+/etc/systemd/system/viceboard-snapshot.service   # python3 server.py --snapshot
+/etc/systemd/system/viceboard-snapshot.timer     # OnCalendar=*:0/15
+```
+
+`/api/history?hours=24` returns `step`, `from`, `to`, `at` (the slot timestamps), `online`,
+`playing`, `windows`, `linux`, and one entry per port with its series and its `uptime` — the
+share of recorded slots that had at least one person in it.
 
 ## How it is deployed
 
