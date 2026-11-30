@@ -98,6 +98,9 @@ public static class HailsClient
                 // The site's ladder is reported on NVIDIA cards; that is the card a reader should assume.
                 Gpu = new[] { "NVIDIA" },
                 Percent = percent,
+                // The milestones the site counts are the only completeness figure it publishes, so
+                // they stand in for the graphics column and say so in the tooltip.
+                Render = total > 0 ? (double)milestones / total : 0,
                 Rank = int.Parse(m.Groups[1].Value),
                 Summary = $"Listed by vi.hails.app at {percent:0}% ({milestones} of {total} milestones).",
                 FromHails = true

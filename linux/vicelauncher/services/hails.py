@@ -78,6 +78,8 @@ def parse(text: str) -> List[Effort]:
             # The ladder is reported on NVIDIA cards; that is the card a reader should assume.
             gpu=["NVIDIA"],
             percent=percent,
+            # The milestones the site counts are the only completeness figure it publishes.
+            render=(milestones / total) if total else 0,
             rank=int(m.group(1)),
             summary=(f"Listed by vi.hails.app at {percent:g}% "
                      f"({milestones} of {total} milestones)."),

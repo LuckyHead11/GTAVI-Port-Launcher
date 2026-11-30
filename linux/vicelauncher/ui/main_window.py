@@ -416,6 +416,11 @@ class MainWindow(Gtk.ApplicationWindow):
         for e in ordered:
             e.fit = score.fit(e, self.rig)
 
+        # A hails port has no measurements of its own: the site's ladder score is the only figure.
+        for e in ordered:
+            if getattr(e, "from_hails", False):
+                e.fit = int(round(e.percent))
+
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
         for i, e in enumerate(ordered):
             e.rank = i + 1

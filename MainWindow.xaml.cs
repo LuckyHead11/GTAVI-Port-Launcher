@@ -193,6 +193,11 @@ public partial class MainWindow : Window
 
             foreach (var effort in candidates) effort.Fit = Score.Fit(effort, _rig);
 
+            // A hails port has no measurements of its own, so the site's ladder score is the only
+            // quality figure there is; the row marks it as an estimate in its tooltip.
+            foreach (var effort in candidates.Where(e => e.FromHails))
+                effort.Fit = (int)Math.Round(effort.Percent);
+
             var ordered = candidates
                 .OrderByDescending(e => e.Fit)
                 .ThenByDescending(e => e.Percent)
@@ -393,6 +398,9 @@ public partial class MainWindow : Window
 
     private void TableSplit_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
     {
+        // The list row has a minimum as well: without it a hard drag leaves a card too short to grab.
+        var max = Math.Max(160, ActualHeight - 360);
+        if (TableRow.ActualHeight > max) TableRow.Height = new GridLength(max);
         _settings.TableHeight = Math.Round(TableRow.ActualHeight);
         PortStore.SaveSettings(_settings);
     }
@@ -401,7 +409,7 @@ public partial class MainWindow : Window
     private void ClampTable()
     {
         if (TableRow is null || ActualHeight <= 0) return;
-        var max = Math.Max(160, ActualHeight - 320);
+        var max = Math.Max(160, ActualHeight - 360);
         if (TableRow.ActualHeight > max) TableRow.Height = new GridLength(max);
     }
 
@@ -3488,9 +3496,24 @@ public sealed class PortRow : INotifyPropertyChanged
         : "This port is not supported by this launcher version yet";
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
-    public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 ? Effort.Fit.ToString() : "–";
+    public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 || Effort.FromHails
+        ? Effort.Fit.ToString()
+        : "–";
     public string FpsText => Effort.Fps > 0 ? $"{Effort.Fps:0} fps" : "–";
-    public string GraphicsText => Effort.Fps > 0 && Effort.Render > 0 ? $"{Effort.Render * 100:0}%" : "–";
+    public string GraphicsText => Effort.Render > 0 && (Effort.Fps > 0 || Effort.FromHails)
+        ? $"{Effort.Render * 100:0}%"
+        : "–";
+
+    // A hails row carries the site's figures, not measurements taken here, and says so.
+    public string FitTip => Effort.FromHails
+        ? "vi.hails.app's ladder score for this port, not measured on this PC."
+        : "";
+    public string SpeedTip => Effort.FromHails
+        ? "No frame rate has been reported for this port on vi.hails.app."
+        : "";
+    public string GraphicsTip => Effort.FromHails
+        ? "Share of vi.hails.app's 25 milestones met, not a graphics test."
+        : "";
     public string PercentText => $"{Effort.Percent:0.#}%";
     public string SizeText { get; private set; } = "–";
 

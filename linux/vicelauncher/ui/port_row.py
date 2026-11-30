@@ -144,7 +144,9 @@ class PortRow:
 
     def refresh(self) -> None:
         e = self.effort
-        runs = e.fps > 0 or e.playable >= 1
+        # A hails row has no measurements of its own; the ladder score stands in for the fit and
+        # its milestones for the graphics column, and the tooltip says so.
+        runs = e.fps > 0 or e.playable >= 1 or e.from_hails
         self.rank_label.set_text(self.rank)
         self.best_chip.set_visible(self.is_best)
         self.update_chip.set_visible(self.needs_update)
@@ -155,7 +157,7 @@ class PortRow:
         self.amd_chip.set_visible(self.is_amd)
         self.fit_label.set_text(str(e.fit) if runs else "–")
         self.fps_label.set_text(f"{fmt0(e.fps)} fps" if e.fps > 0 else "–")
-        self.gfx_label.set_text(f"{fmt0(e.render * 100)}%" if e.fps > 0 and e.render > 0 else "–")
+        self.gfx_label.set_text(f"{fmt0(e.render * 100)}%" if e.render > 0 and (e.fps > 0 or e.from_hails) else "–")
         self.pct_label.set_text(f"{fmt1(e.percent)}%")
         self.version_label.set_text(self.version_short)
         self.version_label.set_tooltip_text(self.version_detail or None)
