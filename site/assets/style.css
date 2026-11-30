@@ -184,6 +184,24 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 .chart .bar.empty { background: #242A31; }
 .chart .day { font-size: 8.5px; color: var(--dim); font-family: var(--mono); text-align: center; align-self: end; }
 
+/* ---------- promo band ---------- */
+
+.promo {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  background: linear-gradient(100deg, #1B2027 0%, #15181D 60%);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 18px; margin: 18px 0 22px;
+  position: relative; overflow: hidden;
+}
+.promo::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+  background: var(--grad);
+}
+.promo div { min-width: 0; }
+.promo strong { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+.promo .note { display: block; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.promo .btn { margin-left: auto; }
+
 /* ---------- buttons ---------- */
 
 .btn {
@@ -193,6 +211,8 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
   cursor: pointer; isolation: isolate;
 }
 .btn:hover { background: var(--panel-2); }
+.btn.primary { background: #6F51F0; border-color: #7B5CFF; color: #fff; font-weight: 600; }
+.btn.primary:hover { background: #7E63F5; color: #fff; }
 .btn::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px;
   background: conic-gradient(from var(--spin), #8468FF, #C64BEC, #FF4F8B, #FFBE66, #8468FF);

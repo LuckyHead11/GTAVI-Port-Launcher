@@ -86,7 +86,7 @@ def _tick() -> None:
         debug_log.write("board", f"heartbeat answered {status}")
 
 
-def review(settings, port: str, verdict: int, fps: Optional[int],
+def review(settings, port: str, verdict: int, reached: Optional[str], fps: Optional[int],
            resolution: Optional[str], issues, build: Optional[str]) -> Tuple[bool, str]:
     """One review. The answer is meant for the window that asked, so it says what happened."""
     rig = system_info.detect()
@@ -94,6 +94,7 @@ def review(settings, port: str, verdict: int, fps: Optional[int],
         "install": install_id(settings),
         "port": port,
         "verdict": verdict,
+        "reached": reached,
         "fps": fps,
         "resolution": resolution,
         "issues": ",".join(issues or []),

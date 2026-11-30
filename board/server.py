@@ -28,7 +28,12 @@ PLAYING_WINDOW = 5 * 60      # and named a port in the last five
 BOARD_CACHE_SECONDS = 15
 MAX_BODY = 8 * 1024
 
-ISSUES = {"crash", "stutter", "colours", "audio", "controller", "loading", "camera", "other"}
+# The things these ports actually do: they run, but badly. Taken from the ports' own
+# issue trackers rather than invented.
+ISSUES = {"crash", "fps", "stutter", "black", "missing", "stretched", "lighting", "audio",
+          "controller", "loading"}
+# How far a build got, in the trackers' own words.
+REACHED = {"menu", "prologue", "ingame", "mission"}
 OSES = {"windows", "linux"}
 
 # The page lives on GitHub Pages; localhost is for working on it.
@@ -69,6 +74,7 @@ CREATE TABLE IF NOT EXISTS review (
   os          TEXT NOT NULL,
   app_version TEXT NOT NULL,
   build       TEXT,
+  reached     TEXT,
   created_at  INTEGER NOT NULL,
   UNIQUE (install_id, port, day)
 );
@@ -101,6 +107,9 @@ def init_db(path: str) -> None:
         os.makedirs(parent, exist_ok=True)
     with connect(path) as conn:
         conn.executescript(SCHEMA)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(review)")}
+        if "reached" not in columns:
+            conn.execute("ALTER TABLE review ADD COLUMN reached TEXT")
 
 
 # ---------------------------------------------------------------- validation
@@ -282,12 +291,13 @@ def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
             "fps": row["fps"],
             "resolution": row["resolution"],
             "issues": [name for name in (row["issues"] or "").split(",") if name],
+            "reached": row["reached"],
             "at": row["created_at"],
         }
         for row in conn.execute(
             """
             SELECT r.port, p.name, r.verdict, r.cpu, r.ram_gb, r.gpu, r.fps, r.resolution,
-                   r.issues, r.created_at
+                   r.issues, r.reached, r.created_at
               FROM review r LEFT JOIN port p ON p.id = r.port
              ORDER BY r.created_at DESC LIMIT ?
             """,
@@ -359,17 +369,20 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
         "os": text(body.get("os"), 12, "os").lower(),
         "app_version": text(body.get("version"), 20, "version"),
         "build": text(body.get("build"), 60, "build") or None,
+        "reached": text(body.get("reached"), 12, "reached") or None,
         "created_at": now,
     }
     if row["os"] not in OSES:
         raise Bad(400, "os must be windows or linux")
+    if row["reached"] is not None and row["reached"] not in REACHED:
+        raise Bad(400, "reached is not one of the known stages")
 
     try:
         conn.execute(
             "INSERT INTO review (install_id, port, day, verdict, fps, resolution, issues,"
-            " cpu, ram_gb, gpu, os, app_version, build, created_at)"
+            " cpu, ram_gb, gpu, os, app_version, build, reached, created_at)"
             " VALUES (:install, :port, :day, :verdict, :fps, :resolution, :issues,"
-            " :cpu, :ram_gb, :gpu, :os, :app_version, :build, :created_at)",
+            " :cpu, :ram_gb, :gpu, :os, :app_version, :build, :reached, :created_at)",
             row,
         )
         conn.commit()
@@ -381,7 +394,7 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
 def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
     rows = conn.execute(
         "SELECT port, verdict, fps, resolution, issues, cpu, ram_gb, gpu, os,"
-        " app_version, build, created_at FROM review WHERE port = ?"
+        " app_version, build, reached, created_at FROM review WHERE port = ?"
         " ORDER BY created_at DESC LIMIT ?",
         (port, limit),
     ).fetchall()
@@ -399,6 +412,7 @@ def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
                 "os": row["os"],
                 "version": row["app_version"],
                 "build": row["build"],
+                "reached": row["reached"],
                 "at": row["created_at"],
             }
             for row in rows

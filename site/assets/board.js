@@ -2,9 +2,14 @@
 
 const API = new URLSearchParams(location.search).get("api") || "https://vice.kirbybirdies.com";
 
+/* What these ports actually do: they run, but badly. Taken from their own issue trackers. */
 const ISSUE_WORDS = {
-  crash: "crashes", stutter: "stutter", colours: "wrong colours", audio: "audio",
-  controller: "controller", loading: "loading", camera: "camera", other: "other",
+  crash: "crashes", fps: "very low fps", stutter: "stutter", black: "black screen",
+  missing: "missing faces", stretched: "stretched shapes", lighting: "lighting",
+  audio: "audio", controller: "controller", loading: "stuck loading",
+};
+const REACHED_WORDS = {
+  menu: "menu only", prologue: "prologue", ingame: "in-game", mission: "missions",
 };
 const VERDICT_WORDS = ["Broken", "Poor", "Playable", "Good", "Great"];
 
@@ -220,8 +225,9 @@ function drawRecent(reviews) {
     const rig = el("div", "rig");
     rig.textContent = [review.cpu, review.ram_gb ? review.ram_gb + " GB" : "", review.gpu].filter(Boolean).join(" · ");
     row.append(top, rig);
-    if (review.fps || (review.issues || []).length) {
+    if (review.fps || review.reached || (review.issues || []).length) {
       const facts = el("div", "facts");
+      if (review.reached) facts.append(el("span", "chip", REACHED_WORDS[review.reached] || review.reached));
       if (review.fps) {
         const fps = el("span");
         fps.append(document.createTextNode("fps "), el("b", "", String(review.fps)));
@@ -303,6 +309,7 @@ function drawReviewList(reviews) {
     card.append(top, rig);
 
     const facts = el("div", "facts");
+    if (review.reached) facts.append(el("span", "chip", REACHED_WORDS[review.reached] || review.reached));
     if (review.fps) {
       const fps = el("span");
       fps.append(document.createTextNode("fps "), el("b", "", String(review.fps)));

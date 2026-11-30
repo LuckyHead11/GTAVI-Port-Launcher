@@ -17,6 +17,9 @@
     <TextBlock Text="How it ran" Style="{StaticResource H2}" Margin="0,20,0,8"/>
     <StackPanel x:Name="VerdictRow" Orientation="Horizontal"/>
 
+    <TextBlock Text="How far it got" Style="{StaticResource H2}" Margin="0,18,0,8"/>
+    <StackPanel x:Name="ReachedRow" Orientation="Horizontal"/>
+
     <Grid Margin="0,18,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>

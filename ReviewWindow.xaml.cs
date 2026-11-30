@@ -14,16 +14,28 @@ namespace ViceLauncher;
 /// </summary>
 public partial class ReviewWindow : Window
 {
+    /// <summary>What these ports actually do. Taken from their own issue trackers, not invented.</summary>
     private static readonly (string Id, string Label)[] Issues =
     {
         ("crash", "Crashes"),
+        ("fps", "Very low fps"),
         ("stutter", "Stutter"),
-        ("colours", "Wrong colours"),
+        ("black", "Black screen"),
+        ("missing", "Missing faces"),
+        ("stretched", "Stretched shapes"),
+        ("lighting", "Lighting"),
         ("audio", "Audio"),
         ("controller", "Controller"),
-        ("loading", "Loading"),
-        ("camera", "Camera"),
-        ("other", "Other")
+        ("loading", "Stuck loading")
+    };
+
+    /// <summary>How far the build got, in the trackers' own words.</summary>
+    private static readonly (string Id, string Label)[] Stages =
+    {
+        ("menu", "Menu only"),
+        ("prologue", "Prologue"),
+        ("ingame", "In-game"),
+        ("mission", "Missions")
     };
 
     private static readonly string[] Verdicts = { "Broken", "Poor", "Playable", "Good", "Great" };
@@ -32,8 +44,10 @@ public partial class ReviewWindow : Window
     private readonly Effort _port;
     private readonly string? _build;
     private readonly List<Button> _verdictButtons = new();
+    private readonly List<Button> _stageButtons = new();
     private readonly List<CheckBox> _issueBoxes = new();
     private int _verdict;
+    private string? _stage;
 
     public ReviewWindow(Settings settings, Effort port, string? build)
     {
@@ -58,6 +72,21 @@ public partial class ReviewWindow : Window
             button.Click += (_, _) => Choose(score);
             _verdictButtons.Add(button);
             VerdictRow.Children.Add(button);
+        }
+
+        foreach (var (id, label) in Stages)
+        {
+            var stage = id;
+            var button = new Button
+            {
+                Style = (Style)FindResource("Secondary"),
+                Content = label,
+                Margin = new Thickness(0, 0, 6, 0),
+                MinWidth = 104
+            };
+            button.Click += (_, _) => ChooseStage(stage, button);
+            _stageButtons.Add(button);
+            ReachedRow.Children.Add(button);
         }
 
         foreach (var (id, label) in Issues)
@@ -92,6 +121,18 @@ public partial class ReviewWindow : Window
         Message.Visibility = Visibility.Collapsed;
     }
 
+    private void ChooseStage(string stage, Button chosen)
+    {
+        _stage = stage;
+        foreach (var button in _stageButtons)
+        {
+            var on = ReferenceEquals(button, chosen);
+            button.Background = (Brush)FindResource(on ? "AccentBrush" : "PanelBrush");
+            button.Foreground = (Brush)FindResource(on ? "AccentTextBrush" : "TextBrush");
+        }
+        Message.Visibility = Visibility.Collapsed;
+    }
+
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
         if (_verdict == 0)
@@ -119,7 +160,7 @@ public partial class ReviewWindow : Window
         SendButton.Content = "Sending…";
 
         var answer = await BoardClient.ReviewAsync(_settings, new BoardClient.ReviewRequest(
-            _port.Id, _port.Name, string.Join("/", _port.Gpu), _verdict, fps,
+            _port.Id, _port.Name, string.Join("/", _port.Gpu), _verdict, _stage, fps,
             string.IsNullOrWhiteSpace(ResolutionBox.Text) ? null : ResolutionBox.Text.Trim(),
             issues.ToArray(), _build));
 

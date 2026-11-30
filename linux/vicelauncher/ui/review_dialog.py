@@ -14,11 +14,17 @@ from ..services import board, system_info
 from .widgets import PrimaryButton, box, button, check, label, margins, segmented, style_window
 
 VERDICTS = ["Broken", "Poor", "Playable", "Good", "Great"]
+# What these ports actually do: they run, but badly. Taken from their own issue trackers.
 ISSUES = [
-    ("crash", "Crashes"), ("stutter", "Stutter"), ("colours", "Wrong colours"),
-    ("audio", "Audio"), ("controller", "Controller"), ("loading", "Loading"),
-    ("camera", "Camera"), ("other", "Other"),
+    ("crash", "Crashes"), ("fps", "Very low fps"), ("stutter", "Stutter"),
+    ("black", "Black screen"), ("missing", "Missing faces"), ("stretched", "Stretched shapes"),
+    ("lighting", "Lighting"), ("audio", "Audio"), ("controller", "Controller"),
+    ("loading", "Stuck loading"),
 ]
+
+# How far the build got, in the trackers' own words.
+STAGES = ["Menu only", "Prologue", "In-game", "Missions"]
+STAGE_IDS = ["menu", "prologue", "ingame", "mission"]
 
 
 class ReviewDialog(Gtk.Window):
@@ -34,6 +40,7 @@ class ReviewDialog(Gtk.Window):
         self._build_ref = build
         self._on_done = on_done
         self._verdict = 2
+        self._stage = STAGE_IDS[1]
         self._checks: dict[str, Gtk.CheckButton] = {}
 
         root = margins(box(True, 0), 24, 28, 22, 28)
@@ -42,6 +49,9 @@ class ReviewDialog(Gtk.Window):
 
         root.append(margins(label("How it ran", "h-small"), top=20, bottom=8))
         root.append(segmented(VERDICTS, self._verdict, self._choose))
+
+        root.append(margins(label("How far it got", "h-small"), top=18, bottom=8))
+        root.append(segmented(STAGES, 1, self._choose_stage))
 
         numbers = box(False, 16)
         self.fps = self._entry(numbers, "Frames per second (optional)", 4)
@@ -90,6 +100,9 @@ class ReviewDialog(Gtk.Window):
     def _choose(self, index: int) -> None:
         self._verdict = index
 
+    def _choose_stage(self, index: int) -> None:
+        self._stage = STAGE_IDS[index] if 0 <= index < len(STAGE_IDS) else None
+
     def _send(self) -> None:
         fps_text = (self.fps.get_text() or "").strip()
         fps = None
@@ -106,8 +119,8 @@ class ReviewDialog(Gtk.Window):
         self.send.set_label("Sending…")
 
         def work():
-            ok, message = board.review(self._settings, self._port_id, self._verdict + 1, fps,
-                                       resolution, issues, self._build_ref)
+            ok, message = board.review(self._settings, self._port_id, self._verdict + 1,
+                                       self._stage, fps, resolution, issues, self._build_ref)
             GLib.idle_add(lambda: (self._done(ok, message), False)[1])
 
         threading.Thread(target=work, name="board-review", daemon=True).start()

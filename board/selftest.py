@@ -88,7 +88,7 @@ def main() -> int:
     body = {"install": "install-aaaaaa", "port": "victory-nvidia", "verdict": 4,
             "fps": 58, "resolution": "1920x1080", "issues": "stutter,crash,banana",
             "cpu": "Ryzen 7 5800X", "ram_gb": 32, "gpu": "RTX 3070", "os": "windows",
-            "version": "1.2.0", "build": "abc123"}
+            "version": "1.2.0", "build": "abc123", "reached": "ingame"}
     answer = server.review(conn, body, now + 7 * 60)
     check("a review is accepted", "next_allowed" in answer)
     check("the next one waits for tomorrow",
@@ -111,6 +111,9 @@ def main() -> int:
     problem = raises(lambda: server.review(conn, {**body, "verdict": 9}, tomorrow + 60), 400)
     check("a verdict outside 1..5 is refused", problem == "", problem)
 
+    problem = raises(lambda: server.review(conn, {**body, "reached": "orbit"}, tomorrow + 60), 400)
+    check("an unknown stage is refused", problem == "", problem)
+
     problem = raises(lambda: server.review(conn, {**body, "port": "never-seen"}, tomorrow + 60), 422)
     check("a review of an unknown port is refused", problem == "", problem)
 
@@ -131,6 +134,8 @@ def main() -> int:
           "install" not in got["reviews"][0] and "install_id" not in got["reviews"][0])
     check("the review keeps the machine that sent it",
           got["reviews"][0]["cpu"] == "Ryzen 7 5800X" and got["reviews"][0]["gpu"] == "RTX 3070")
+    check("and says how far the build got", got["reviews"][0]["reached"] == "ingame",
+          str(got["reviews"][0]["reached"]))
 
     # --- text handling ---
     check("control characters are stripped", server.text("a\x00b\nc", 10, "x") == "abc")

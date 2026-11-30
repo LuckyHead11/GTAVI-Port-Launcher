@@ -119,8 +119,8 @@ public static class BoardClient
     }
 
     public sealed record ReviewRequest(
-        string Port, string? Name, string? Gpu, int Verdict, int? Fps, string? Resolution,
-        string[] Issues, string? Build);
+        string Port, string? Name, string? Gpu, int Verdict, string? Reached, int? Fps,
+        string? Resolution, string[] Issues, string? Build);
 
     public sealed record ReviewAnswer(bool Ok, string Message, DateTime? NextAllowed);
 
@@ -133,6 +133,7 @@ public static class BoardClient
             ["install"] = InstallId(s),
             ["port"] = request.Port,
             ["verdict"] = request.Verdict,
+            ["reached"] = request.Reached,
             ["fps"] = request.Fps,
             ["resolution"] = request.Resolution,
             ["issues"] = string.Join(",", request.Issues),
