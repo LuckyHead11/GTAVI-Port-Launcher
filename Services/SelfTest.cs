@@ -197,15 +197,6 @@ public static class SelfTest
             "]}";
         Check("tracker drops nuked entries", TrackerClient.Parse(nukedJson).Count == 1);
 
-        // Advanced is the first-run surface; switching to Simple must survive a restart.
-        Check("advanced mode is the default", System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.AdvancedMode);
-
-        // Turning it off has to stick, or every start would flip back to Advanced.
-        var savedSimple = System.Text.Json.JsonSerializer.Serialize(
-            new Settings { AdvancedMode = false },
-            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
-        Check("simple mode is saved", savedSimple.Contains("\"advancedMode\":false", StringComparison.Ordinal), savedSimple);
-
         // recipes ship with the build
         foreach (var id in new[] { "kelvaroq", "victory-nvidia", "dexnom", "vitoriabr", "victory-gta6" })
         {

@@ -33,7 +33,7 @@ from .runner_window import RunnerWindow
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .widgets import (Bar, PrimaryButton, background, box, button, confirm, copy_text, divider, field_label,
-                      fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
+                      fit_to_screen, inform, label, logo, margins, open_uri, scrolled, style_window,
                       text_view, ui)
 
 RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
@@ -122,7 +122,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self.tools_button: Optional[Gtk.Button] = None
         self.install_all_button: Optional[Gtk.Button] = None
         self.runner_button: Optional[Gtk.Button] = None
-        self.mode_switch: Optional[Gtk.Box] = None
         self.queued: List[str] = []
 
         self._build_chrome()
@@ -149,21 +148,12 @@ class MainWindow(Gtk.ApplicationWindow):
         brand.append(names)
         header.pack_start(brand)
 
-        # Simple / Advanced, always on the main window so the switch itself is never hidden.
-        self.mode_switch = segmented(("Simple", "Advanced"), 1 if self.settings.advanced_mode else 0,
-                                     self._mode_changed)
-        self.mode_switch.set_valign(Gtk.Align.CENTER)
-        self.mode_switch.set_margin_start(18)
-        self.mode_switch.set_tooltip_text("Simple hides Tools, custom runners, Install all and the per-port options.")
-        header.pack_start(self.mode_switch)
-
         self.install_all_button = button("Install all", "secondary", self._install_all_clicked, )
         self.install_all_button.set_margin_start(14)
         header.pack_start(self.install_all_button)
         self.runner_button = button("+ Runner", "ghost", self._add_runner_clicked)
         self.runner_button.set_margin_start(8)
         header.pack_start(self.runner_button)
-        self._apply_mode()
 
         self.refresh_button = button("Refresh", "ghost", self._refresh_clicked)
         self.settings_button = button("Settings", "ghost", self._settings_clicked)
@@ -258,36 +248,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)
         status.append(self.tracker_text)
         root.append(status)
-
-    def _mode_changed(self, index: int) -> None:
-        advanced = index == 1
-        if self.settings.advanced_mode != advanced:
-            self.settings.advanced_mode = advanced
-            port_store.save_settings(self.settings)
-        self._apply_mode()
-        if self.effort is not None:
-            self.build_detail()
-
-    def _apply_mode(self) -> None:
-        """Simple hides the expert surface; the switch itself always stays visible."""
-        advanced = bool(self.settings.advanced_mode)
-        for widget in (self.install_all_button, self.runner_button):
-            if widget is not None:
-                widget.set_visible(advanced)
-
-    def _sync_mode(self) -> None:
-        """After Settings changed the mode, put the header switch back in step."""
-        self._apply_mode()
-        if self.mode_switch is None:
-            return
-        wanted = 1 if self.settings.advanced_mode else 0
-        child = self.mode_switch.get_first_child()
-        index = 0
-        while child is not None:
-            if isinstance(child, Gtk.ToggleButton) and child.get_active() != (index == wanted):
-                child.set_active(index == wanted)
-            child = child.get_next_sibling()
-            index += 1
 
     def _is_current(self, effort: Optional[Effort]) -> bool:
         """The selected port is this one. Compared by id: a tracker refresh rebuilds the Effort objects."""
@@ -703,11 +663,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.log_toggle.set_sensitive(False)
         row.append(self.log_toggle)
 
-        if self.settings.advanced_mode:
-            self.tools_button = margins(button("Tools", "secondary", self._open_tools), left=8)
-            row.append(self.tools_button)
-            if runners.is_user_entry(self.effort.id):
-                row.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=4))
+        self.tools_button = margins(button("Tools", "secondary", self._open_tools), left=8)
+        row.append(self.tools_button)
+        if runners.is_user_entry(self.effort.id):
+            row.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=4))
 
         spacer = box(False)
         spacer.set_hexpand(True)
@@ -1967,7 +1926,6 @@ class MainWindow(Gtk.ApplicationWindow):
 
             def closed(*_):
                 port_store.save_settings(self.settings)
-                self._sync_mode()
                 self._apply_check_timer()
                 self._update_check_text()
                 if self.effort is not None and not self.busy:

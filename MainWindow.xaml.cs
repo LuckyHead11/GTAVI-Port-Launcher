@@ -85,8 +85,6 @@ public partial class MainWindow : Window
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
 
-        ApplyMode();
-
         SourceInitialized += (_, _) => ApplyWindowTheme();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
@@ -612,11 +610,8 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(BuildBody(e));
 
-        if (_settings.AdvancedMode)
-        {
-            DetailPanel.Children.Add(new Border { Style = (Style)FindResource("Divider") });
-            BuildOptionsBlock();
-        }
+        DetailPanel.Children.Add(new Border { Style = (Style)FindResource("Divider") });
+        BuildOptionsBlock();
 
         if (!string.IsNullOrWhiteSpace(_recipe.Notes))
         {
@@ -807,17 +802,14 @@ public partial class MainWindow : Window
         };
         row.Children.Add(_logToggle);
 
-        if (_settings.AdvancedMode)
+        var tools = new Button
         {
-            var tools = new Button
-            {
-                Style = (Style)FindResource("Secondary"),
-                Content = "Tools",
-                Margin = new Thickness(4, 0, 0, 0)
-            };
-            tools.Click += (_, _) => OpenPortTools();
-            row.Children.Add(tools);
-        }
+            Style = (Style)FindResource("Secondary"),
+            Content = "Tools",
+            Margin = new Thickness(4, 0, 0, 0)
+        };
+        tools.Click += (_, _) => OpenPortTools();
+        row.Children.Add(tools);
 
 
         if (RunnerCatalog.IsUserEntry(_effort!.Id))
@@ -873,32 +865,6 @@ public partial class MainWindow : Window
         }
 
         StatusText.Text = "Install queue finished.";
-    }
-
-    /// <summary>Simple mode hides the expert surface; advanced shows it.</summary>
-    private void ApplyMode()
-    {
-        var advanced = _settings.AdvancedMode;
-
-        AddRunnerButton.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
-        InstallAllButton.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
-
-        // The same switch lives here and in Settings; keep both in step without firing a click.
-        ModeSimple.IsChecked = !advanced;
-        ModeAdvanced.IsChecked = advanced;
-    }
-
-    private void ModeToggle_Click(object sender, RoutedEventArgs e)
-    {
-        var advanced = ModeAdvanced.IsChecked == true;
-        if (_settings.AdvancedMode != advanced)
-        {
-            _settings.AdvancedMode = advanced;
-            PortStore.SaveSettings(_settings);
-        }
-
-        ApplyMode();
-        BuildDetail();
     }
 
     /// <summary>Runs the port's documented shader warm-up from the card, without opening Tools.</summary>
@@ -1973,7 +1939,6 @@ public partial class MainWindow : Window
         var dialog = new AppUpdateWindow(_appRelease) { Owner = this };
         dialog.ShowDialog();
 
-        ApplyMode();
         BuildDetail();
         if (dialog.Updated)
         {
@@ -2791,8 +2756,7 @@ public partial class MainWindow : Window
             };
             dialog.ShowDialog();
 
-            ApplyMode();
-            BuildDetail();
+                BuildDetail();
         }
         catch (Exception ex)
         {
@@ -2968,7 +2932,6 @@ public partial class MainWindow : Window
 
         // The chosen card changes both the fit score and the adapter a port is told to use.
         ApplySelectedGpu();
-        ApplyMode();
         BuildDetail();
 
             PortStore.SaveSettings(_settings);

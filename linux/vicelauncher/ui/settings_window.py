@@ -61,13 +61,6 @@ class SettingsWindow(Gtk.Window):
         content.append(segmented(("Dark", "Light"), 1 if settings.theme.lower() == "light" else 0, self._theme))
         gap()
 
-        # mode
-        section("MODE")
-        content.append(segmented(("Simple", "Advanced"), 1 if settings.advanced_mode else 0, self._mode))
-        note("Simple hides Tools, custom runners, Install all and the per-port options. Advanced is the default, "
-             "and the same switch sits on the main window.")
-        gap()
-
         # proton
         section("PROTON & COMPATIBILITY")
         content.append(label("Windows ports run through Proton in their own prefix (compatdata) inside the port folder.",
@@ -351,12 +344,6 @@ class SettingsWindow(Gtk.Window):
         self.output_text.set_text(paths.output_root(self.settings))
 
     # ---------------------------------------------------------------------------------- misc
-
-    def _mode(self, index: int) -> None:
-        if not self._ready:
-            return
-        self.settings.advanced_mode = index == 1
-        port_store.save_settings(self.settings)
 
     def _theme(self, index: int) -> None:
         if not self._ready:

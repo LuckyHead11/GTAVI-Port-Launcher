@@ -36,10 +36,10 @@ front end and runs the ports through Proton, found in your Steam install.
 - **Your card, not a guess.** *Settings → This PC → Graphics card* picks the adapter the fit score is
   worked out for, through a discrete card on a laptop. Ports that accept an adapter are told to use the
   same one when they launch.
-- **Your own runners.** *(Advanced)* Add a runner from the table — repository, branch, install type, executable
+- **Your own runners.** Add a runner from the table — repository, branch, install type, executable
   — or take one from the maintained remote list; it installs and launches like any tracked port. A port
   does not have to be on GitHub: a full-repository URL works, and its README comes from the same host.
-- **Presets and saves.** *(Advanced)* Named environment presets and extra arguments per port, one shared save
+- **Presets and saves.** Named environment presets and extra arguments per port, one shared save
   folder if you want it, and save export/import with a backup.
 - **Checked files.** Release assets are verified against GitHub's published SHA-256 before use, a
   finished install is scanned by Windows Defender when present — the launch exe, the binaries beside
@@ -53,7 +53,7 @@ front end and runs the ports through Proton, found in your Steam install.
   much of the game's look is actually there.
 - **Install on demand.** Nothing downloads until you press Install. Each project has a recipe:
   release zip, single exe, `Setup.cmd`, or a Rust build.
-- **Queue and repair.** *(Advanced)* *Install all* works through every listed port that is not installed, one at
+- **Queue and repair.** *Install all* works through every listed port that is not installed, one at
   a time. *Repair* re-links game files that went missing without touching the port's own files.
 - **A report after every run.** Exit code, duration, the exact command, the environment and the
   last 300 lines go into the output folder, including when you stop the game yourself.
@@ -69,8 +69,6 @@ front end and runs the ports through Proton, found in your Steam install.
   records every game file's size and timestamp and reports any that changed.
 - **Uninstall** removes the workspace, the downloaded release and the port's saves, and says so
   when it is done. The Windows uninstaller offers to delete settings and workspaces too.
-- **Simple or advanced.** Simple keeps the screen to the table, the card and four buttons.
-  Advanced adds the tools window, custom runners, the install queue and the per-port options.
 
 ![Console window](screenshots/console.png)
 
@@ -95,7 +93,7 @@ Both can be changed later in Settings.
 
 ## Settings
 
-Simple or advanced mode · appearance · folders · output folder · check interval and check-on-start
+appearance · folders · output folder · check interval and check-on-start
 · automatic port updates · automatic app updates · minimise on launch · console window · desktop
 notifications · debug logs · this PC (graphics card, VRAM, CPU, RAM, Windows build, free space,
 DirectX).
@@ -163,7 +161,7 @@ cannot build for Windows. Ports that ship a release `.exe` need none of this.
 - **DXC on Proton.** Microsoft's `dxcompiler.dll` and `dxil.dll` are cached once and placed into the
   prefix, so helper shaders that need DXC render under Wine.
 
-The Linux front end covers the same features as the Windows build: Simple/Advanced, the Tools window
+The Linux front end covers the same features as the Windows build: the Tools window
 (launch presets, environment and extra arguments, saves export/import, shader warm-up with Pause and
 Stop, game-file check, repair), custom runners, the install queue, an output folder with run
 reports, portable mode, failure history, a diagnostics zip and an issue search. Every downloaded

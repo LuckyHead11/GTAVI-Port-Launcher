@@ -106,7 +106,6 @@ class Settings(JsonModel):
     last_check_utc: str = ""
 
     # --- 1.1 settings (the Windows build writes the same names)
-    advanced_mode: bool = True            # Tools, custom runners, Install all, per-port options
     output_folder: Optional[str] = None   # reports, save exports, diagnostics; empty means the data folder
     shared_saves: bool = False            # one save folder for every port
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports

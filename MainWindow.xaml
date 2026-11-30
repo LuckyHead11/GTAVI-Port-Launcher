@@ -47,16 +47,6 @@
                          Visibility="Collapsed" IsIndeterminate="True"/>
           </StackPanel>
 
-          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
-                  Padding="2" Margin="0,0,10,0" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal">
-              <RadioButton x:Name="ModeSimple" Style="{StaticResource Segment}" Content="Simple"
-                           GroupName="mode" Padding="10,3" Click="ModeToggle_Click"/>
-              <RadioButton x:Name="ModeAdvanced" Style="{StaticResource Segment}" Content="Advanced"
-                           GroupName="mode" Padding="10,3" Click="ModeToggle_Click"/>
-            </StackPanel>
-          </Border>
-
           <Button x:Name="AppUpdateButton" Style="{StaticResource Secondary}" Content="Update app"
                   Visibility="Collapsed" Click="AppUpdate_Click" Margin="0,0,8,0"/>
           <Button x:Name="SettingsButton" Style="{StaticResource Ghost}"

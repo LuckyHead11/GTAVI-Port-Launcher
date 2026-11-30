@@ -867,7 +867,6 @@ def run() -> int:
 
     def v11_settings():
         old = Settings.from_json({"gameFolder": "/g"})
-        check("1.1 settings default to Advanced mode", old.advanced_mode is True)
         check("1.1 settings keep output folder", Settings.from_json({"outputFolder": "/o"}).output_folder == "/o")
         check("1.1 settings keep a newer key", Settings.from_json({"futureKey": 7}).to_json().get("futureKey") == 7)
 

@@ -43,13 +43,8 @@ public sealed class Settings
     /// <summary>RUST_LOG level handed to Rust ports: normal, debug or trace.</summary>
     public string LogLevel { get; set; } = "normal";
 
-    /// <summary>Shows the tools, custom runners, batch install and per-port options. On until turned off.</summary>
-    public bool AdvancedMode { get; set; } = true;
-
-    /// <summary>
-    /// The graphics card the fit score is worked out for, and the one a port that can pick its own
-    /// adapter is told to use. Empty means the best card this PC has loaded.
-    /// </summary>
+    /// <summary>The graphics card the fit score is worked out for, and the one a port that can pick its own
+    /// adapter is told to use. Empty means the best card this PC has loaded.</summary>
     public string? GpuAdapter { get; set; }
 
     /// <summary>The one-time "leave a star" question was asked, either way.</summary>

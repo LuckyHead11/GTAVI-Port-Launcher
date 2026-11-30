@@ -30,20 +30,6 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Text="MODE" Style="{StaticResource H2}"/>
-        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
-                Padding="2" HorizontalAlignment="Left" Margin="0,0,0,6">
-          <StackPanel Orientation="Horizontal">
-            <RadioButton x:Name="SimpleRadio" Style="{StaticResource Segment}" Content="Simple"
-                         GroupName="mode" Checked="Mode_Checked" Padding="14,5"/>
-            <RadioButton x:Name="AdvancedRadio" Style="{StaticResource Segment}" Content="Advanced"
-                         GroupName="mode" Checked="Mode_Checked" Padding="14,5"/>
-          </StackPanel>
-        </Border>
-        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22" MaxWidth="440"
-                   HorizontalAlignment="Left"
-                   Text="Simple keeps the card to launch and manage. Advanced adds the tools, custom runners, batch install, per-port options and the debug log folder."/>
-
         <TextBlock Text="FOLDERS" Style="{StaticResource H2}"/>
 
         <TextBlock Text="GAME FOLDER" FontSize="9.5" FontWeight="SemiBold"
@@ -82,7 +68,6 @@
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22"
                    MaxWidth="440" HorizontalAlignment="Left"/>
 
-        <StackPanel x:Name="AdvancedOutput">
         <TextBlock Text="OUTPUT FOLDER" FontSize="9.5" FontWeight="SemiBold"
                    Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,5"/>
         <Grid Margin="0,0,0,4">
@@ -150,9 +135,6 @@
         <TextBlock Text="Only for ports that fit your graphics card and run at a usable frame rate."
                    Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,22" MaxWidth="440"/>
 
-        </StackPanel>
-
-        <StackPanel x:Name="AdvancedLogs">
         <TextBlock Text="DEBUG LOGS" Style="{StaticResource H2}"/>
         <Grid Margin="0,0,0,4">
           <Grid.ColumnDefinitions>
@@ -168,8 +150,6 @@
         <TextBlock Text="One file per launch with app, system, port and error output. The last five are kept."
                    Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,22"
                    MaxWidth="440" HorizontalAlignment="Left"/>
-        </StackPanel>
-
         <TextBlock Text="THIS PC" Style="{StaticResource H2}"/>
 
         <TextBlock Text="GRAPHICS CARD" FontSize="9.5" FontWeight="SemiBold"

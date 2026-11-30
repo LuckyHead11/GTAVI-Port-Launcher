@@ -45,10 +45,6 @@ public partial class SettingsWindow : Window
         if (string.Equals(settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) LightRadio.IsChecked = true;
         else DarkRadio.IsChecked = true;
 
-        if (settings.AdvancedMode) AdvancedRadio.IsChecked = true;
-        else SimpleRadio.IsChecked = true;
-        ApplyAdvanced();
-
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
@@ -184,21 +180,6 @@ public partial class SettingsWindow : Window
         LastCheckText.Text = checkedUtc is { } when
             ? "last checked " + MainWindow.Ago(when)
             : "never checked";
-    }
-
-    private void Mode_Checked(object sender, RoutedEventArgs e)
-    {
-        if (!_ready) return;
-        _settings.AdvancedMode = AdvancedRadio.IsChecked == true;
-        PortStore.SaveSettings(_settings);
-        ApplyAdvanced();
-    }
-
-    private void ApplyAdvanced()
-    {
-        var advanced = _settings.AdvancedMode;
-        AdvancedOutput.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
-        AdvancedLogs.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Theme_Checked(object sender, RoutedEventArgs e)    {
