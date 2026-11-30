@@ -1025,6 +1025,8 @@ public partial class MainWindow : Window
             Width = 200,
             HorizontalAlignment = HorizontalAlignment.Left
         };
+        // Fills up from zero on its first appearance; later values are set as usual.
+        BarFill.Reveal(bar);
         var progress = BandCell("PROGRESS", $"{e.Percent:0.#}%", "to a finished port", true, false, bar);
         Grid.SetColumn(progress, 1);
         grid.Children.Add(progress);
