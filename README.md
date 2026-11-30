@@ -16,6 +16,13 @@ front end and runs the ports through Proton, found in your Steam install.
 
 ![ViceLauncher](screenshots/home.png)
 
+## Contents
+
+[What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
+[Settings](#settings) · [Where things go](#where-things-go) · [Build from source](#build-from-source) ·
+[Linux](#linux) · [Good to know](#good-to-know) · [Security](#security) ·
+[Reporting problems](#reporting-problems) · [License](#license) · [Support](#support)
+
 ## What it does
 
 - **Live board.** Reads the tracker's own JSON on start, every hour (or 15/30 minutes, 3 or 6
@@ -26,8 +33,12 @@ front end and runs the ports through Proton, found in your Steam install.
 - **Fit for this PC.** A 0-100 score from your GPU against the project's target, its measured
   fps, stability and story progress. The best match is pinned with **RECOMMENDED**, and each row shows an
   **NVIDIA** and/or **AMD** badge for the cards that project supports.
+- **Your card, not a guess.** *Settings → This PC → Graphics card* picks the adapter the fit score is
+  worked out for, through a discrete card on a laptop. Ports that accept an adapter are told to use the
+  same one when they launch.
 - **Your own runners.** *(Advanced)* Add a runner from the table — repository, branch, install type, executable
-  — or take one from the maintained remote list; it installs and launches like any tracked port.
+  — or take one from the maintained remote list; it installs and launches like any tracked port. A port
+  does not have to be on GitHub: a full-repository URL works, and its README comes from the same host.
 - **Presets and saves.** *(Advanced)* Named environment presets and extra arguments per port, one shared save
   folder if you want it, and save export/import with a backup.
 - **Checked files.** Release assets are verified against GitHub's published SHA-256 before use, a
@@ -47,8 +58,8 @@ front end and runs the ports through Proton, found in your Steam install.
 - **A report after every run.** Exit code, duration, the exact command, the environment and the
   last 300 lines go into the output folder, including when you stop the game yourself.
 - **Console window.** A detached window shows the port's output in large text with live CPU,
-  memory, GPU and GPU-memory graphs. Each graph retracts, the whole panel hides, and the window
-  can be turned off in Settings. Closing it asks before stopping the game.
+  memory, GPU and GPU-memory graphs. Each graph retracts, the whole panel hides, the window
+  can be turned off in Settings, and it stays open when the launcher itself is minimised. Closing it asks before stopping the game.
 - **Update checks.** Each installed port is compared with its own repository; an **UPDATE** tag,
   an amber dot and **Open release** / **Update now** appear when it is behind. Rows show the
   installed version.
@@ -86,7 +97,8 @@ Both can be changed later in Settings.
 
 Simple or advanced mode · appearance · folders · output folder · check interval and check-on-start
 · automatic port updates · automatic app updates · minimise on launch · console window · desktop
-notifications · debug logs · this PC (GPU, VRAM, CPU, RAM, Windows build, free space, DirectX).
+notifications · debug logs · this PC (graphics card, VRAM, CPU, RAM, Windows build, free space,
+DirectX).
 
 ## Where things go
 
@@ -156,6 +168,10 @@ The Linux front end covers the same features as the Windows build: Simple/Advanc
 Stop, game-file check, repair), custom runners, the install queue, an output folder with run
 reports, portable mode, failure history, a diagnostics zip and an issue search. Every downloaded
 release asset is checked against the SHA-256 GitHub publishes, as on Windows.
+
+The shader warm-up there runs the port's own Windows program through the **same Proton plan as the
+launch** — same prefix, same runtime, DXC placed in it — so *Prepare shaders* works on Linux rather
+than trying to execute a Windows executable directly.
 
 **What still differs.** The two front ends are not identical yet:
 
@@ -233,12 +249,6 @@ plain about what the app does and does not do about it.
 - On Linux, treat the first installs as new software: there is no malware scan there, and that front
   end is newer than the Windows one.
 
-## License
-
-[Apache License 2.0](LICENSE). You can use it, change it, publish your own version of it and sell
-it, as long as you keep the copyright and licence notices and state what you changed. You cannot
-take it unchanged and present it as your own work.
-
 ## Reporting problems
 
 An install or launch that fails opens a dialog that can file a GitHub issue for you, with local
@@ -247,9 +257,27 @@ GitHub search for the same error first, and **Save diagnostics** writes a zip wi
 launcher log and the port's logs into the output folder.
 
 A crash inside a port is recognised as that port's problem: the dialog says so, explains the exit
-code, shows the last output and offers the port's own page, not a launcher issue. The same applies
-to rate limits, removed repositories, blocked downloads and missing build tools.
+code, shows the last output and offers the port's own page, not a launcher issue. When the stack
+names a module, that module is named in the message; when the port's own crash handler left a
+minidump, its path is quoted. That file is the most useful thing to attach to the port's tracker.
+The same applies to rate limits, removed repositories, blocked downloads and missing build tools.
 
 For anything else, run the app, reproduce it, then open the newest file in **Settings → Debug logs
 → Open**. It records the version, your hardware, the tracker result, every update check, the
 install output and the port's console, one file per launch.
+
+**Suggest** opens GitHub's issue form with your title and text and the `enhancement` label already
+filled in, titled `[Suggestion]` so it lands in one place. Nothing is posted until you press submit.
+
+## Support
+
+If it has done well for you, a star on the repository helps other people find it. The app asks once,
+after a run long enough to count as a real one — **Star on GitHub** in the corner is always there
+for after that.
+
+## License
+
+[Apache License 2.0](LICENSE). You can use it, change it, publish your own version of it and sell
+it, as long as you keep the copyright and licence notices and state what you changed. You cannot
+take it unchanged and present it as your own work.
+
