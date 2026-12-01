@@ -2,103 +2,168 @@
 
 <p align="center"><img src="logo.png" alt="ViceLauncher" width="120"></p>
 
-A launcher for the public GTA VI PC port projects tracked at
-[portwatch-vi.xyz](https://portwatch-vi.xyz), for Windows and Linux. It lists the projects the
-tracker carries, scores each one against your hardware, installs only what you pick into a workspace
-on the game's drive, and runs it with the flags that project's README documents. Projects the
-tracker does not carry can be added as runners, from the shipped catalogue or by hand.
+A launcher for the public GTA VI PC port projects, for Windows and Linux. It lists the builds the
+trackers carry, scores each one against your hardware, installs only what you pick into a workspace
+on the game's drive, and runs it with the flags that project's own documentation gives. Projects no
+tracker carries can be added as runners, from the shipped catalogue or by hand.
 
 It contains no game files. Every port runs against the copy of the game you already own, linked into
 the port's folder rather than copied.
 
-Windows has a WPF interface and can hand a finished install to Windows Defender. Linux has a GTK 4
-front end and runs the ports through Proton, found in your Steam install.
+Windows has a WPF interface; Linux has a GTK 4 front end that runs the same ports through Proton. Both
+read the same `Recipes/*.json`, settings and state files.
 
-![ViceLauncher](screenshots/home.png)
+![ViceLauncher](screenshots/app.png)
 
 ## Contents
 
-[What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
-[Settings](#settings) · [Where things go](#where-things-go) · [Build from source](#build-from-source) ·
-[Linux](#linux) · [Good to know](#good-to-know) · [The board](#the-board) · [Security](#security) ·
-[Reporting problems](#reporting-problems) · [Support](#support) · [License](#license)
+[What's new in 2.0.0](#whats-new-in-200) - [Install](#install) - [First run](#first-run) -
+[Settings](#settings) - [Where things go](#where-things-go) - [Sources and scoring](#sources-and-scoring) -
+[The Vice Board](#the-vice-board) - [Build from source](#build-from-source) - [Linux](#linux) -
+[Security](#security) - [Reporting problems](#reporting-problems) - [Support](#support) -
+[License](#license)
 
-## What it does
+## What's new in 2.0.0
 
-- **Live board.** Reads the tracker's own JSON on start, every hour (or 15/30 minutes, 3 or 6
-  hours — your choice), and on Refresh. Offline starts use the cached board.
-- **A sortable table.** Every port on one screen with fit, speed, graphics, progress, installed
-  version and the space it adds to the disk. Click a header to sort by fit, speed, graphics or
-  progress; click a row and its details open underneath, full width.
-- **Fit for this PC.** A 0-100 score from your GPU against the project's target, its measured
-  fps, stability and story progress. The best match is pinned with **RECOMMENDED**, and each row shows an
-  **NVIDIA** and/or **AMD** badge for the cards that project supports.
-- **Your card, not a guess.** *Settings → This PC → Graphics card* picks the adapter the fit score is
-  worked out for, through a discrete card on a laptop. Ports that accept an adapter are told to use the
-  same one when they launch.
-- **Your own runners.** Add a runner from the table — repository, branch, install type, executable
-  — or take one from the maintained remote list; it installs and launches like any tracked port. A port
-  does not have to be on GitHub: a full-repository URL works, and its README comes from the same host.
-- **Presets and saves.** Named environment presets and extra arguments per port, one shared save
-  folder if you want it, and save export/import with a backup.
-- **Checked files.** Release assets are verified against GitHub's published SHA-256 before use, a
-  finished install is scanned by Windows Defender when present — the launch exe, the binaries beside
-  it and anything placed in the game folder — and the tools window checks the game folder against
-  what the install recorded and against a known build (exe size, `.rpf` count, total size).
-- **Honest about the unknown.** A port that is brand new to the board and has no launcher recipe
-  is marked with a warning triangle and a notice: not officially supported yet, expect issues, wait
-  for an update.
-- **Speed and graphics up front.** Each card shows the frame rate the project reports and a
-  graphics rating from the tracker's render-completeness value, with a plain description of how
-  much of the game's look is actually there.
-- **Install on demand.** Nothing downloads until you press Install. Each project has a recipe:
-  release zip, single exe, `Setup.cmd`, or a Rust build.
-- **Queue and repair.** *Install all* works through every listed port that is not installed, one at
-  a time. *Repair* re-links game files that went missing without touching the port's own files.
-- **A report after every run.** Exit code, duration, the exact command, the environment and the
-  last 300 lines go into the output folder, including when you stop the game yourself.
-- **Console window.** A detached window shows the port's output in large text with live CPU,
-  memory, GPU and GPU-memory graphs. Each graph retracts, the whole panel hides, the window
-  can be turned off in Settings, and it stays open when the launcher itself is minimised. Closing it asks before stopping the game.
-- **Update checks.** Each installed port is compared with its own repository; an **UPDATE** tag,
-  an amber dot and **Open release** / **Update now** appear when it is behind. Rows show the
-  installed version.
-- **Updates itself.** Release notes in a dialog, download with a SHA-256 check, silent install,
-  automatic restart. Optional fully automatic mode.
-- **Your game folder stays yours.** Ports run from a workspace of hardlinks, and the launcher
-  records every game file's size and timestamp and reports any that changed.
-- **Uninstall** removes the workspace, the downloaded release and the port's saves, and says so
-  when it is done. The Windows uninstaller offers to delete settings and workspaces too.
+2.0.0 is the release that puts the ports, the numbers and the people in one place.
 
-![Console window](screenshots/console.png)
+### The Vice Board
+
+A public website at **<https://luckyhead11.github.io/ViceLauncher/>** that shows what the launcher
+sees, without anyone having to install anything:
+
+- **Live board.** How many launchers are open, how many people are inside each port, each build's
+  progress, its average verdict and its review count, plus 14-day activity charts.
+- **A page per port.** Score, the stages people reached (menu only, prologue, in-game, missions), how
+  many reported each known problem, recent reviews with the machine each ran on, and - for the builds
+  the board hosts - the download itself.
+- **Reviews** are one per person, per port, per UTC day: a five-star verdict, FPS, resolution, how far
+  the build got and which of a fixed list of issues were seen. There is no free-for-all text field.
+- **Search, filters and sorts.** Narrow by name, GPU family and state; sort by playing, progress,
+  verdict, reviews or name. Windows and Linux are counted apart, and the OS split shows nothing rather
+  than a made-up 50/50 when nobody has reported.
+- **Linux distributions, per port.** A Linux launcher sends the distribution it runs (Arch Linux,
+  Bazzite 43, Ubuntu 24.04...), and each port page shows how many people got that port working on
+  each one. Windows sends nothing.
+- **An honest privacy page** that lists every field, in the order it is sent, with an example.
+
+### Anonymous participation, in both launchers
+
+- A two-step consent prompt that says what is sent (CPU, RAM, GPU, on Linux the distribution, the
+  port, how far the build got, how it ran), what never is (name, account, game folder, saves, logs,
+  IP address), and links to the full field list before you answer.
+- **No** is permanent and survives updates. Closing the prompt means "not now".
+- Participation stays reversible in **Settings > Share anonymous counts and reviews with the board**.
+- Heartbeats while idle and while a port runs; reviews are posted from inside the launcher.
+
+### Board data inside the launcher
+
+- **"N playing now"** on the port card, and a **REVIEWS** sort on the rail fed by one board call.
+- **Daily trend arrows.** The launcher keeps yesterday's progress and review count locally and shows
+  an up (green) or down (red) arrow when today moved. A day the board could not be read is not
+  written down, so a bad connection cannot fake a red arrow tomorrow.
+- **Build Watch ticks are green**, other sources white, so a measured build reads differently from a
+  merely verified one.
+- **Retired ports** leave the catalogue but are never deleted from a PC: if one is installed it stays
+  listed with "no longer supported, nothing was removed from your PC".
+- **No embedded board.** One link to the website, wherever the board is configured.
+
+### Sources
+
+- **Build Watch is primary and read live**, so newly published ports appear without an update.
+- **PortWatch** is the secondary source; **vi.hails.app** is optional behind its own switch.
+- Build Watch wins every overlap, duplicates are merged, and only vi.hails.app rows carry a warning
+  triangle.
+- Builds with no repository are not listed - except where the board hosts the build itself.
+- **Fit scoring was reweighted** toward builds that are further along.
+
+### Whiplash, both flavours
+
+- The **AMD** and **NVIDIA** builds are compiled and hosted by the board, and installable from both
+  launchers through a new `url` recipe source that verifies a SHA-256 before unpacking.
+- The recipe ships the project's own 18 `play.ps1` defaults, applied from the first launch, plus
+  FSR/DLSS, ray tracing and the safe-mode switches, with `warm --used` for shader preparation.
+- Build Watch's score (55%, verified) is what the card and the board show.
+
+### Install system
+
+- **A recipe for every Build Watch port that ships a program**, using each project's documented flags
+  instead of guesses.
+- **MinGW installs itself on Linux** when a Windows-target build needs the cross-linker: one polkit
+  prompt through `pkexec`, and a remembered failure so Retry does not ask again. Immutable images
+  (Bazzite, SteamOS) still get the exact command and the reboot they need.
+- **Rust installs itself** when a source build needs it, from rustup, SHA-256 checked.
+- Visual C++ runtime offer, Proton cross-run for Windows builds, and the port's own crash log quoted
+  when something fails.
+- **Install progress stays visible**: the bar lives on the port's own rail row, so clicking another
+  port or letting the tracker refresh no longer hides a running install.
+
+### Linux has the Windows rail
+
+Rank, name with NVIDIA/AMD chip, `FIT / % / N rev`, trend arrow, state dot, source switches and the
+five sorts - the same layout as Windows, beside the detail card. Linux also gained the review sort,
+the trend arrows and the retired-port warning.
+
+### Fixes in 2.0.0
+
+- Turning sharing off now reaches the live board timer on both platforms; before, the opt-out only
+  changed the setting while heartbeats kept going.
+- The "your IP is never sent" wording was corrected to "your address is never recorded": the address
+  is necessarily used to deliver the request.
+- Linux no longer preselects a verdict and a stage in the review window; both need a choice.
+- The review window guards the closed-window race, disables Cancel while sending, and has normal
+  window chrome.
+- The server refuses a resolution that is not `1920x1080`-shaped, includes `next_allowed` in the 409
+  for a duplicate review, and tells an unknown launcher apart from an unknown port.
+- A newly playing port appears on the board immediately instead of on the next poll.
+- The board's mobile layout no longer overflows: navigation wraps, the duplicate Download action is
+  gone, download columns collapse, and all pages measure zero horizontal overflow at 360 and 390 px.
+- Online and playing are defined consistently, and removed from rows where they could disagree; the
+  five- and ten-minute windows are printed under the table.
+- API-offline, missing-port and unknown-port states say what happened instead of showing a permanent
+  loading state or a fake chart.
+- Chart labels count back from today and include a busiest-day caption; small print and zero values
+  were lifted past 4.5:1 contrast.
+- Verdict alignment, average-verdict wording, sort captions and the download band's release claim
+  were corrected.
+- The privacy page now includes every current field (including `reached` and the Linux distribution).
+- Build Watch's pros and cons are cleaned as they are read, so profanity from the feed cannot reach
+  the app or the board.
+- A failed board read no longer records a false zero and a red trend arrow the next day.
+- The port row's install bar is bound one way after a WPF two-way binding crash on a read-only
+  property.
+- Env options that document a default are applied from the first run instead of starting unchecked.
+- The tracker can be switched off without failing the port load.
+- Search, quick filters and star counts cover every port, and a port that has never launched can
+  still have its folder found.
 
 ## Install
 
-Download the installer or the portable zip from **Releases**.
+Download the installer, the portable zip or a Linux package from **Releases**.
 
-- Windows 10/11 x64. The app is self-contained.
-- `git`, Rust, MinGW and the Visual C++ runtime are installed by the launcher when a project
-  needs them. Only a missing `winget` asks you to install anything by hand. If a port stops
-  because the Visual C++ runtime is missing, the launcher offers to install it (Windows asks for
-  permission once), and if you decline, copies the runtime it carries beside the port instead,
-  which needs no permission.
+- **Windows 10/11 x64.** The build is self-contained: no .NET install is needed.
+- **Linux x86_64**: an AppImage, a portable tarball, or `./install-linux.sh`. Details under
+  [Linux](#linux).
+- `git`, Rust, MinGW and the Visual C++ runtime are installed by the launcher when a project needs
+  them. Only a missing `winget` asks you to install anything by hand.
 - Your own copy of the game.
-- **Portable**: the zip contains `portable.txt`; with it, settings, cache, logs and reports live in
-  `data\` beside the exe instead of `%LOCALAPPDATA%`.
+- **Portable**: the Windows zip and the Linux tarball carry `portable.txt`; with it, settings, cache,
+  logs and reports live in `data/` beside the executable instead of `%LOCALAPPDATA%` or
+  `~/.local/share`.
 
 ## First run
 
-1. **Game folder** — press *Find it* to search the drives for `game_scarlett_master.exe`, or browse
+1. **Game folder** - press *Find it* to search the drives for `game_scarlett_master.exe`, or browse
    for it yourself. The folder is only ever read.
-2. **Ports folder** — where ports install; it must be on the game's drive so files can be linked.
+2. **Ports folder** - where ports install; it must be on the game's drive so files can be linked.
 
-Both can be changed later in Settings.
+Both can be changed later in Settings. A one-time setup check confirms the folders and tools.
 
 ## Settings
 
-appearance · folders · output folder · check interval and check-on-start
-· automatic port updates · automatic app updates · minimise on launch · console window · desktop
-notifications · debug logs · this PC (graphics card, VRAM, CPU, RAM, Windows build, free space,
+Appearance, folders, output folder, check interval and check-on-start, automatic port updates,
+automatic app updates, minimise on launch, console window, desktop notifications, debug logs,
+sharing with the Vice Board, and this PC (graphics card, VRAM, CPU, RAM, Windows build, free space,
 DirectX).
 
 ## Where things go
@@ -106,9 +171,34 @@ DirectX).
 | Path | What |
 | --- | --- |
 | `%LOCALAPPDATA%\ViceLauncher` (or `data\` in portable mode) | settings, tracker cache, runs |
-| `…\logs` | one debug log per launch, last five kept |
-| `…\output` | run reports, save exports, shared saves, diagnostics |
+| `...\logs` | one debug log per launch, last five kept |
+| `...\output` | run reports, save exports, shared saves, diagnostics |
 | `<game drive>\ViceLauncher\ports\<id>` | `app` (the port), `game` (hardlinks), `archive`, `logs` |
+
+## Sources and scoring
+
+| Source | Role |
+| --- | --- |
+| [buildwatch.online](https://buildwatch.online/) | Primary. Read live, measured scores, wins overlaps. |
+| [portwatch-vi.xyz](https://portwatch-vi.xyz) | Secondary tracker. |
+| vi.hails.app | Optional; the only rows that carry a warning triangle. |
+
+**Fit for this PC** is a 0-100 score from your GPU against the project's target, its measured FPS,
+stability and story progress. Each row shows an NVIDIA and/or AMD chip for the cards that project
+supports, and the best match is marked. Ports that accept an adapter are told to use the same card
+you picked in Settings.
+
+## The Vice Board
+
+The public site is **<https://luckyhead11.github.io/ViceLauncher/>**. The page is static (`site/`);
+the numbers behind it are a small Python service (`board/`) and are reached from the browser at the
+API address the launcher is configured with. Nothing on the site needs an account.
+
+Sharing is a choice, asked once, and the second prompt links to the privacy page with every field
+listed. Turning it off is **Settings > Share anonymous counts and reviews with the board**; the
+launcher works exactly as before either way, and nothing waits on the network.
+
+![The Vice Board](screenshots/board.png)
 
 ## Build from source
 
@@ -119,75 +209,67 @@ dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained true -o dist\win-x64
 ```
 
-The Windows installer is built from that folder with Inno Setup.
+The Windows installer is built from that folder with Inno Setup (`installer/PortWatchVI.iss`),
+written to `dist/`.
 
 ## Linux
 
-The Linux front end is **lasselian's work**. They designed and wrote it — the GTK 4 port, the
-automatic Proton discovery, the Steam Linux Runtime handling, the AppImage and tarball packaging and
-the Linux CI — and contributed it as
-[PR #12](https://github.com/LuckyHead11/ViceLauncher/pull/12). It is maintained here and kept in
-step with the Windows build; the 1.1 features were added on top of their code, not in place of it.
+The Linux front end is **lasselian's work**. They designed and wrote it - the GTK 4 port, automatic
+Proton discovery, Steam Linux Runtime handling, the AppImage and tarball packaging and the Linux CI -
+and contributed it as [PR #12](https://github.com/LuckyHead11/ViceLauncher/pull/12). It is
+maintained here and kept in step with the Windows build.
 
 A native Linux front end lives in `linux/vicelauncher/` (Python 3 + GTK 4.10+, no pip packages). It
 uses the same `Recipes/*.json` and the same settings and state files as the Windows app, and runs the
-Windows ports through **Proton**, which it finds in your Steam install.
+Windows ports through **Proton**, found in your Steam install.
 
 ```sh
 ./vicelauncher                 # start it
 ./vicelauncher --selftest      # self-test (log: ~/.local/share/ViceLauncher/selftest.log)
 ./vicelauncher --list-protons  # the Proton builds found, and the runtime each one needs
 ./install-linux.sh             # add ~/.local/bin/vicelauncher, a menu entry and the icon
-./install-linux.sh --uninstall # remove those again; --purge also deletes settings and ports
+./install-linux.sh --uninstall # remove those; --purge also deletes settings and ports
 ```
 
 You need Python 3 with PyGObject and GTK 4.10 (`sudo dnf install python3-gobject gtk4`,
 `sudo apt install python3-gi gir1.2-gtk-4.0` or `sudo pacman -S python-gobject gtk4`), and Steam with
-any Proton. Source ports also need `git`, Rust and the MinGW cross-linker, because a port is a Windows
-program: it is cross-compiled and then run under Proton. Rust has to come from **rustup**, with the
-Windows target added (`rustup target add x86_64-pc-windows-gnu`); a distribution `rust` package alone
-cannot build for Windows. **If Rust is missing, the launcher installs it**: it fetches `rustup-init`
-from `static.rust-lang.org`, checks the SHA-256 rustup publishes beside it, and installs a minimal
-stable toolchain into `~/.cargo` — no root, no change to your shell files, about 200 MB once. The
-MinGW cross-linker is the one thing it cannot install for you, because that needs root; the failure
-names the exact command for your distribution. Ports that ship a release `.exe` need none of this.
+any Proton. Source ports also need `git`, Rust and the MinGW cross-linker, because a port is a
+Windows program: it is cross-compiled and then run under Proton. Rust comes from **rustup** with the
+`x86_64-pc-windows-gnu` target; if it is missing, the launcher installs it from
+`static.rust-lang.org`, SHA-256 checked, into `~/.cargo`. **If MinGW is missing, the launcher offers
+to install it** through one graphical password prompt (`pkexec` and the distribution's own package
+command); immutable images need the command and a reboot, and the failure names both.
 
 - **Proton detection.** Every Steam library, `compatibilitytools.d` (GE-Proton) and the system tool
   folders are scanned. A folder only counts if it holds a `proton` script plus `toolmanifest.vdf` or a
   bundled Wine; a `proton` command on `PATH` is never used. Each build's Steam Linux Runtime is found
   and used as its container.
-- **Per port.** The executable decides how it runs (`MZ` → Proton, ELF or script → native), and
+- **Per port.** The executable decides how it runs (`MZ` -> Proton, ELF or script -> native), and
   Options can force either. Each port gets its own prefix in `<port>/compatdata`, arguments that point
-  at the game are passed as `Z:\…`, and Stop ends the whole process tree and the port's `wineserver`.
+  at the game are passed as `Z:\...`, and Stop ends the whole process tree and the port's `wineserver`.
 - **Files.** The game tree is linked into the port folder, not copied; a filesystem without hardlinks
   falls back to symlinks. Every downloaded release asset is checked against the SHA-256 GitHub
   publishes for it before anything is unpacked.
-- **Portable mode.** Create an empty `portable.txt` beside `vicelauncher` and everything the launcher
-  stores — settings, ports, reports and exports — goes to `data/` next to it instead of
-  `~/.local/share/ViceLauncher`.
-- **DXC on Proton.** Microsoft's `dxcompiler.dll` and `dxil.dll` are cached once and placed into the
+- **Portable mode.** Create an empty `portable.txt` beside `vicelauncher` and everything goes to
+  `data/` next to it.
+- **XDC on Proton.** Microsoft's `dxcompiler.dll` and `dxil.dll` are cached once and placed into the
   prefix, so helper shaders that need DXC render under Wine.
 
-The Linux front end covers the same features as the Windows build: the Tools window
-(launch presets, environment and extra arguments, saves export/import, shader warm-up with Pause and
-Stop, game-file check, repair), custom runners, the install queue, an output folder with run
-reports, portable mode, failure history, a diagnostics zip and an issue search. Every downloaded
-release asset is checked against the SHA-256 GitHub publishes, as on Windows.
+The Linux front end covers the same features as the Windows build: the rail with five sorts, board
+counts, review sort and trend arrows; the Tools window (launch presets, environment and extra
+arguments, saves export/import, shader warm-up, game-file check, repair), custom runners, the install
+queue, run reports, portable mode, failure history, a diagnostics zip and an issue search.
 
-The shader warm-up there runs the port's own Windows program through the **same Proton plan as the
-launch** — same prefix, same runtime, DXC placed in it — so *Prepare shaders* works on Linux rather
-than trying to execute a Windows executable directly.
+**What still differs.**
 
-**What still differs.** The two front ends are not identical yet:
-
-- There is no malware scan on Linux: Windows Defender does not exist there, and the launcher does
-  not pretend ClamAV is a substitute. The card shows no "malware check" block on Linux.
+- There is no malware scan on Linux: Windows Defender does not exist there, and the launcher does not
+  pretend ClamAV is a substitute.
 - ViceLauncher on Linux never replaces itself. A newer release shows its notes and the command to
   update the checkout or replace the AppImage; the Windows build runs its own installer.
-- The Windows build uses WPF; Linux uses GTK 4, so window chrome, colours and some layout details
-  are the same design rather than the same code.
-- Linux writes its settings under `~/.local/share/ViceLauncher` (or `data/` in portable mode);
-  a Windows install can be copied over, but the two are not synced automatically.
+- The Windows build uses WPF, Linux uses GTK 4, so window chrome, colours and some layout details are
+  the same design rather than the same code.
+- Linux writes its settings under `~/.local/share/ViceLauncher` (or `data/` in portable mode); a
+  Windows install can be copied over, but the two are not synced automatically.
 
 ### Build Linux packages
 
@@ -195,32 +277,9 @@ than trying to execute a Windows executable directly.
 ./scripts/build-linux.sh --fetch-appimagetool
 ```
 
-That writes `ViceLauncher-<version>-linux-x86_64.AppImage`, `…-linux-x86_64.tar.gz` and
-`…-SHA256SUMS.txt` into `dist/`. `.github/workflows/linux.yml` runs the self-test and a GTK 4 smoke
+That writes `ViceLauncher-<version>-linux-x86_64.AppImage`, `...-linux-x86_64.tar.gz` and
+`...-SHA256SUMS.txt` into `dist/`. `.github/workflows/linux.yml` runs the self-test and a GTK 4 smoke
 test on pushes and pull requests, and attaches the packages when a GitHub Release is published.
-
-## Good to know
-
-- Ports are third-party projects and get taken down; the launcher keeps the release it already
-  downloaded, so a reinstall does not need GitHub.
-- Hardlinks share the file record: a port that rewrites an existing game file would reach the
-  original. The app detects and names any file that changed.
-- The Windows interface is WPF; Linux has its own GTK 4 front end.
-
-## The Vice Board
-
-An optional, anonymous board — the Vice Board — at <https://luckyhead11.github.io/ViceLauncher>: how many people have the
-launcher open, how many are inside each port, and what the people who ran a port said about it.
-The page is static (`site/`), the numbers behind it are a small Python service (`board/`).
-
-Sharing is a choice, asked once. The prompt says exactly what would be sent — the CPU, RAM and
-GPU, the port, how far the build got, and how it ran — and what never is: your name or account,
-your game folder, your saves, your logs. Saying no is final, including after updates. The full
-list, field by field with an example request, is on the board's privacy page, and the same page
-is linked from the second prompt.
-
-Turning it off: **Settings → Share anonymous counts and reviews with the board**. The launcher
-works exactly as before either way, and nothing about it waits on the network.
 
 ## Security
 
@@ -229,75 +288,54 @@ plain about what the app does and does not do about it.
 
 **Before anything runs**
 
-- Every release asset is compared against the size and SHA-256 digest GitHub publishes for it
-  **before** anything is unpacked. A stale cached copy is downloaded once more; a file that still
-  does not match is deleted and the install stops. Ports installed from source are cloned with git,
-  which verifies every object it fetches.
-- The launcher's own update, and the rustup fallback it may use to install Rust, are verified the
-  same way.
-- On Windows, a finished install is handed to Windows Defender when it is available, and the card
-  says per file what was checked. A reported threat warns and tells you to uninstall.
-  **Linux has no equivalent:** no Defender, no scan, no clean/threat verdict.
+- Every release asset is compared against the size and SHA-256 digest GitHub publishes for it **before**
+  anything is unpacked. A stale cached copy is downloaded once more; a file that still does not match
+  is deleted and the install stops. Ports installed from source are cloned with git, which verifies
+  every object it fetches.
+- The launcher's own update, and the rustup fallback it may use to install Rust, are verified the same
+  way.
+- On Windows, a finished install is handed to Windows Defender when it is available, and the card says
+  per file what was checked. A reported threat warns and tells you to uninstall. **Linux has no
+  equivalent.**
 
 **Your game folder**
 
 - Game files are **hardlinked** into the port's folder, never copied and never rewritten. Links are
   refused across filesystems and for protected system folders.
-- A link *is* the file, so the launcher cannot stop a port that writes through one. Instead it
-  records a snapshot at install and compares it on every launch, naming any file that changed.
-- The ports folder cannot be set to the game folder, to a folder containing it, or to a drive root,
-  and the uninstaller refuses to delete it under those conditions. On Linux it only removes port
-  subfolders that hold a `state.json`.
+- A link *is* the file, so the launcher cannot stop a port that writes through one. Instead it records
+  a snapshot at install and compares it on every launch, naming any file that changed.
+- The ports folder cannot be set to the game folder, to a folder containing it, or to a drive root, and
+  the uninstaller refuses to delete it under those conditions. On Linux it only removes port subfolders
+  that hold a `state.json`.
 
 **What it never does**
 
-- No analytics, no telemetry, no account, no phone-home. The hosts it talks to are `portwatch-vi.xyz`
-  (the public port list), `api.github.com` and `raw.githubusercontent.com` (releases, updates and the
-  runner catalogue), `static.rust-lang.org` (only if it has to install Rust) and whatever cargo and
-  winget contact for a source build.
-- Nothing is sent anywhere by itself. A crash or a failed install is prepared as text on your PC and
-  opened in your browser for you to read, edit and submit. The diagnostics zip is written locally,
-  with your user name and paths replaced.
-- It does not run as administrator: the installer installs per user, and only the toolchain step may
-  ask to elevate.
-
-**What you should do anyway**
-
-- Read a port's repository before installing it, and prefer the ones whose source is public.
-- Keep a separate copy of your game and a backup of your saves. These are third-party programs, and
-  no launcher makes running them safe.
-- On Linux, treat the first installs as new software: there is no malware scan there, and that front
-  end is newer than the Windows one.
+- No analytics, no telemetry, no account, no phone-home. Besides the port sources it talks to
+  `api.github.com` and `raw.githubusercontent.com` (releases, updates, runner catalogue),
+  `static.rust-lang.org` (only if it has to install Rust), the configured Vice Board address, and
+  whatever cargo and winget contact for a source build.
+- Nothing is sent to the board unless you said yes there; that is the only optional traffic.
+- A crash or a failed install is prepared as text on your PC and opened in your browser for you to
+  read, edit and submit. The diagnostics zip is written locally, with your user name and paths
+  replaced.
 
 ## Reporting problems
 
-An install or launch that fails opens a dialog that can file a GitHub issue for you, with local
-paths replaced by placeholders — nothing is sent until you press submit. **Search issues** opens a
-GitHub search for the same error first, and **Save diagnostics** writes a zip with the report, the
-launcher log and the port's logs into the output folder.
+**Suggest** opens a pre-filled issue in your browser. Crash and install-failure dialogs carry the
+port's own log with the report, and the Tools window writes a diagnostics zip with absolute paths
+removed. Nothing is uploaded automatically.
 
-A crash inside a port is recognised as that port's problem: the dialog says so, explains the exit
-code, shows the last output and offers the port's own page, not a launcher issue. When the stack
-names a module, that module is named in the message; when the port's own crash handler left a
-minidump, its path is quoted. That file is the most useful thing to attach to the port's tracker.
-The same applies to rate limits, removed repositories, blocked downloads and missing build tools.
-
-For anything else, run the app, reproduce it, then open the newest file in **Settings → Debug logs
-→ Open**. It records the version, your hardware, the tracker result, every update check, the
-install output and the port's console, one file per launch.
-
-**Suggest** opens GitHub's issue form with your title and text and the `enhancement` label already
-filled in, titled `[Suggestion]` so it lands in one place. Nothing is posted until you press submit.
+![Port page on the Vice Board](screenshots/port.png)
 
 ## Support
 
-If it has done well for you, a star on the repository helps other people find it. The app asks once,
-after a run long enough to count as a real one; **Star on GitHub** in the corner of the window stays
-there for after that.
+[Open an issue](https://github.com/LuckyHead11/ViceLauncher/issues) for a bug, a port that stopped
+working or a feature. [Suggestions](https://github.com/LuckyHead11/ViceLauncher/issues/new) are read
+the same way.
+
+If it has done well for you, a star helps other people find it.
 
 ## License
 
-[Apache License 2.0](LICENSE). You can use it, change it, publish your own version of it and sell
-it, as long as you keep the copyright and licence notices and state what you changed. You cannot
-take it unchanged and present it as your own work.
-
+The launcher's own code is MIT. Each port it installs belongs to its authors under their own licence;
+the launcher does not relicense or redistribute them.
