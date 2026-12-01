@@ -292,6 +292,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _maybe_check_setup(self) -> bool:
         """Once per install: prove the folders and the tools before the first install has to."""
+        # The smoke test is not a first run: a modal report there has nobody to dismiss it.
+        if os.environ.get("VICELAUNCHER_SMOKE_SECONDS"):
+            return False
         marker = os.path.join(paths.local_root(), "setup-checked")
         if os.path.exists(marker):
             return False
