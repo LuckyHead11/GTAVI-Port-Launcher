@@ -226,6 +226,9 @@ public partial class MainWindow : Window
             if (_settings.HailsSources)
                 await MergeHailsAsync(candidates, force);
 
+            // Build Watch does not publish star counts, so they come from GitHub, cached for a day.
+            await StarCounts.ApplyAsync(candidates);
+
             foreach (var effort in candidates) effort.Fit = Score.Fit(effort, _rig);
 
             // A hails port has no measurements of its own, so the site's ladder score is the only
@@ -869,7 +872,7 @@ public partial class MainWindow : Window
             e.Gpu.Length > 0 ? string.Join("/", e.Gpu) : "any GPU"
         };
         if (!string.IsNullOrWhiteSpace(e.Approach)) meta.Add(e.Approach);
-        meta.Add($"{e.Stars} ★");
+        if (e.Stars > 0) meta.Add($"{e.Stars} ★");
         meta.Add(e.Repo);
 
         stack.Children.Add(new TextBlock

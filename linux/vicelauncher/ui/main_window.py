@@ -17,7 +17,7 @@ from gi.repository import GLib, Gtk
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner,
-                        fs_util, gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store,
+                        stars, fs_util, gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store,
                         prefs, proton, recipe_store, reports, runners, saves, score, shaders, star, system_info,
                         tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
@@ -459,6 +459,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.settings.hails_sources:
             self._merge_hails(ordered, ladder)
 
+        # Build Watch does not publish star counts, so they come from GitHub, cached for a day.
+        stars.apply(ordered)
+
         for e in ordered:
             e.fit = score.fit(e, self.rig)
 
@@ -804,7 +807,8 @@ class MainWindow(Gtk.ApplicationWindow):
         meta = [e.gpu_text]
         if e.approach.strip():
             meta.append(e.approach)
-        meta.append(f"{e.stars} ★")
+        if e.stars:
+            meta.append(f"{e.stars} ★")
         meta.append(e.repo)
         stack.append(margins(label("   ·   ".join(meta), "meta", ellipsize=True), top=7))
         return stack
