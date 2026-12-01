@@ -31,6 +31,12 @@ public sealed class Settings
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;
 
+    /// <summary>Build Watch is the primary source: its numbers win when a port appears twice.</summary>
+    public bool SourceBuildWatch { get; set; } = true;
+
+    /// <summary>The PortWatch tracker. Kept, but no longer the first source.</summary>
+    public bool SourcePortWatch { get; set; } = true;
+
     /// <summary>Also list the top ports of vi.hails.app's ladder, marked as untested. On by default.</summary>
     public bool HailsSources { get; set; } = true;
 

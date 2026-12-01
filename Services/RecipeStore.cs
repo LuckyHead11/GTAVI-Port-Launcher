@@ -23,6 +23,53 @@ public static class RecipeStore
 
     public static bool ShippedExists(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
 
+    private static System.Collections.Generic.Dictionary<string, string>? _byRepo;
+
+    /// <summary>The recipe id that installs this repository, when the build ships one.</summary>
+    public static string? IdForRepo(string repo)
+    {
+        if (string.IsNullOrWhiteSpace(repo)) return null;
+        if (_byRepo is null) _byRepo = BuildRepoMap();
+        return _byRepo.TryGetValue(repo.Trim().ToLowerInvariant(), out var id) ? id : null;
+    }
+
+    private static System.Collections.Generic.Dictionary<string, string> BuildRepoMap()
+    {
+        var map = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var runner in RunnerCatalog.All())
+            {
+                var repo = runner.Recipe.Repo;
+                if (!string.IsNullOrWhiteSpace(repo)) map[repo.Trim().ToLowerInvariant()] = runner.Id;
+            }
+        }
+        catch { }
+
+        try
+        {
+            if (Directory.Exists(Dir))
+            {
+                foreach (var path in Directory.EnumerateFiles(Dir, "*.json"))
+                {
+                    var name = Path.GetFileNameWithoutExtension(path);
+                    if (name.StartsWith("_")) continue;
+                    try
+                    {
+                        var recipe = Read(path);
+                        var repo = recipe.Repo;
+                        if (!string.IsNullOrWhiteSpace(repo))
+                            map[repo.Trim().ToLowerInvariant()] = recipe.Id.Length > 0 ? recipe.Id : name;
+                    }
+                    catch { }
+                }
+            }
+        }
+        catch { }
+
+        return map;
+    }
+
     public static Recipe Load(string id)
     {
         var runner = RunnerCatalog.TryRecipe(id);

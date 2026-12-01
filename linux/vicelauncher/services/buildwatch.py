@@ -1,0 +1,162 @@
+"""buildwatch.online's build list, read from the data file its own page loads (builds.js).
+
+It is the launcher's primary source: every build it carries comes from here with the site's
+measured score, and a port that also appears in the tracker keeps these numbers, not the tracker's.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from typing import Dict, List, Optional, Tuple
+
+from .. import REPO_ROOT
+from ..model import Effort
+from . import debug_log, paths
+
+URL = "https://buildwatch.online/builds.js"
+FRESH = 10 * 60
+
+_by_repo: Optional[Dict[str, str]] = None
+
+
+def cache_path() -> str:
+    return os.path.join(paths.local_root(), "cache", "buildwatch.js")
+
+
+def slug(name: str) -> str:
+    text = "".join(c if c.isalnum() else "-" for c in (name or "").strip().lower())
+    return "-".join(part for part in text.split("-") if part) or "buildwatch-port"
+
+
+def repo_of(url: str) -> str:
+    prefix = "https://github.com/"
+    if not (url or "").startswith(prefix):
+        return ""
+    parts = [p for p in url[len(prefix):].strip("/ ").split("/") if p]
+    return f"{parts[0]}/{parts[1]}" if len(parts) >= 2 else ""
+
+
+def id_for_repo(repo: str) -> Optional[str]:
+    """The recipe id that installs this repository, when the launcher ships one."""
+    global _by_repo
+    if not (repo or "").strip():
+        return None
+    if _by_repo is None:
+        _by_repo = _build_repo_map()
+    return _by_repo.get(repo.strip().lower())
+
+
+def _build_repo_map() -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
+    for path in sorted(glob.glob(os.path.join(REPO_ROOT, "Recipes", "*.json"))):
+        name = os.path.basename(path)[:-5]
+        if name.startswith("_"):
+            continue
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        repo = (data.get("repo") or "").strip().lower()
+        if repo:
+            mapping[repo] = data.get("id") or name
+
+    try:
+        from . import runners
+        for entry in runners.all_entries():
+            repo = ((entry.recipe.repo if entry.recipe else "") or entry.repo or "").strip().lower()
+            if repo:
+                mapping[repo] = entry.id
+    except Exception:  # noqa: BLE001 - the recipe map is still useful without the runner list
+        pass
+    return mapping
+
+
+def _number(text: str) -> float:
+    digits = "".join(c for c in str(text) if c.isdigit() or c == ".")
+    try:
+        return float(digits) if digits else 0.0
+    except ValueError:
+        return 0.0
+
+
+def parse(text: str) -> List[Effort]:
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return []
+    try:
+        data = json.loads(text[start:end + 1])
+    except ValueError:
+        return []
+
+    ports: List[Effort] = []
+    for project in data.get("projects") or []:
+        name = (project.get("name") or "").strip()
+        if not name:
+            continue
+        vendor = (project.get("vendor") or "").lower()
+        score = float(project.get("score") or 0)
+        metrics = project.get("metrics") or {}
+
+        effort = Effort(
+            id=slug(name),
+            name=name,
+            repo=repo_of(project.get("url") or ""),
+            summary=project.get("desc") or "",
+            approach=project.get("status") or "",
+            gpu=["AMD"] if vendor == "amd" else (["NVIDIA"] if vendor == "nvidia" else []),
+            highlights=list(project.get("pros") or []),
+            blockers=list(project.get("cons") or []),
+            fps=_number(metrics.get("fps", "")),
+            story=_number(metrics.get("story", "")) / 100.0,
+            render=_number(metrics.get("graphics", "")) / 100.0,
+            stability=_number(metrics.get("stability", "")) / 100.0,
+            from_buildwatch=True,
+            verified=bool(project.get("verified")),
+            manual_score=score if score > 0 else None,
+            percent=score,
+            loads=1, boots=1, menu=1, world=1, playable=1,
+        )
+        ports.append(effort)
+
+    ports.sort(key=lambda e: -e.percent)
+    return ports
+
+
+def load(force: bool = False) -> Tuple[List[Effort], bool, Optional[str]]:
+    """Returns (ports, offline, error). A fresh cached copy is reused for ten minutes."""
+    paths.ensure_local()
+    cache = cache_path()
+    fresh = os.path.exists(cache) and (time.time() - os.path.getmtime(cache)) < FRESH
+
+    if not force and fresh:
+        try:
+            cached = parse(open(cache, encoding="utf-8").read())
+            if cached:
+                return cached, False, None
+        except OSError:
+            pass
+
+    try:
+        request = urllib.request.Request(
+            URL, headers={"User-Agent": "ViceLauncher/1.2 (Linux; +desktop launcher)"})
+        with urllib.request.urlopen(request, timeout=20) as res:
+            text = res.read().decode("utf-8", "replace")
+        ports = parse(text)
+        if not ports:
+            raise ValueError("the list carried no usable builds")
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache, "w", encoding="utf-8") as out:
+            out.write(text)
+        return ports, False, None
+    except Exception as ex:  # noqa: BLE001
+        debug_log.write("buildwatch", f"read failed: {ex}")
+        try:
+            cached = parse(open(cache, encoding="utf-8").read())
+        except OSError:
+            cached = []
+        return cached, not cached, str(ex)

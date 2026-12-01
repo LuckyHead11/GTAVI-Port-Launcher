@@ -1,10 +1,87 @@
 [
-  {"id": "victory-nvidia", "name": "VIctory-NVIDIA", "gpu": "NVIDIA"},
-  {"id": "dexnom", "name": "DexNom", "gpu": "AMD"},
-  {"id": "kelvaroq", "name": "Kelvaroq", "gpu": "NVIDIA"},
-  {"id": "marvis", "name": "VIctory", "gpu": "AMD"},
-  {"id": "victory-gta6", "name": "hyphennn", "gpu": "NVIDIA"},
-  {"id": "vitoriabr", "name": "Uilian", "gpu": "NVIDIA"},
-  {"id": "vice-tay", "name": "Vice-Tay", "gpu": "NVIDIA"},
-  {"id": "belobug-amd", "name": "Belobug VIctory (AMD)", "gpu": "AMD"}
+  {
+    "id": "victory-amd",
+    "name": "VIctory-AMD",
+    "gpu": "AMD"
+  },
+  {
+    "id": "vesper",
+    "name": "Vesper",
+    "gpu": "AMD"
+  },
+  {
+    "id": "revictory",
+    "name": "ReVIctory",
+    "gpu": "AMD"
+  },
+  {
+    "id": "victory-nvidia",
+    "name": "VIctory-NVIDIA",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "foxhound",
+    "name": "foxhound",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "miranda",
+    "name": "Miranda",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "klbf-lab",
+    "name": "KLBF Lab",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "victory-gta6",
+    "name": "hyphen",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "whiplash",
+    "name": "Whiplash",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "victory-rtx3050-4gb",
+    "name": "VIctory-RTX3050-4gb",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "vividia",
+    "name": "VIvidia",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "dexnom",
+    "name": "DexNom",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "kelvaroq",
+    "name": "Kelvaroq",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "belobug-amd",
+    "name": "Belobug VIctory (AMD)",
+    "gpu": "AMD"
+  },
+  {
+    "id": "marvis",
+    "name": "VIctory",
+    "gpu": "AMD"
+  },
+  {
+    "id": "vice-tay",
+    "name": "Vice-Tay",
+    "gpu": "NVIDIA"
+  },
+  {
+    "id": "vitoriabr",
+    "name": "Uilian",
+    "gpu": "NVIDIA"
+  }
 ]

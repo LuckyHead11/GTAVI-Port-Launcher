@@ -114,6 +114,10 @@ class Settings(JsonModel):
     table_height: int = 0                 # port list height in pixels; 0 keeps the default
 
     # --- 1.2 settings: the public board (the Windows build writes the same names)
+    # --- where the port list comes from. Build Watch is the primary source.
+    source_buildwatch: bool = True
+    source_portwatch: bool = True
+
     share_data: Optional[bool] = None     # None = never asked, True = sharing, False = refused
     share_asked_version: Optional[str] = None   # the version that last asked, so it asks once per update
     install_id: Optional[str] = None      # the random id this install is counted by
@@ -390,6 +394,8 @@ class Effort:
     percent: float = 0
     fit: int = 0
     from_hails: bool = False
+    from_buildwatch: bool = False   # carried by buildwatch.online, whose numbers win
+    verified: bool = False          # buildwatch.online has run this build itself
 
     @property
     def gpu_text(self) -> str:

@@ -16,7 +16,7 @@ from gi.repository import GLib, Gtk
 
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
-from ..services import (app_updater, board, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner,
+from ..services import (app_updater, board, buildwatch, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner,
                         fs_util, gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store,
                         prefs, proton, recipe_store, reports, runners, saves, score, shaders, star, system_info,
                         tracker_client, update_checker)
@@ -32,7 +32,7 @@ from .port_row import AVAILABLE, CHECKING, COLS, CURRENT, PortRow, sized
 from .runner_window import RunnerWindow
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
-from .widgets import (Bar, PrimaryButton, background, box, button, confirm, copy_text, divider, field_label,
+from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, divider, field_label,
                       fit_to_screen, inform, label, logo, margins, open_uri, scrolled, style_window,
                       text_view, ui)
 
@@ -209,6 +209,20 @@ class MainWindow(Gtk.ApplicationWindow):
         find.append(self.filter_note)
         table.append(find)
 
+        # where the list comes from: Build Watch first, then the tracker, then the untested ladder
+        sources = box(False, 14)
+        sources.set_size_request(-1, 30)
+        margins(sources, left=16, right=10)
+        self.src_buildwatch = check("Build Watch", self.settings.source_buildwatch, self._source_changed)
+        self.src_portwatch = check("PortWatch", self.settings.source_portwatch, self._source_changed)
+        self.src_hails = check("vi.hails.app", self.settings.hails_sources, self._source_changed)
+        self.src_buildwatch.set_tooltip_text("buildwatch.online — read first, with the scores it measured")
+        self.src_portwatch.set_tooltip_text("portwatch-vi.xyz — used for ports Build Watch does not carry")
+        self.src_hails.set_tooltip_text("Unverified ports. These are the only rows with a warning.")
+        for widget in (self.src_buildwatch, self.src_portwatch, self.src_hails):
+            sources.append(widget)
+        table.append(sources)
+
         heads = box(False, 0)
         heads.set_size_request(-1, 28)
         margins(heads, left=16, right=10)
@@ -363,15 +377,16 @@ class MainWindow(Gtk.ApplicationWindow):
                 on_done()
 
         def work():
-            result = tracker_client.load(force)
-            # Both lists are fetched off the UI thread; the ladder is the slower of the two.
+            # Build Watch first: where it and the tracker both carry a port, its numbers stand.
+            build_watch = buildwatch.load(force) if self.settings.source_buildwatch else ([], False, None)
+            result = tracker_client.load(force) if self.settings.source_portwatch else None
             ladder = hails.load(force) if self.settings.hails_sources else ([], False, None)
-            return result, ladder
+            return build_watch, result, ladder
 
-        def done(pair):
-            result, ladder = pair
+        def done(payload):
+            build_watch, result, ladder = payload
             try:
-                self._apply_tracker(result, ladder, notify, finish)
+                self._apply_tracker(build_watch, result, ladder, notify, finish)
             except Exception as ex:  # noqa: BLE001
                 self.set_status("Tracker failed: " + str(ex))
                 self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
@@ -388,11 +403,36 @@ class MainWindow(Gtk.ApplicationWindow):
 
         background(work, done, failed)
 
-    def _apply_tracker(self, result, ladder, notify: bool, finish: Callable[[], None]) -> None:
-        ordered = [e for e in result.top if e.fps > 0 or port_store.port_exists(self.settings, e.id)]
+    def _apply_tracker(self, build_watch, result, ladder, notify: bool, finish: Callable[[], None]) -> None:
+        ordered = []
+        seen_ids, seen_repos = set(), set()
 
-        # Runners the tracker does not carry: shipped, cached from the remote list, or added here.
-        known = {e.id.lower() for e in ordered}
+        def consider(effort: Effort) -> None:
+            key = (effort.id or "").lower()
+            if not key or key in seen_ids:
+                return
+            repo = (effort.repo or "").lower()
+            if repo and repo in seen_repos:
+                return
+            seen_ids.add(key)
+            if repo:
+                seen_repos.add(repo)
+            ordered.append(effort)
+
+        build_watch_ports = build_watch[0] if build_watch else []
+        for effort in build_watch_ports:
+            recipe_id = buildwatch.id_for_repo(effort.repo)
+            if recipe_id:
+                effort.id = recipe_id
+            consider(effort)
+
+        if result is not None:
+            for effort in result.top:
+                if effort.fps > 0 or port_store.port_exists(self.settings, effort.id):
+                    consider(effort)
+
+        # Runners neither source carries: shipped, cached from the remote list, or added here.
+        known = set(seen_ids)
         for entry in runners.all_entries():
             if entry.id.lower() in known:
                 continue
@@ -408,6 +448,9 @@ class MainWindow(Gtk.ApplicationWindow):
             added = ordered[-1]
             added.percent = entry.percent if entry.percent > 0 else score.percent(added)
             known.add(entry.id.lower())
+            seen_ids.add(entry.id.lower())
+            if added.repo:
+                seen_repos.add(added.repo.lower())
 
         # vi.hails.app's ladder: the top ports this board does not already carry.
         if self.settings.hails_sources:
@@ -623,6 +666,13 @@ class MainWindow(Gtk.ApplicationWindow):
         last = parse_utc(self.settings.last_check_utc)
         self.check_text.set_text("not checked yet" if last is None else "checked " + ago(last))
         self.check_text.add_css_class("muted")
+
+    def _source_changed(self, *_args) -> None:
+        self.settings.source_buildwatch = self.src_buildwatch.get_active()
+        self.settings.source_portwatch = self.src_portwatch.get_active()
+        self.settings.hails_sources = self.src_hails.get_active()
+        port_store.save_settings(self.settings)
+        self.load_ports(True, notify=False)
 
     def _refresh_clicked(self) -> None:
         self.refresh_button.set_sensitive(False)

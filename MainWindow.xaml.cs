@@ -74,6 +74,7 @@ public partial class MainWindow : Window
 
     /// <summary>The card's live line: who is in this port right now.</summary>
     private TextBlock? _live;
+    private bool _sourcesReady;
     private Button? _logToggle;
     private Button? _copyLog;
     private bool _logVisible;
@@ -93,6 +94,7 @@ public partial class MainWindow : Window
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
 
+        ApplySources();
         SourceInitialized += (_, _) => ApplyWindowTheme();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
@@ -152,19 +154,51 @@ public partial class MainWindow : Window
         ShowCheck(true, force ? "Checking the tracker…" : "Loading…");
         try
         {
-            var result = await TrackerClient.LoadAsync(force);
+            var candidates = new List<Effort>();
+            var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var usedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var candidates = result.Top
-                .Where(e => e.Fps > 0 || PortStore.PortExists(_settings, e.Id) || RunnerCatalog.Has(e.Id))
-                .ToList();
+            // One row per port: an id seen once stays out, and so does a repository.
+            void Consider(Effort effort)
+            {
+                if (string.IsNullOrWhiteSpace(effort.Id) || usedIds.Contains(effort.Id)) return;
+                if (effort.Repo.Length > 0 && usedRepos.Contains(effort.Repo)) return;
+                usedIds.Add(effort.Id);
+                if (effort.Repo.Length > 0) usedRepos.Add(effort.Repo);
+                candidates.Add(effort);
+            }
 
-            // Runners the tracker does not know: shipped remotely or added on this PC.
+            // Build Watch comes first and it decides: where it and another source both carry a
+            // port, these numbers are the ones shown. Its repository picks the recipe, so a port
+            // the launcher can install keeps the same id it always had.
+            BuildWatchResult? buildWatch = null;
+            if (_settings.SourceBuildWatch)
+            {
+                buildWatch = await BuildWatchClient.LoadAsync(force);
+                foreach (var effort in buildWatch.Ports)
+                {
+                    var recipeId = RecipeStore.IdForRepo(effort.Repo);
+                    if (recipeId is not null) effort.Id = recipeId;
+                    Consider(effort);
+                }
+            }
+
+            TrackerResult? result = null;
+            if (_settings.SourcePortWatch)
+            {
+                result = await TrackerClient.LoadAsync(force);
+                foreach (var effort in result.Top.Where(e =>
+                             e.Fps > 0 || PortStore.PortExists(_settings, e.Id) || RunnerCatalog.Has(e.Id)))
+                    Consider(effort);
+            }
+
+            // Runners neither tracker knows: shipped remotely or added on this PC.
             foreach (var runner in RunnerCatalog.All())
             {
                 if (candidates.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase)))
                     continue;
 
-                candidates.Add(new Effort
+                var runnerEffort = new Effort
                 {
                     Id = runner.Id,
                     Name = runner.Name,
@@ -182,10 +216,10 @@ public partial class MainWindow : Window
                     Menu = runner.Fps > 0 ? 1 : 0,
                     World = runner.Fps > 0 ? 1 : 0,
                     Playable = runner.Fps > 0 ? 1 : 0
-                });
+                };
                 // The percentage follows the same model the tracker uses, from the numbers above.
-                var added = candidates[^1];
-                added.Percent = runner.Percent > 0 ? runner.Percent : Score.Percent(added);
+                runnerEffort.Percent = runner.Percent > 0 ? runner.Percent : Score.Percent(runnerEffort);
+                Consider(runnerEffort);
             }
 
             // vi.hails.app's ladder: the top ports the tracker does not carry, marked untested.
@@ -229,11 +263,14 @@ public partial class MainWindow : Window
 
             PortCountText.Text = ordered.Count + " ports";
 
-            var now = result.FetchedAt ?? DateTime.UtcNow;
+            var now = result?.FetchedAt ?? buildWatch?.Updated ?? DateTime.UtcNow;
             _listNote = null;
-            DebugLog.Write("tracker", (result.Offline ? "offline" : "online")
-                                       + " · " + result.Top.Count + " efforts · " + ordered.Count + " listed"
-                                       + (string.IsNullOrWhiteSpace(result.Error) ? "" : " · " + result.Error));
+            var trouble = result?.Error ?? buildWatch?.Error;
+            DebugLog.Write("sources", (result?.Offline == true ? "offline" : "online")
+                                      + " · build watch " + (buildWatch?.Ports.Count ?? 0)
+                                      + " · portwatch " + (result?.Top.Count ?? 0)
+                                      + " · " + ordered.Count + " listed"
+                                      + (string.IsNullOrWhiteSpace(trouble) ? "" : " · " + trouble));
             _settings.LastCheckUtc = now.ToString("o");
             var fresh = DetectNewPorts(ordered);
             PortStore.SaveSettings(_settings);
@@ -881,6 +918,26 @@ public partial class MainWindow : Window
                 parts.Add("no reviews yet");
             _live.Text = string.Join("   ·   ", parts);
         });
+    }
+
+    /// <summary>Puts the settings into the three source switches without raising a reload.</summary>
+    private void ApplySources()
+    {
+        _sourcesReady = false;
+        SourceBuildWatch.IsChecked = _settings.SourceBuildWatch;
+        SourcePortWatch.IsChecked = _settings.SourcePortWatch;
+        SourceHails.IsChecked = _settings.HailsSources;
+        _sourcesReady = true;
+    }
+
+    private void Source_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_sourcesReady) return;
+        _settings.SourceBuildWatch = SourceBuildWatch.IsChecked == true;
+        _settings.SourcePortWatch = SourcePortWatch.IsChecked == true;
+        _settings.HailsSources = SourceHails.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+        _ = LoadPortsAsync(true, notify: false);
     }
 
     private UIElement BuildActions()

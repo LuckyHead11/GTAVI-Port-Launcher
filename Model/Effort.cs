@@ -29,8 +29,14 @@ public sealed class Effort
     public double Render { get; set; }
     public double Stability { get; set; }
 
-    /// <summary>Listed by vi.hails.app rather than the PortWatch tracker, and not tested by this launcher.</summary>
+    /// <summary>Listed by vi.hails.app rather than a real tracker, and not tested by this launcher.</summary>
     public bool FromHails { get; set; }
+
+    /// <summary>Carried by buildwatch.online, whose numbers win over any other source.</summary>
+    public bool FromBuildWatch { get; set; }
+
+    /// <summary>buildwatch.online has run this build itself, rather than estimating it.</summary>
+    public bool Verified { get; set; }
 
     public double Loads { get; set; }
     public double Boots { get; set; }

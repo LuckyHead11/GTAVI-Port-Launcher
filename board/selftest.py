@@ -46,6 +46,14 @@ def beat(conn, now, install="install-aaaaaa", port=None, name=None, gpu=None, os
     server.heartbeat(conn, body, now)
 
 
+
+def port_row(data, pid: str) -> dict:
+    for port in data["ports"]:
+        if port["id"] == pid:
+            return port
+    raise SystemExit("no port " + pid + " on the board")
+
+
 def main() -> int:
     now = 1_764_460_800  # a fixed clock: 2025-11-30T00:00:00Z
 
@@ -63,12 +71,12 @@ def main() -> int:
     beat(conn, now + 5 * 60, port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA")
     got = server.board(conn, now + 5 * 60)
     check("a playing install is counted as playing", got["playing"] == 1, str(got["playing"]))
-    row = got["ports"][0]
+    row = port_row(got, "victory-nvidia")
     check("the port carries its name and family", row["name"] == "VIctory-NVIDIA" and row["gpu"] == "NVIDIA")
     check("the port's playing count follows", row["playing"] == 1 and row["online"] == 1)
 
     beat(conn, now + 6 * 60, port="victory-nvidia", name="Renamed By A Stranger", gpu="AMD")
-    row = server.board(conn, now + 6 * 60)["ports"][0]
+    row = port_row(server.board(conn, now + 6 * 60), "victory-nvidia")
     check("the first name wins", row["name"] == "VIctory-NVIDIA", row["name"])
     check("so does the first family", row["gpu"] == "NVIDIA", row["gpu"])
 
@@ -98,7 +106,7 @@ def main() -> int:
           answer["next_allowed"] == server.next_day_epoch(now + 7 * 60),
           str(answer["next_allowed"]))
 
-    got = server.board(conn, now + 7 * 60)["ports"][0]
+    got = port_row(server.board(conn, now + 7 * 60), "victory-nvidia")
     check("the review counts on the port", got["reviews"] == 1)
     check("the mean verdict is one decimal", got["verdict"] == 4.0, str(got["verdict"]))
     check("only known issues are tallied",
