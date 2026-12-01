@@ -38,6 +38,15 @@ public sealed class Effort
     /// <summary>buildwatch.online has run this build itself, rather than estimating it.</summary>
     public bool Verified { get; set; }
 
+    /// <summary>No longer supported: still shown when it is installed, so the warning is visible.</summary>
+    public bool Retired { get; set; }
+
+    /// <summary>How many reviews the Vice Board carries for this port.</summary>
+    public int BoardReviews { get; set; }
+
+    /// <summary>+1 when the port moved up since yesterday, -1 down, 0 unchanged or unknown.</summary>
+    public int Trend { get; set; }
+
     public double Loads { get; set; }
     public double Boots { get; set; }
     public double Menu { get; set; }

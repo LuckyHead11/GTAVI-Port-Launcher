@@ -121,6 +121,17 @@ def review(settings, port: str, verdict: int, reached: Optional[str], fps: Optio
     return False, f"The board refused the review ({status})."
 
 
+def snapshot(settings) -> Optional[dict]:
+    """The whole board in one call, as the page reads it."""
+    try:
+        status, answer = _get(base_url(settings) + "/api/board")
+    except RuntimeError:
+        return None
+    if status >= 300 or not isinstance(answer, dict):
+        return None
+    return answer
+
+
 def counts(settings, port_id: str) -> Optional[dict]:
     """What the board knows about one port right now, or None if it cannot be asked."""
     try:

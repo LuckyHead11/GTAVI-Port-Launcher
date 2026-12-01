@@ -75,6 +75,12 @@ public partial class MainWindow : Window
     /// <summary>The card's live line: who is in this port right now.</summary>
     private TextBlock? _live;
     private bool _sourcesReady;
+
+    /// <summary>Ports this launcher no longer supports. They are never removed from a PC.</summary>
+    private static readonly (string Id, string Name)[] RetiredPorts =
+    {
+        ("belobug-amd", "Belobug VIctory (AMD)")
+    };
     private Button? _logToggle;
     private Button? _copyLog;
     private bool _logVisible;
@@ -263,6 +269,27 @@ public partial class MainWindow : Window
             if (_settings.HailsSources)
                 await MergeHailsAsync(candidates, force);
 
+            // A port this launcher dropped is still listed when it is installed, so the warning
+            // gets seen. Nothing is deleted: the folder is the user's.
+            foreach (var retired in RetiredPorts.Where(r => PortStore.PortExists(_settings, r.Id)))
+            {
+                if (candidates.Any(e => string.Equals(e.Id, retired.Id, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                candidates.Add(new Effort { Id = retired.Id, Name = retired.Name, Retired = true });
+            }
+
+            // The board's own numbers: how many reviews each port has, and whether it moved since
+            // yesterday. One call, and a failure costs only the reviews column.
+            var snapshot = await BoardClient.BoardAsync(_settings);
+            if (snapshot is not null)
+            {
+                var byId = snapshot.Ports.ToDictionary(p => p.Id, p => p, StringComparer.OrdinalIgnoreCase);
+                foreach (var effort in candidates)
+                    if (byId.TryGetValue(effort.Id, out var row))
+                        effort.BoardReviews = row.Reviews;
+            }
+            DailyTrend.Apply(candidates);
+
             // Build Watch does not publish star counts, so they come from GitHub, cached for a day.
             await StarCounts.ApplyAsync(candidates);
 
@@ -399,6 +426,7 @@ public partial class MainWindow : Window
             "speed" => (a, b) => a.Effort.Fps.CompareTo(b.Effort.Fps),
             "graphics" => (a, b) => a.Effort.Render.CompareTo(b.Effort.Render),
             "progress" => (a, b) => a.Effort.Percent.CompareTo(b.Effort.Percent),
+            "reviews" => (a, b) => a.Effort.BoardReviews.CompareTo(b.Effort.BoardReviews),
             _ => (a, b) => a.Effort.Fit.CompareTo(b.Effort.Fit)
         };
 
@@ -968,134 +996,6 @@ public partial class MainWindow : Window
                 parts.Add("no reviews yet");
             _live.Text = string.Join("   ·   ", parts);
         });
-    }
-
-    // ---------------------------------------------------------------- Vice Board
-
-    private void Page_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton { Tag: string page }) return;
-        var board = string.Equals(page, "board", StringComparison.Ordinal);
-        BodyGrid.Visibility = board ? Visibility.Collapsed : Visibility.Visible;
-        BoardView.Visibility = board ? Visibility.Visible : Visibility.Collapsed;
-        if (board) _ = LoadBoardAsync();
-    }
-
-    private async void BoardRefresh_Click(object sender, RoutedEventArgs e) => await LoadBoardAsync();
-
-    private void BoardOpen_Click(object sender, RoutedEventArgs e) => OpenPath(BoardClient.BaseUrl(_settings));
-
-    /// <summary>The board, in the launcher's own clothes: the same numbers the page shows.</summary>
-    private async Task LoadBoardAsync()
-    {
-        BoardStats.Text = "reading…";
-        BoardRows.Children.Clear();
-
-        var snapshot = await BoardClient.BoardAsync(_settings);
-        if (snapshot is null)
-        {
-            BoardStats.Text = "";
-            BoardRows.Children.Add(Muted("The board could not be reached. Check the connection and press Refresh."));
-            return;
-        }
-
-        var parts = new List<string> { $"{snapshot.Online} online", $"{snapshot.Playing} in a port" };
-        parts.Add(snapshot.Reviews == 0
-            ? "no reviews yet"
-            : snapshot.MeanVerdict is { } mean
-                ? $"{snapshot.Reviews} reviews · {mean:0.0}/5"
-                : $"{snapshot.Reviews} reviews");
-        BoardStats.Text = string.Join("   ·   ", parts);
-
-        if (snapshot.Ports.Count == 0)
-        {
-            BoardRows.Children.Add(Muted("No port has reported yet."));
-            return;
-        }
-
-        foreach (var port in snapshot.Ports) BoardRows.Children.Add(BoardRow(port, snapshot.Online));
-    }
-
-    private UIElement BoardRow(BoardPort port, int online)
-    {
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        foreach (var width in new[] { 56.0, 56.0, 92.0, 92.0, 56.0 })
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
-
-        // name, with the GPU family beside it
-        var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (port.Playing > 0)
-        {
-            name.Children.Add(new Border
-            {
-                Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 8, 0),
-                Background = (Brush)FindResource("AccentBrush"), VerticalAlignment = VerticalAlignment.Center
-            });
-        }
-        name.Children.Add(new TextBlock
-        {
-            Text = port.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        if (!string.IsNullOrWhiteSpace(port.Gpu))
-        {
-            name.Children.Add(new TextBlock
-            {
-                Text = port.Gpu, Style = (Style)FindResource("ColHead"), Margin = new Thickness(10, 1, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            });
-        }
-        if (port.Verified)
-        {
-            name.Children.Add(new TextBlock
-            {
-                Text = "✓", Foreground = (Brush)FindResource("SuccessBrush"),
-                Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
-            });
-        }
-        if (online == 0 && port.Playing == 0)
-            name.Opacity = 0.72;
-
-        grid.Children.Add(name);
-
-        var numbers = new (int Column, string Text, bool Strong)[]
-        {
-            (1, port.Playing.ToString(), port.Playing > 0),
-            (2, port.Online.ToString(), port.Online > 0),
-            (3, port.Score is { } score ? $"{score}%" : "—", port.Score is not null),
-            (4, port.Verdict is { } verdict ? verdict.ToString("0.0") : "—", port.Verdict is not null),
-            (5, port.Reviews.ToString(), port.Reviews > 0)
-        };
-        foreach (var (column, label, strong) in numbers)
-        {
-            var text = new TextBlock
-            {
-                Text = label,
-                Style = (Style)FindResource("Mono"),
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)FindResource(strong ? "TextBrush" : "MutedBrush")
-            };
-            Grid.SetColumn(text, column);
-            grid.Children.Add(text);
-        }
-
-        var row = new Border
-        {
-            Child = grid,
-            Padding = new Thickness(0, 9, 0, 9),
-            BorderBrush = (Brush)FindResource("LineBrush"),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Background = Brushes.Transparent,
-            ToolTip = "Open this port on the board"
-        };
-        row.MouseEnter += (_, _) => row.Background = (Brush)FindResource("PanelBrush");
-        row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
-        row.MouseLeftButtonUp += (_, _) => OpenPath(BoardClient.BaseUrl(_settings) + "/port.html?id=" +
-                                                   Uri.EscapeDataString(port.Id));
-        return row;
     }
 
     /// <summary>Puts the settings into the three source switches without raising a reload.</summary>
@@ -3867,13 +3767,36 @@ public sealed class PortRow : INotifyPropertyChanged
     /// <summary>A port the tracker lists that this build has no recipe for, or one from vi.hails.app.</summary>
     public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
 
-    /// <summary>The triangle belongs to the untested ladder alone. Build Watch and the tracker are
-    /// measured sources, so their rows carry no warning even when this build has no recipe yet.</summary>
-    public bool Warned => Effort.FromHails;
+    /// <summary>The triangle belongs to the untested ladder and to ports this launcher no longer
+    /// supports. Build Watch and the tracker are measured sources, so their rows carry none.</summary>
+    public bool Warned => Effort.FromHails || Effort.Retired;
 
-    public string WarnTip => HailsClient.Warning;
+    public string WarnTip => Effort.Retired
+        ? "No longer supported. Nothing was removed from your PC — the install is untouched."
+        : HailsClient.Warning;
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
+
+    /// <summary>The arrow beside the name: up since yesterday, down, or nothing to say.</summary>
+    public string TrendText => Effort.Trend > 0 ? "▲" : Effort.Trend < 0 ? "▼" : "";
+
+    public System.Windows.Visibility TrendVisibility =>
+        Effort.Trend == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+
+    public string ReviewsText => Effort.BoardReviews > 0 ? Effort.BoardReviews + " rev" : "";
+
+    public System.Windows.Visibility ReviewsVisibility =>
+        Effort.BoardReviews == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+
+    public string TrendTip => Effort.Trend > 0
+        ? "Further along than it was yesterday"
+        : Effort.Trend < 0
+            ? "Further behind than it was yesterday"
+            : "";
+
+    public System.Windows.Media.Brush TrendBrush => Effort.Trend >= 0
+        ? (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("SuccessBrush")
+        : (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("DangerBrush");
     public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 || Effort.FromHails
         ? Effort.Fit.ToString()
         : "–";

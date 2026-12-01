@@ -39,17 +39,6 @@
           </StackPanel>
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="30,0,0,0">
-          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="5" Padding="2">
-            <StackPanel Orientation="Horizontal">
-              <RadioButton x:Name="PagePorts" Style="{StaticResource Segment}" Content="Ports"
-                           GroupName="page" IsChecked="True" Checked="Page_Click" Tag="ports" Padding="12,3"/>
-              <RadioButton x:Name="PageBoard" Style="{StaticResource Segment}" Content="Vice Board"
-                           GroupName="page" Checked="Page_Click" Tag="board" Padding="12,3"/>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <StackPanel x:Name="CheckHost" VerticalAlignment="Center" Margin="0,0,14,0" Width="170">
             <TextBlock x:Name="CheckText" Text="" Style="{StaticResource Meta}" FontSize="11"
@@ -71,7 +60,7 @@
     </Border>
 
     <!-- body: the port rail on the left, the selected port on the right -->
-    <Grid x:Name="BodyGrid" Grid.Row="1">
+    <Grid Grid.Row="1">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="344" MinWidth="300"/>
         <ColumnDefinition Width="1"/>
@@ -140,15 +129,17 @@
           </StackPanel>
 
           <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="14,6,14,0" VerticalAlignment="Center">
-            <TextBlock Text="SORT" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBlock Text="SORT" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,7,0"/>
             <Button x:Name="FitHead" Style="{StaticResource SortHead}" Content="FIT"
-                    Click="Sort_Click" Tag="fit" Margin="0,0,12,0"/>
+                    Click="Sort_Click" Tag="fit" Margin="0,0,7,0"/>
             <Button x:Name="SpeedHead" Style="{StaticResource SortHead}" Content="SPEED"
-                    Click="Sort_Click" Tag="speed" Margin="0,0,12,0"/>
+                    Click="Sort_Click" Tag="speed" Margin="0,0,7,0"/>
             <Button x:Name="GraphicsHead" Style="{StaticResource SortHead}" Content="GRAPHICS"
-                    Click="Sort_Click" Tag="graphics" Margin="0,0,12,0"/>
+                    Click="Sort_Click" Tag="graphics" Margin="0,0,7,0"/>
             <Button x:Name="ProgressHead" Style="{StaticResource SortHead}" Content="PROGRESS"
-                    Click="Sort_Click" Tag="progress"/>
+                    Click="Sort_Click" Tag="progress" Margin="0,0,7,0"/>
+            <Button x:Name="ReviewsHead" Style="{StaticResource SortHead}" Content="REVIEWS"
+                    Click="Sort_Click" Tag="reviews"/>
             <TextBlock x:Name="FilterNote" Style="{StaticResource Meta}" FontSize="10.5"
                        VerticalAlignment="Center" Margin="12,0,0,0"/>
           </StackPanel>
@@ -173,6 +164,9 @@
                       <TextBlock x:Name="nameText" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
                                  MaxWidth="196" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}"
+                                 FontSize="10" Margin="5,0,0,0" VerticalAlignment="Center"
+                                 Visibility="{Binding TrendVisibility}" ToolTip="{Binding TrendTip}"/>
                       <Path x:Name="warn" Data="M6,0 L12,11 L0,11 Z" Fill="{DynamicResource WarnBrush}"
                             Width="10" Height="9" Stretch="Fill" Margin="6,0,0,0"
                             VerticalAlignment="Center" Visibility="Collapsed"
@@ -201,6 +195,10 @@
                       <TextBlock Text="{Binding PercentText}" Style="{StaticResource Mono}" FontSize="10.5"
                                  Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                  Margin="10,0,0,0"/>
+                      <TextBlock Text="{Binding ReviewsText}" Style="{StaticResource Mono}" FontSize="9.5"
+                                 Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                 Margin="8,0,0,0" Visibility="{Binding ReviewsVisibility}"
+                                 ToolTip="Reviews on the Vice Board"/>
                       <Ellipse Width="5" Height="5" Fill="{Binding DotBrush}" ToolTip="{Binding DotTip}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
                     </StackPanel>
@@ -235,52 +233,6 @@
       <ScrollViewer Grid.Column="2" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled" Padding="0">
         <StackPanel x:Name="DetailPanel" Margin="28,16,28,24"/>
-      </ScrollViewer>
-    </Grid>
-
-    <!-- Vice Board: the same numbers the public page shows, in the launcher's own clothes -->
-    <Grid x:Name="BoardView" Grid.Row="1" Visibility="Collapsed">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="56"/>
-        <RowDefinition Height="30"/>
-        <RowDefinition Height="*"/>
-      </Grid.RowDefinitions>
-
-      <Grid Margin="20,0,18,0">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Text="Vice Board" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <TextBlock x:Name="BoardStats" Style="{StaticResource Mono}" FontSize="11.5"
-                     Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="14,2,0,0"/>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Button x:Name="BoardRefresh" Style="{StaticResource Ghost}" Content="Refresh"
-                  Click="BoardRefresh_Click" Padding="10,3"/>
-          <Button Style="{StaticResource Ghost}" Content="Open in browser" Margin="6,0,0,0"
-                  Click="BoardOpen_Click" Padding="10,3"/>
-        </StackPanel>
-      </Grid>
-
-      <Grid Grid.Row="1" Margin="20,0,18,0">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="56"/>
-          <ColumnDefinition Width="56"/>
-          <ColumnDefinition Width="92"/>
-          <ColumnDefinition Width="92"/>
-          <ColumnDefinition Width="56"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="PORT" Style="{StaticResource ColHead}" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" Text="IN IT" Style="{StaticResource ColHead}" HorizontalAlignment="Right"/>
-        <TextBlock Grid.Column="2" Text="ONLINE" Style="{StaticResource ColHead}" HorizontalAlignment="Right"/>
-        <TextBlock Grid.Column="3" Text="PROGRESS" Style="{StaticResource ColHead}" HorizontalAlignment="Right"/>
-        <TextBlock Grid.Column="4" Text="VERDICT" Style="{StaticResource ColHead}" HorizontalAlignment="Right"/>
-        <TextBlock Grid.Column="5" Text="REVIEWS" Style="{StaticResource ColHead}" HorizontalAlignment="Right"/>
-      </Grid>
-
-      <Border Grid.Row="1" VerticalAlignment="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"/>
-
-      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="20,0,18,16">
-        <StackPanel x:Name="BoardRows"/>
       </ScrollViewer>
     </Grid>
 

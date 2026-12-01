@@ -354,7 +354,8 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             return {"id": port_id, "name": name, "gpu": gpu, "online": 0, "playing": 0,
                     "reviews": 0, "verdict": None, "issues": {}, "shipped": True,
                     "score": score, "verified": verified, "last_review": None,
-                    "avg_fps": None, "stages": stages.get(port_id, {}), "downloads": downloads}
+                    "avg_fps": None, "stages": stages.get(port_id, {}), "downloads": downloads,
+                    "source": shipped.get("source") or ""}
         return {
             "id": row["id"],
             "name": row["name"],
@@ -371,6 +372,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "avg_fps": round(avg_fps[row["id"]], 1) if row["id"] in avg_fps else None,
             "stages": stages.get(row["id"], {}),
             "downloads": downloads,
+            "source": shipped.get("source") or "",
         }
 
     # Only the ports the launcher ships, in the order it ships them. A runner somebody made up

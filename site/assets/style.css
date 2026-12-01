@@ -107,7 +107,8 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 .search::placeholder { color: var(--dim); }
 .search:focus { outline: none; border-color: #3A424F; }
 
-.tick { margin-left: 3px; font-size: 11px; color: #4F9E6A; }
+.tick { margin-left: 3px; font-size: 11px; color: var(--muted); }
+.tick.bw { color: #4F9E6A; }
 
 /* ---------- port rows ---------- */
 

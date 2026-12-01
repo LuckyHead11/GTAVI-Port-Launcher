@@ -266,8 +266,11 @@ function drawPorts(data) {
     const tag = gpuTag(port.gpu);
     if (tag) name.append(tag);
     if (port.verified) {
-      const tick = el("span", "tick", "\u2713");
-      tick.title = "measured by Build Watch, not estimated";
+      const measured = port.source === "buildwatch";
+      const tick = el("span", "tick" + (measured ? " bw" : ""), "\u2713");
+      tick.title = measured
+        ? "measured by Build Watch, not estimated"
+        : "verified, but not by Build Watch";
       name.append(tick);
     }
 
