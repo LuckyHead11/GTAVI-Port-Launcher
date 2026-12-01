@@ -207,9 +207,9 @@ test on pushes and pull requests, and attaches the packages when a GitHub Releas
   original. The app detects and names any file that changed.
 - The Windows interface is WPF; Linux has its own GTK 4 front end.
 
-## The board
+## The Vice Board
 
-An optional, anonymous board at <https://vice.kirbybirdies.com>: how many people have the
+An optional, anonymous board — the Vice Board — at <https://vice.kirbybirdies.com>: how many people have the
 launcher open, how many are inside each port, and what the people who ran a port said about it.
 The page is static (`site/`), the numbers behind it are a small Python service (`board/`).
 

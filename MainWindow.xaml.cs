@@ -3591,6 +3591,10 @@ public partial class MainWindow : Window
     private static SolidColorBrush Brush(string key) =>
         (SolidColorBrush)Application.Current.FindResource(key);
 
+    /// <summary>Opens the public board: the same page the launcher reports to.</summary>
+    private void ViceBoard_Click(object sender, RoutedEventArgs e) =>
+        OpenPath(BoardClient.BaseUrl(_settings));
+
     private void Star_Click(object sender, RoutedEventArgs e) => OpenPath(StarAsk.Url);
 
     /// <summary>Asked once, after a run long enough to count as a real session with a port.</summary>

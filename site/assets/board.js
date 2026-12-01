@@ -370,14 +370,14 @@ async function portPage() {
   const id = new URLSearchParams(location.search).get("id");
   const title = document.getElementById("port-title");
   if (!id) {
-    document.title = "No port named — ViceLauncher board";
+    document.title = "No port named — Vice Board";
     title.textContent = "No port named";
     document.getElementById("port-meta").textContent = "A port page needs a port: open one from the board.";
     say(document.getElementById("reviews"), "Nothing to show.");
     say(document.getElementById("dist"), "Nothing to show.");
     return;
   }
-  document.title = id + " — ViceLauncher board";
+  document.title = id + " — Vice Board";
 
   const readBoard = async () => {
     try {

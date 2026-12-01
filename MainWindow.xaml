@@ -233,6 +233,12 @@
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
                    Margin="0,0,260,0" TextTrimming="CharacterEllipsis"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="ViceBoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
+                  Padding="7,2" Margin="0,0,12,0" Cursor="Hand"
+                  ToolTip="Who is in each port right now, and what people said about how it ran">
+            <TextBlock Text="Vice Board" Foreground="{DynamicResource MutedBrush}"
+                       FontSize="12" VerticalAlignment="Center"/>
+          </Button>
           <Button x:Name="StarButton" Style="{StaticResource Ghost}" Click="Star_Click"
                   Padding="7,2" Margin="0,0,12,0" Cursor="Hand"
                   ToolTip="If it has done well for you, a star helps other people find it">

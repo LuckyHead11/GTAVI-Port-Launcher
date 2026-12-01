@@ -1,4 +1,4 @@
-# The board's server
+# The Vice Board's server
 
 The numbers behind <https://vice.kirbybirdies.com>. Python 3 standard library and one SQLite
 file — no dependencies, no framework, no build step. It answers four things: a heartbeat, the
