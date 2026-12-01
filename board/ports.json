@@ -40,11 +40,6 @@
     "gpu": "NVIDIA"
   },
   {
-    "id": "whiplash",
-    "name": "Whiplash",
-    "gpu": "NVIDIA"
-  },
-  {
     "id": "victory-rtx3050-4gb",
     "name": "VIctory-RTX3050-4gb",
     "gpu": "NVIDIA"

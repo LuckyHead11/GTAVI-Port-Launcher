@@ -98,6 +98,10 @@ def parse(text: str) -> List[Effort]:
         name = (project.get("name") or "").strip()
         if not name:
             continue
+        # No repository means no source to install from (Whiplash is one).
+        repo = repo_of(project.get("url") or "")
+        if not repo:
+            continue
         vendor = (project.get("vendor") or "").lower()
         score = float(project.get("score") or 0)
         metrics = project.get("metrics") or {}
@@ -105,7 +109,7 @@ def parse(text: str) -> List[Effort]:
         effort = Effort(
             id=slug(name),
             name=name,
-            repo=repo_of(project.get("url") or ""),
+            repo=repo,
             summary=project.get("desc") or "",
             approach=project.get("status") or "",
             gpu=["AMD"] if vendor == "amd" else (["NVIDIA"] if vendor == "nvidia" else []),

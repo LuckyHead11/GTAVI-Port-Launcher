@@ -308,6 +308,10 @@ public partial class MainWindow : Window
             await CheckPortUpdatesAsync();
             await CheckAppUpdateAsync();
 
+            // A port's fit can be recomputed while those checks run; sort once more so the rail
+            // always reads in the order its numbers say it does.
+            ApplySort();
+
             if (notify) NotifyNewPorts(fresh);
         }
         catch (Exception ex)
@@ -3677,12 +3681,11 @@ public sealed class PortRow : INotifyPropertyChanged
     /// <summary>A port the tracker lists that this build has no recipe for, or one from vi.hails.app.</summary>
     public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
 
-    /// <summary>The triangle: no recipe here, or listed by vi.hails.app and not tested.</summary>
-    public bool Warned => Effort.FromHails || Unsupported;
+    /// <summary>The triangle belongs to the untested ladder alone. Build Watch and the tracker are
+    /// measured sources, so their rows carry no warning even when this build has no recipe yet.</summary>
+    public bool Warned => Effort.FromHails;
 
-    public string WarnTip => Effort.FromHails
-        ? HailsClient.Warning
-        : "This port is not supported by this launcher version yet";
+    public string WarnTip => HailsClient.Warning;
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
     public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 || Effort.FromHails

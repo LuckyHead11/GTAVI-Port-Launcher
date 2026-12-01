@@ -150,7 +150,8 @@ class PortRow:
         self.rank_label.set_text(self.rank)
         self.best_chip.set_visible(self.is_best)
         self.update_chip.set_visible(self.needs_update)
-        self.warn.set_visible(self.effort.from_hails or self.unsupported)
+        # Only the untested ladder carries a warning; Build Watch and the tracker are measured.
+        self.warn.set_visible(self.effort.from_hails)
         self.warn.set_tooltip_text(hails.WARNING if self.effort.from_hails
                                    else "This port is not supported by this launcher version yet")
         self.nv_chip.set_visible(self.is_nvidia)
