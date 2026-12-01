@@ -12,12 +12,12 @@
     "render": 0.6,
     "story": 0.25,
     "stability": 0.6,
-    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21.1 rendered FPS and ran the prologue, the boat section and on-foot traversal. The numbers here are the author's measurements, not this launcher's.",
+    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21.1 rendered FPS and ran the prologue, the boat section and on-foot traversal. The numbers here are the author's measurements, not this launcher's. The fork moved to its own vice-tay workspace in December 2026; this recipe builds and runs that layout.",
     "recipe": {
       "id": "vice-tay",
       "repo": "TaynanGT/Vice-Tay",
       "branch": "main",
-      "gpuEnv": "VICTORY_D3D12_ADAPTER",
+      "gpuEnv": "VICE_TAY_ADAPTER",
       "readme": "README.md",
       "source": {
         "type": "git",
@@ -26,53 +26,43 @@
       },
       "prep": {
         "type": "cargo",
-        "args": "--locked -p victory --features diagnostics"
+        "args": "--locked -p vice-tay"
       },
       "run": {
-        "exe": "app\\target\\release\\victory.exe",
-        "args": "run \"{gameExe}\" --console series-x --execute",
+        "exe": "app\\target\\release\\vice-tay.exe",
+        "args": "play \"{gameExe}\"",
         "workingDir": "app"
       },
       "flags": [
         {
-          "key": "VICTORY_PANEL",
-          "label": "Performance panel",
-          "desc": "Shows the rendered fps, frame times and memory use in the corner of the screen. F3 hides it while playing.",
-          "kind": "Env",
-          "section": "On screen",
-          "default": "1"
+          "key": "--preload",
+          "label": "Prepare shaders first",
+          "desc": "Translates the shaders and builds the pipelines earlier runs used before the game starts. Slower to reach the menu, quicker in play.",
+          "kind": "Switch",
+          "section": "Before the game starts"
         },
         {
-          "key": "VICTORY_BVH_BUILDER",
-          "label": "Ray-traced lighting",
-          "desc": "1 turns on the title's ray-traced indirect light, so interiors are lit. About a third slower per the README.",
-          "kind": "Env",
-          "section": "Graphics",
-          "default": ""
+          "key": "--series-s",
+          "label": "Series S build",
+          "desc": "Runs the lighter Series S build instead: 1080p output, softer picture, faster.",
+          "kind": "Switch",
+          "section": "Picture"
         },
         {
-          "key": "VICTORY_DLSS",
-          "label": "DLSS (NVIDIA)",
-          "desc": "quality, balanced or performance. Needs nvngx_dlss.dll from NVIDIA's DLSS SDK beside the exe or in VICTORY_DLSS_DIR.",
-          "kind": "Env",
-          "section": "Graphics",
-          "default": ""
+          "key": "--res {value}",
+          "label": "Output size",
+          "desc": "4k (3840x2160, the default), 1440 (2560x1440) or 1080to1440 (a 1080p scene the game upscales to 1440p).",
+          "kind": "Value",
+          "default": "1440",
+          "section": "Picture"
         },
         {
-          "key": "VICTORY_FSR",
-          "label": "FSR (AMD or cross-vendor)",
-          "desc": "quality, balanced or performance. Needs amd_fidelityfx_upscaler_dx12.dll in VICTORY_FIDELITYFX_DIR.",
-          "kind": "Env",
-          "section": "Graphics",
-          "default": ""
-        },
-        {
-          "key": "VICTORY_FRAMEGEN",
-          "label": "Frame generation",
-          "desc": "1 enables 2x frame generation. Needs the SDK 2.4.0 files (amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_framegeneration_dx12.dll) in VICTORY_FFX_FG_DIR.",
-          "kind": "Env",
-          "section": "Graphics",
-          "default": ""
+          "key": "--dlss {value}",
+          "label": "DLSS mode",
+          "desc": "off, dlaa, quality, balanced, performance or ultraperformance. Needs NVIDIA's DLSS files, which the game asks to fetch on first start.",
+          "kind": "Value",
+          "default": "quality",
+          "section": "Picture"
         }
       ],
       "writable": [
