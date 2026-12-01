@@ -98,10 +98,9 @@ def parse(text: str) -> List[Effort]:
         name = (project.get("name") or "").strip()
         if not name:
             continue
-        # No repository means no source to install from (Whiplash is one).
+        # A build with no repository is kept: the merge looks for a recipe that installs it from
+        # somewhere else (Whiplash is hosted by the board itself).
         repo = repo_of(project.get("url") or "")
-        if not repo:
-            continue
         vendor = (project.get("vendor") or "").lower()
         score = float(project.get("score") or 0)
         metrics = project.get("metrics") or {}

@@ -94,6 +94,11 @@ public sealed class InstallEngine
         // 2. the port itself
         switch (_recipe.Source.Type)
         {
+            case "url":
+                state.RefKind = "url";
+                state.InstalledRef = await InstallUrlAsync(progress, log, ct);
+                break;
+
             case "release":
                 state.RefKind = "release";
                 state.InstalledRef = await InstallReleaseAsync(progress, log, ct);
@@ -132,6 +137,65 @@ public sealed class InstallEngine
         progress.Report(new InstallProgress(Phase.Ready, 100, "Ready"));
         log("Install finished.");
         return state;
+    }
+
+    /// <summary>
+    /// A file the launcher hosts itself. The recipe carries the address and its SHA-256, so the
+    /// download is checked before anything from it is unpacked or run.
+    /// </summary>
+    private async Task<string?> InstallUrlAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
+    {
+        var address = _recipe.Source.Url;
+        if (string.IsNullOrWhiteSpace(address) || !Uri.TryCreate(address, UriKind.Absolute, out var uri))
+            throw new InvalidOperationException("This port has no download address in its recipe.");
+
+        var name = Path.GetFileName(uri.AbsolutePath);
+        if (string.IsNullOrWhiteSpace(name)) name = _effort.Id + ".zip";
+
+        var archive = PathService.ArchiveDir(_settings, _effort.Id);
+        Directory.CreateDirectory(archive);
+        var file = Path.Combine(archive, name);
+
+        var digest = string.IsNullOrWhiteSpace(_recipe.Source.Sha256)
+            ? null
+            : "sha256:" + _recipe.Source.Sha256.Trim().ToLowerInvariant();
+
+        if (File.Exists(file) && digest is not null && Checksums.Matches(file, digest))
+        {
+            log("Using the archived copy.");
+        }
+        else
+        {
+            await DownloadAsync(address, file, 0, progress, ct);
+        }
+
+        if (digest is not null && !Checksums.Matches(file, digest))
+        {
+            try { File.Delete(file); } catch { }
+            throw new InvalidOperationException(
+                "The download does not match the checksum its recipe carries. Nothing was installed.");
+        }
+
+        log(digest is null ? "Downloaded; the recipe carries no checksum." : "SHA-256 matches the recipe.");
+
+        var dest = string.Equals(_recipe.Source.Dest, "game", StringComparison.OrdinalIgnoreCase)
+            ? PathService.GameDir(_settings, _effort.Id)
+            : PathService.AppDir(_settings, _effort.Id);
+        Directory.CreateDirectory(dest);
+
+        if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            progress.Report(new InstallProgress(Phase.Extracting, null, "Extracting " + name));
+            ExtractFlat(file, dest, log);
+        }
+        else
+        {
+            var target = Path.Combine(dest, Path.GetFileName(name));
+            if (File.Exists(target)) File.Delete(target);
+            File.Copy(file, target, false);
+        }
+
+        return "board:" + name;
     }
 
     private async Task<string?> InstallReleaseAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)

@@ -1,5 +1,61 @@
 [
   {
+    "id": "whiplash-amd",
+    "name": "Whiplash (AMD)",
+    "gpu": "AMD",
+    "repo": "",
+    "score": 55,
+    "verified": true,
+    "downloads": [
+      {
+        "label": "AMD runtime for Windows",
+        "file": "Whiplash-AMD-runtime.zip",
+        "bytes": 13531334,
+        "sha256": "c573b6d6c7fe4cc6cef76ed97e1d919e0054b8bd8e3a9ef213758a98f4641a90"
+      },
+      {
+        "label": "AMD source",
+        "file": "Whiplash-AMD.zip",
+        "bytes": 2362032,
+        "sha256": "c33d93b0a28c1e31818effae2d5eb8af937114a17618e0517a419ac9aacbf555"
+      },
+      {
+        "label": "Whiplash Launcher",
+        "file": "Whiplash-Launcher.zip",
+        "bytes": 616929,
+        "sha256": "e418430f7376f71b7dc6b48831126ac397be4c70dc0a573f248ec6442dc6943e"
+      }
+    ]
+  },
+  {
+    "id": "whiplash-nvidia",
+    "name": "Whiplash (NVIDIA)",
+    "gpu": "NVIDIA",
+    "repo": "",
+    "score": 55,
+    "verified": true,
+    "downloads": [
+      {
+        "label": "NVIDIA runtime for Windows",
+        "file": "Whiplash-NVIDIA-runtime.zip",
+        "bytes": 18466713,
+        "sha256": "54180830229045fb89313335ac7bc95007ebea327252d6c3044d3eaa4aad60f8"
+      },
+      {
+        "label": "NVIDIA source",
+        "file": "Whiplash-NVIDIA.zip",
+        "bytes": 3470133,
+        "sha256": "26071112514e4bc53e8c1e71acb76541bb5346b463598fb78c85f3fae801b317"
+      },
+      {
+        "label": "Whiplash Launcher",
+        "file": "Whiplash-Launcher.zip",
+        "bytes": 616929,
+        "sha256": "e418430f7376f71b7dc6b48831126ac397be4c70dc0a573f248ec6442dc6943e"
+      }
+    ]
+  },
+  {
     "id": "victory-amd",
     "name": "VIctory-AMD",
     "gpu": "AMD",

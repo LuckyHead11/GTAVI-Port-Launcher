@@ -24,6 +24,43 @@ public static class RecipeStore
     public static bool ShippedExists(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
 
     private static System.Collections.Generic.Dictionary<string, string>? _byRepo;
+    private static System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>? _byBuildWatch;
+
+    /// <summary>Recipes that install one of Build Watch's builds, matched by the name it uses.</summary>
+    public static System.Collections.Generic.List<string> IdsForBuildWatch(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return new System.Collections.Generic.List<string>();
+        if (_byBuildWatch is null)
+        {
+            _byBuildWatch = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var id in ShippedIds())
+            {
+                try
+                {
+                    var recipe = Load(id);
+                    if (string.IsNullOrWhiteSpace(recipe.BuildWatch)) continue;
+                    if (!_byBuildWatch.TryGetValue(recipe.BuildWatch, out var list))
+                        _byBuildWatch[recipe.BuildWatch] = list = new System.Collections.Generic.List<string>();
+                    list.Add(id);
+                }
+                catch { }
+            }
+        }
+        return _byBuildWatch.TryGetValue(name.Trim(), out var found)
+            ? found
+            : new System.Collections.Generic.List<string>();
+    }
+
+    private static System.Collections.Generic.IEnumerable<string> ShippedIds()
+    {
+        if (!Directory.Exists(Dir)) yield break;
+        foreach (var path in Directory.EnumerateFiles(Dir, "*.json"))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (!name.StartsWith("_")) yield return name;
+        }
+    }
 
     /// <summary>The recipe id that installs this repository, when the build ships one.</summary>
     public static string? IdForRepo(string repo)
@@ -98,6 +135,9 @@ public static class RecipeStore
             f.IsChecked = string.Equals(f.Default, "1", StringComparison.Ordinal) ||
                           string.Equals(f.Default, "true", StringComparison.OrdinalIgnoreCase);
             f.Value = f.Kind == FlagKind.Switch ? null : f.Default;
+            // An environment option that documents a starting value is applied from the first run;
+            // anything else starts off, waiting for the user to set it.
+            if (f.Kind == FlagKind.Env && !string.IsNullOrWhiteSpace(f.Default)) f.IsChecked = true;
         }
         return recipe;
     }

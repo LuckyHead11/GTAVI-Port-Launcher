@@ -209,6 +209,8 @@ class SourceSpec(JsonModel):
     type: str = "git"
     asset: str = "*"
     dest: str = "app"
+    url: str = ""          # for type "url": a file the launcher hosts itself
+    sha256: str = ""       # for type "url": the file's hash, checked before anything uses it
     _extra: dict = field(default_factory=dict, repr=False)
 
 
@@ -264,6 +266,7 @@ class LaunchPreset(JsonModel):
 @dataclass
 class Recipe(JsonModel):
     id: str = ""
+    buildwatch: str = ""    # the name Build Watch uses, for a recipe with no repository of its own
     repo: str = ""
     branch: str = "main"
     readme: str = "README.md"

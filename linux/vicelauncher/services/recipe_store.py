@@ -13,6 +13,25 @@ def recipes_dir() -> str:
     return os.environ.get("VICELAUNCHER_RECIPES") or resource("Recipes")
 
 
+def ids_for_buildwatch(name: str) -> list:
+    """Recipes that install one of Build Watch's builds, matched by the name it uses."""
+    key = (name or "").strip().lower()
+    if not key or not os.path.isdir(recipes_dir()):
+        return []
+    found = []
+    for path in sorted(os.listdir(recipes_dir())):
+        if not path.endswith(".json") or path.startswith("_"):
+            continue
+        try:
+            with open(os.path.join(recipes_dir(), path), encoding="utf-8-sig") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if (data.get("buildwatch") or "").strip().lower() == key:
+            found.append(data.get("id") or path[:-5])
+    return found
+
+
 def has_recipe(pid: str) -> bool:
     """True only when this build ships a recipe of its own, not the generic fallback."""
     from . import runners
@@ -40,5 +59,8 @@ def _read(path: str) -> Recipe:
         recipe = Recipe.from_json(json.load(f))
     for flag in recipe.flags:
         flag.is_checked = flag.default == "1" or (flag.default or "").lower() == "true"
+        # An environment option that documents a starting value is applied from the first run.
+        if flag.kind == "Env" and (flag.default or "").strip():
+            flag.is_checked = True
         flag.value = None if flag.kind == "Switch" else flag.default
     return recipe

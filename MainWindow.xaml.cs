@@ -178,8 +178,45 @@ public partial class MainWindow : Window
                 foreach (var effort in buildWatch.Ports)
                 {
                     var recipeId = RecipeStore.IdForRepo(effort.Repo);
-                    if (recipeId is not null) effort.Id = recipeId;
-                    Consider(effort);
+                    if (recipeId is not null)
+                    {
+                        effort.Id = recipeId;
+                        Consider(effort);
+                        continue;
+                    }
+
+                    // No repository: one build, several recipes hosted here (Whiplash has an AMD
+                    // and an NVIDIA one). Each becomes its own row, carrying the same numbers.
+                    var variants = RecipeStore.IdsForBuildWatch(effort.Name);
+                    foreach (var variant in variants)
+                    {
+                        var suffix = Suffix(variant);
+                        Consider(new Effort
+                        {
+                            Id = variant,
+                            Name = effort.Name + " (" + suffix + ")",
+                            Repo = effort.Repo,
+                            Summary = effort.Summary,
+                            Approach = effort.Approach,
+                            Gpu = suffix switch
+                            {
+                                "AMD" => new[] { "AMD" },
+                                "NVIDIA" => new[] { "NVIDIA" },
+                                _ => effort.Gpu
+                            },
+                            FromBuildWatch = effort.FromBuildWatch,
+                            Verified = effort.Verified,
+                            ManualScore = effort.ManualScore,
+                            Percent = effort.Percent,
+                            Fps = effort.Fps,
+                            Story = effort.Story,
+                            Render = effort.Render,
+                            Stability = effort.Stability,
+                            Highlights = effort.Highlights,
+                            Blockers = effort.Blockers
+                        });
+                    }
+                    if (variants.Count == 0) Consider(effort);
                 }
             }
 
@@ -3487,6 +3524,14 @@ public partial class MainWindow : Window
             BoardClient.SetPlaying(row.Effort.Id, row.Effort.Name, string.Join("/", row.Effort.Gpu));
             break;
         }
+    }
+
+    /// <summary>"whiplash-amd" becomes "AMD"; an id without a known suffix keeps its own.</summary>
+    private static string Suffix(string id)
+    {
+        var dash = id.LastIndexOf('-');
+        var tail = dash >= 0 ? id[(dash + 1)..] : id;
+        return tail.ToUpperInvariant() is "AMD" or "NVIDIA" ? tail.ToUpperInvariant() : tail;
     }
 
     /// <summary>One review window for the port on the card, tagged with the build it is installed at.</summary>

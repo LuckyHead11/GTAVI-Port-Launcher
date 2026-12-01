@@ -418,6 +418,27 @@ function drawDistribution(reviews) {
   }
 }
 
+function drawDownloads(downloads) {
+  const panel = document.getElementById("downloads-panel");
+  const host = document.getElementById("downloads");
+  if (!panel || !host) return;
+  if (!downloads || !downloads.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  host.replaceChildren();
+  for (const item of downloads) {
+    const line = el("a", "download");
+    line.href = item.url;
+    line.setAttribute("download", "");
+    if (item.sha256) line.title = "SHA-256 " + item.sha256;
+    line.append(el("span", "label", item.label),
+      el("span", "num", item.bytes ? (item.bytes / 1024 / 1024).toFixed(1) + " MB" : ""));
+    host.append(line);
+  }
+}
+
 function drawStages(stages) {
   const host = document.getElementById("stages");
   if (!host) return;
@@ -527,6 +548,7 @@ async function portPage() {
       ring.title = port.verdict ? `${port.verdict.toFixed(1)} of 5 on average` : "no reviews yet";
 
       drawStages(port.stages);
+      drawDownloads(port.downloads);
 
       const chips = document.getElementById("issue-list");
       chips.replaceChildren();

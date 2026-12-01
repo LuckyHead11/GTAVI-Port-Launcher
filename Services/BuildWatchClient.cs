@@ -93,10 +93,9 @@ public static class BuildWatchClient
             var name = Str(project, "name");
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            // No repository means no source to install from (Whiplash is one). Listing it would
-             // offer a port the launcher can never fetch, so it waits until it has one.
+            // A build with no repository is kept: the merge looks for a recipe that
+            // installs it from somewhere else (Whiplash is hosted by the board itself).
             var repo = RepoOf(Str(project, "url"));
-            if (repo.Length == 0) continue;
             var vendor = Str(project, "vendor").ToLowerInvariant();
             var score = Num(project, "score");
 

@@ -26,6 +26,12 @@ public sealed class SourceSpec
     public string Type { get; set; } = "git";
     public string Asset { get; set; } = "*";
     public string Dest { get; set; } = "app";
+
+    /// <summary>For type "url": the file to download, e.g. a build the launcher hosts itself.</summary>
+    public string Url { get; set; } = "";
+
+    /// <summary>For type "url": the file's SHA-256, lower-case hex. A download that does not match is deleted.</summary>
+    public string Sha256 { get; set; } = "";
 }
 
 /// <summary>A file the port needs at build time but does not ship (its asset policy forbids it).</summary>
@@ -78,6 +84,12 @@ public sealed class Recipe
 {
     public string Id { get; set; } = "";
     public string Repo { get; set; } = "";
+
+    /// <summary>
+    /// The name Build Watch uses for the build this recipe installs, when the recipe has no
+    /// repository of its own (Whiplash, hosted here). One name can carry more than one recipe.
+    /// </summary>
+    public string BuildWatch { get; set; } = "";
     public string Branch { get; set; } = "main";
     public string Readme { get; set; } = "README.md";
     public SourceSpec Source { get; set; } = new();

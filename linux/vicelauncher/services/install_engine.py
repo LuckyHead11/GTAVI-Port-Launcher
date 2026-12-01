@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import glob as _glob
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
 import stat
+import urllib.parse
 import zipfile
 from dataclasses import dataclass
 from typing import Callable, List, Optional
@@ -209,6 +211,9 @@ class InstallEngine:
         if src == "release":
             state.ref_kind = "release"
             state.installed_ref = self._install_release(progress, log, cancel)
+        elif src == "url":
+            state.ref_kind = "url"
+            state.installed_ref = self._install_url(progress, log, cancel)
         elif src == "git":
             self._install_git(progress, log, cancel)
             state.ref_kind = "git"
@@ -242,6 +247,67 @@ class InstallEngine:
         return state
 
     # ---------------------------------------------------------------------------------- release
+
+    def _install_url(self, progress, log, cancel) -> Optional[str]:
+        """A file the launcher hosts itself: the recipe carries the address and its SHA-256."""
+        address = (self.recipe.source.url or "").strip()
+        if not address:
+            raise RuntimeError("This port has no download address in its recipe.")
+
+        name = os.path.basename(urllib.parse.urlparse(address).path) or (self.effort.id + ".zip")
+        expected = (self.recipe.source.sha256 or "").strip().lower()
+        archive = paths.archive_dir(self.settings, self.effort.id)
+        os.makedirs(archive, exist_ok=True)
+        file = os.path.join(archive, name)
+
+        def digest_ok(path: str) -> bool:
+            if not expected:
+                return True
+            sha = hashlib.sha256()
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                    sha.update(chunk)
+            return sha.hexdigest().lower() == expected
+
+        if os.path.isfile(file) and digest_ok(file):
+            log("Using the archived copy.")
+        else:
+            progress(InstallProgress("Fetching", 0, "Downloading " + name))
+            last = [-5.0]
+
+            def report(read, total):
+                pct = read * 100.0 / total if total > 0 else 0
+                if pct - last[0] >= 1:
+                    last[0] = pct
+                    progress(InstallProgress("Fetching", pct,
+                                             f"Downloading · {megabytes(read)} of {megabytes(total)}"))
+
+            http.download(address, file, 0, report, cancel, timeout=120)
+
+        if not digest_ok(file):
+            try:
+                os.remove(file)
+            except OSError:
+                pass
+            raise RuntimeError(
+                "The download does not match the checksum its recipe carries. Nothing was installed.")
+        log("SHA-256 matches the recipe." if expected else "Downloaded; the recipe carries no checksum.")
+
+        dest = (paths.game_dir if self.recipe.source.dest.lower() == "game" else paths.app_dir)(
+            self.settings, self.effort.id)
+        os.makedirs(dest, exist_ok=True)
+
+        if file.lower().endswith(".zip"):
+            progress(InstallProgress("Extracting", None, "Extracting " + name))
+            self._extract_flat(file, dest, log)
+        else:
+            progress(InstallProgress("Extracting", None, "Placing " + name))
+            target = os.path.join(dest, os.path.basename(name))
+            if os.path.lexists(target):
+                fs_util.delete_tree(target)
+            shutil.copy2(file, target)
+            _make_executable_if_native(target)
+        return "board:" + name
 
     def _install_release(self, progress, log, cancel) -> Optional[str]:
         asset = resolve_release(self.recipe.repo, self.recipe.source.asset)

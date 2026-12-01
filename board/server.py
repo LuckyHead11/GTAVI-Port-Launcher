@@ -44,6 +44,7 @@ SHIPPED_IDS = {port["id"] for port in SHIPPED}
 
 # The site's own scores, read live from buildwatch.online and cached for ten minutes. ports.json
 # keeps the last copy, so this failing only means the numbers are a little older.
+DOWNLOADS_BASE = "https://vice.kirbybirdies.com/downloads/whiplash/"
 BUILDWATCH_URL = "https://buildwatch.online/builds.js"
 BUILDWATCH_TTL = 600
 _bw = {"at": 0.0, "scores": {}, "checked": 0.0}
@@ -338,6 +339,13 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
 
     def entry(port_id: str, name: str, gpu: str) -> dict:
         shipped = next((p for p in SHIPPED if p["id"] == port_id), {})
+        downloads = [
+            {"label": item.get("label") or item.get("file"),
+             "url": DOWNLOADS_BASE + item["file"],
+             "bytes": item.get("bytes") or 0,
+             "sha256": item.get("sha256") or ""}
+            for item in (shipped.get("downloads") or [])
+        ]
         live = scores.get((shipped.get("repo") or "").lower(), {})
         score = live.get("score", shipped.get("score"))
         verified = bool(live.get("verified", shipped.get("verified")))
@@ -346,7 +354,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             return {"id": port_id, "name": name, "gpu": gpu, "online": 0, "playing": 0,
                     "reviews": 0, "verdict": None, "issues": {}, "shipped": True,
                     "score": score, "verified": verified, "last_review": None,
-                    "avg_fps": None, "stages": stages.get(port_id, {})}
+                    "avg_fps": None, "stages": stages.get(port_id, {}), "downloads": downloads}
         return {
             "id": row["id"],
             "name": row["name"],
@@ -362,6 +370,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "last_review": last_review.get(row["id"]),
             "avg_fps": round(avg_fps[row["id"]], 1) if row["id"] in avg_fps else None,
             "stages": stages.get(row["id"], {}),
+            "downloads": downloads,
         }
 
     # Only the ports the launcher ships, in the order it ships them. A runner somebody made up

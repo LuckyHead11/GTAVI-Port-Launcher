@@ -1,0 +1,220 @@
+{
+  "id": "whiplash-nvidia",
+  "repo": "",
+  "branch": "main",
+  "gpuEnv": "VICTORY_ADAPTER",
+  "source": {
+    "type": "url",
+    "url": "https://vice.kirbybirdies.com/downloads/whiplash/Whiplash-NVIDIA-runtime.zip",
+    "sha256": "54180830229045fb89313335ac7bc95007ebea327252d6c3044d3eaa4aad60f8",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\whiplash-nvidia.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [
+    {
+      "key": "VICTORY_TEXTURE_NO_WAIT",
+      "label": "Texture uploads do not wait",
+      "desc": "Do not wait for a texture upload to land before the draw that uses it.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_RELAY",
+      "label": "Relay mode",
+      "desc": "How the layer relays the title's submissions (2 is the measured setting).",
+      "kind": "Env",
+      "default": "2",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_WIDE_BACK",
+      "label": "Wide backing",
+      "desc": "Keep the write-back store wide, as the console does.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_CARD_REHASH_RUNS",
+      "label": "Rehash runs",
+      "desc": "Re-hash the card's runs each frame instead of caching them.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_JOIN_COPIES",
+      "label": "Join copies",
+      "desc": "Join adjacent copy passes into one.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_INDIRECT_WINDOW",
+      "label": "Indirect window",
+      "desc": "Batch indirect draws in a window instead of one at a time.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_RELAY_COPY",
+      "label": "Relay copies",
+      "desc": "Relay the copies to the card as well.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_CARD_STEPS",
+      "label": "Card steps",
+      "desc": "Steps the card's work is queued in.",
+      "kind": "Env",
+      "default": "2",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_INDIRECT_BATCH",
+      "label": "Indirect batch",
+      "desc": "How many indirect commands go in one batch.",
+      "kind": "Env",
+      "default": "2",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_MAP_THREADS",
+      "label": "Map threads",
+      "desc": "Threads that map the title's memory.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_TITLE_PRIORITIES",
+      "label": "Title priorities",
+      "desc": "Leave the title's own thread priorities alone.",
+      "kind": "Env",
+      "default": "0",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_CARD_AWAKE",
+      "label": "Card awake",
+      "desc": "Keep the card out of its low-power state while the game runs.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_SHOW_AFTER",
+      "label": "Show after upload",
+      "desc": "Show a texture after its upload rather than before.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_AMBIENT",
+      "label": "Ambient estimate",
+      "desc": "Indirect light estimate, where the title's own ray tracing is off.",
+      "kind": "Env",
+      "default": "0.8",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_D3D12_DRED",
+      "label": "DRED",
+      "desc": "Device-removed breadcrumbs: light keeps a useful trail without the cost.",
+      "kind": "Env",
+      "default": "light",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_THIN",
+      "label": "Thin submission",
+      "desc": "Submit fewer, larger pieces of work (the fast path).",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_JOIN_PARTS",
+      "label": "Join parts",
+      "desc": "How many of the title's parts are prepared as one.",
+      "kind": "Env",
+      "default": "8",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_UPLOAD_AHEAD",
+      "label": "Upload ahead",
+      "desc": "Upload a frame ahead so the card is never waiting.",
+      "kind": "Env",
+      "default": "1",
+      "section": "Play defaults"
+    },
+    {
+      "key": "VICTORY_BVH_BUILDER",
+      "label": "Ray tracing",
+      "kind": "Env",
+      "default": "",
+      "desc": "1 turns the title's own ray-traced indirect light on: lit interiors, about a third slower. Leave it empty for the measured default (off)."
+    },
+    {
+      "key": "VICTORY_TEXTURE_MAX",
+      "label": "Texture size cap",
+      "kind": "Env",
+      "default": "",
+      "desc": "0 disables the cap, 512 or 1024 caps texture size. The project asks you to try both unset and 0 and say which."
+    },
+    {
+      "key": "VICTORY_UNDER_WIDE",
+      "label": "Safe mode: under-wide",
+      "kind": "Env",
+      "default": "",
+      "desc": "0 turns off the newer under-wide path. This is the first thing to try when something is wrong."
+    },
+    {
+      "key": "VICTORY_LAND_ECHO",
+      "label": "Safe mode: land echo",
+      "kind": "Env",
+      "default": "",
+      "desc": "0 turns off the land echo path. Pair it with under-wide off for the safe mode."
+    },
+    {
+      "key": "VICTORY_HOST_MAX_WAVE",
+      "label": "Host wave",
+      "kind": "Env",
+      "default": "32",
+      "desc": "NVIDIA cards run 32-lane waves, so the NVIDIA side translates the title's shaders for them. 32 is the measured setting."
+    },
+    {
+      "key": "VICTORY_DLSS_MODE",
+      "label": "DLSS mode",
+      "kind": "Env",
+      "default": "",
+      "desc": "quality, balanced or performance. Leave it empty for the build's own choice."
+    }
+  ],
+  "writable": [
+    "*.log",
+    "*.toml",
+    "cache/**",
+    "data/**"
+  ],
+  "shaderPrep": {
+    "exe": "app\\whiplash-nvidia.exe",
+    "args": "warm --used"
+  },
+  "notes": "The NVIDIA side of Whiplash, built from the project's own source and hosted here because it has no public repository. An RTX card with Direct3D 12, AVX2, and 64 GB of RAM. It starts with the settings the project measures with; the first run stutters while the driver builds pipelines, so warm the shaders once.",
+  "buildwatch": "Whiplash"
+}
