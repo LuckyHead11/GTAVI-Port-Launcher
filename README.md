@@ -17,13 +17,26 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## Contents
 
-[What's new in 2.0.0](#whats-new-in-200) - [Install](#install) - [First run](#first-run) -
+[What's new](#whats-new) - [Install](#install) - [First run](#first-run) -
 [Settings](#settings) - [Where things go](#where-things-go) - [Sources and scoring](#sources-and-scoring) -
 [The Vice Board](#the-vice-board) - [Build from source](#build-from-source) - [Linux](#linux) -
 [Security](#security) - [Reporting problems](#reporting-problems) - [Support](#support) -
 [License](#license)
 
-## What's new in 2.0.0
+## What's new
+
+### 2.0.1
+
+- **Vice-Tay builds again.** The fork was restructured upstream into its own `vice-tay` workspace
+  (`apps/vice-tay`, `crates/vice-tay-*`); there is no `victory` package to build anymore, which made
+  the old recipe fail with *"cannot specify features for packages outside of workspace"*. The recipe
+  now builds `-p vice-tay`, runs `vice-tay.exe play <game exe>`, uses `VICE_TAY_ADAPTER` for the
+  chosen card, and offers the fork's real switches (prepare shaders, Series S build, output size,
+  DLSS mode) instead of the retired `VICTORY_*` variables.
+- The Linux CI no longer hangs when the first-run setup report cannot be dismissed headlessly, and
+  the smoke test is time-limited; the Linux packages for 2.0.0 were rebuilt and attached after this.
+
+### 2.0.0
 
 2.0.0 is the release that puts the ports, the numbers and the people in one place.
 
