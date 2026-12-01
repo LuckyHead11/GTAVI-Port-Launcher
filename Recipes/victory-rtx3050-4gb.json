@@ -1,0 +1,30 @@
+{
+  "id": "victory-rtx3050-4gb",
+  "repo": "ImTaneax/VIctory-RTX3050-4gb",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "release",
+    "asset": "victory.exe",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\victory.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "game"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "*.json"
+  ],
+  "shaderPrep": {
+    "exe": "game\\victory.exe",
+    "args": "warm \"{gameDir}\""
+  },
+  "notes": "NVIDIA fork tuned for 4 GB of video memory and 16 GB of RAM. The release is one victory.exe: it runs the game with 'run <game exe> --execute' and warms shaders with 'warm <game folder>'."
+}

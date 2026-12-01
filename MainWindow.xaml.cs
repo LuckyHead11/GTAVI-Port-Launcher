@@ -275,17 +275,23 @@ public partial class MainWindow : Window
             var fresh = DetectNewPorts(ordered);
             PortStore.SaveSettings(_settings);
 
-            TrackerText.Text = result.Offline
-                ? (result.BuiltIn ? "offline · built-in list" : $"offline · last data {Ago(now)}")
-                : $"checked {Ago(now)}";
-            TrackerText.ToolTip = result.Offline
-                ? $"Could not reach portwatch-vi.xyz: {result.Error}" +
-                  (result.BuiltIn ? " — the ports below shipped with this version and may be older." : "")
-                : null;
+            // The tracker is one of three sources and can be switched off, so everything below
+            // has to cope with it not having been read at all.
+            TrackerText.Text = result is null
+                ? "build watch only"
+                : result.Offline
+                    ? (result.BuiltIn ? "offline · built-in list" : $"offline · last data {Ago(now)}")
+                    : $"checked {Ago(now)}";
+            TrackerText.ToolTip = result is null
+                ? "PortWatch is switched off; Build Watch is the source."
+                : result.Offline
+                    ? $"Could not reach portwatch-vi.xyz: {result.Error}" +
+                      (result.BuiltIn ? " — the ports below shipped with this version and may be older." : "")
+                    : null;
 
-            StatusText.Text = result.Top.Count == 0
+            StatusText.Text = result is not null && result.Top.Count == 0 && !string.IsNullOrWhiteSpace(result.Error)
                 ? $"Could not read the tracker: {result.Error}"
-                : result.BuiltIn
+                : result is not null && result.BuiltIn
                     ? $"Could not reach the tracker; showing the {ordered.Count} ports that ship with this version."
                     : $"{ordered.Count} public ports · best for your rig: {ordered.FirstOrDefault()?.Name ?? "none"}";
 
