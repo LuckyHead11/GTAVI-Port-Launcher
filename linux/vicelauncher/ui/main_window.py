@@ -33,7 +33,7 @@ from .runner_window import RunnerWindow
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, divider, field_label,
-                      fit_to_screen, inform, label, logo, margins, open_uri, scrolled, style_window,
+                      fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
                       text_view, ui)
 
 RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
