@@ -182,6 +182,14 @@ public static class SelfTest
             $"{Score.Fit(nvidia, rig)} vs {Score.Fit(amd, rig)}");
         Check("fit is zero for a build that does not run", Score.Fit(new Effort { Fps = 0 }, rig) == 0);
 
+        // Two builds with the same speed, the later one further along: it has to score higher,
+        // which is the whole point of counting progress.
+        var early = new Effort { Fps = 19, Stability = 0.8, Story = 0.05, Gpu = new[] { "NVIDIA" }, Playable = 1, Percent = 45 };
+        var later = new Effort { Fps = 19, Stability = 0.8, Story = 0.05, Gpu = new[] { "NVIDIA" }, Playable = 1, Percent = 85 };
+        Check("a build that is further along scores higher",
+            Score.Fit(later, rig) > Score.Fit(early, rig) + 4,
+            $"{Score.Fit(later, rig)} vs {Score.Fit(early, rig)}");
+
         var kelv = new Effort
         {
             Loads = 1, Boots = 1, Menu = 1, World = 1, Playable = 1,

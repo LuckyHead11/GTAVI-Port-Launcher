@@ -91,7 +91,10 @@ def fit(e: Effort, rig: Rig) -> int:
     fps = clamp(e.fps / 30.0, 0, 1) * 100
     stability = clamp(e.stability, 0, 1) * 100
     story = clamp(e.story, 0, 1) * 100
-    value = 0.45 * gpu + 0.30 * fps + 0.15 * stability + 0.10 * story
+    # A build that is further along is worth more than one that runs a few frames faster but
+    # goes nowhere: the project's own progress is a fifth of the score.
+    progress = clamp(e.percent / 100.0, 0, 1) * 100
+    value = 0.38 * gpu + 0.26 * fps + 0.12 * stability + 0.08 * story + 0.16 * progress
     return int(round(value))
 
 
@@ -119,4 +122,6 @@ def fit_reason(e: Effort, rig: Rig, f: int) -> str:
         pace = f"{fmt0(e.fps)} fps, playable but slow"
     else:
         pace = f"{fmt0(e.fps)} fps, far from playable speed"
+    if e.percent > 0:
+        pace += f" · {fmt0(e.percent)}% of the way"
     return f"{vendor} · {pace}"

@@ -116,6 +116,7 @@
           </StackPanel>
 
           <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="14,4,14,0" VerticalAlignment="Center">
+            <TextBlock Text="SOURCES" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <CheckBox x:Name="SourceBuildWatch" Style="{StaticResource Check}" Content="Build Watch" FontSize="11"
                       VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
                       ToolTip="buildwatch.online — the source the launcher reads first, with scores it measured itself"/>
