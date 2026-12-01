@@ -16,7 +16,43 @@
     "args": "",
     "workingDir": "game"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VICTORY_WINDOWS_BAR_MB",
+      "label": "Windows memory bar (MB)",
+      "desc": "For example 12288. Keeps one copy of the game's memory on the card so the CPU does not have to reach across the bus; set it just under the card's memory.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_LAND_THREADS",
+      "label": "Landing threads",
+      "desc": "How many threads land the title's work. The project suggests 6 on small CPUs and 8 from 24 cores.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_ALIAS_TARGETS",
+      "label": "Alias targets",
+      "desc": "0 keeps alias targets off, which stopped a black hoodie in one of the project's runs. Leave it empty to keep its default.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_FP16_ROUND_MODES",
+      "label": "FP16 rounding modes",
+      "desc": "1 lets the translator change the rounding mode of 1,374 shaders. Which picture is better was not measured.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_MFG_UNLOCKER",
+      "label": "Multi frame generation",
+      "desc": "Hands multi frame generation to the title where the card supports it. Leave it empty unless you know your card does.",
+      "kind": "Env",
+      "default": ""
+    }
+  ],
   "writable": [
     "*.log",
     "*.cfg",

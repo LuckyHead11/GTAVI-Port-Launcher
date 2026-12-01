@@ -16,7 +16,43 @@
     "args": "",
     "workingDir": "game"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VICTORY_DLSS_MODE",
+      "label": "DLSS mode",
+      "desc": "quality, balanced, performance or dlaa. DLSS Super Resolution through the title's FidelityFX hook. Leave it empty for the build's own choice.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_FRAMEGEN",
+      "label": "DLSS frame generation",
+      "desc": "1 turns DLSS Frame Generation on (RTX 40 and newer, with DLSS). 0 leaves it off.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_NATIVE_1440P",
+      "label": "Native 1440p",
+      "desc": "1 renders and outputs 2560x1440, the Series X profile with the image patched to that size. 0 keeps whatever size the profile asks for. Leave it empty to use the build's own default (on).",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_HID_PADS",
+      "label": "Extra gamepads",
+      "desc": "1 also accepts DualShock 4, DualSense and other HID pads. 0 uses XInput only.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_KEEP_AWAKE",
+      "label": "Keep Windows awake",
+      "desc": "1 stops Windows from sleeping while the game runs. 0 lets it sleep when the pad is idle.",
+      "kind": "Env",
+      "default": ""
+    }
+  ],
   "writable": [
     "*.log",
     "*.cfg",

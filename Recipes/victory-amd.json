@@ -16,7 +16,43 @@
     "args": "play \"{gameExe}\"",
     "workingDir": "game"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VICTORY_FIDELITYFX_FRAMEGEN",
+      "label": "FSR frame generation",
+      "desc": "0 off, 1 FSR 3, 4 FSR 4. Frame generation through the title's own FidelityFX path.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_FSR_VERSION",
+      "label": "FSR version",
+      "desc": "3 forces FSR 3 instead of FSR 4. Useful when FSR 4 is not available on the card.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_TEXTURE_MAX",
+      "label": "Texture size cap",
+      "desc": "512 or 1024. Lower caps how large a texture may be, which is the quickest way to make the game fit in 8 GB of video memory.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_TEXTURE_KEEP_PERCENT",
+      "label": "Textures kept resident",
+      "desc": "40 to 95. How much of the texture memory to keep resident; lower streams more from disk and saves video memory.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_CARD_WINDOW_IDLE_MS",
+      "label": "Idle GPU copies (ms)",
+      "desc": "How long unused GPU copies of game memory are kept, for example 30000. Lower keeps video memory free, higher costs memory but avoids re-copying.",
+      "kind": "Env",
+      "default": ""
+    }
+  ],
   "writable": [
     "*.log",
     "*.cfg",

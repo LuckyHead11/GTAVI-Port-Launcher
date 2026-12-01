@@ -2,9 +2,19 @@
   "id": "victory-gta6",
   "repo": "fxceless/victory-fork",
   "branch": "main",
-  "source": { "type": "git", "dest": "app" },
-  "prep": { "type": "cargo", "args": "" },
-  "run": { "exe": "app\\target\\release\\victory.exe", "args": "play \"{gameExe}\"", "workingDir": "app" },
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "play \"{gameExe}\"",
+    "workingDir": "app"
+  },
   "flags": [
     {
       "key": "--set VICTORY_BVH_BUILDER={value}",
@@ -21,7 +31,14 @@
       "default": "1"
     }
   ],
-  "writable": [ "Saves/**", "*.log", "*.cfg" ],
-  "shaderPrep": { "exe": "app\\target\\release\\victory.exe", "args": "warm --used" },
+  "writable": [
+    "Saves/**",
+    "*.log",
+    "*.cfg"
+  ],
+  "shaderPrep": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "warm --used"
+  },
   "notes": "Source build of the fork most other builds are based on. It needs the game executable as an argument unless it sits beside the game."
 }

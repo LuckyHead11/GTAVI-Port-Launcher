@@ -16,7 +16,43 @@
     "args": "",
     "workingDir": "game"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VESPER_PRESET",
+      "label": "Preset",
+      "desc": "auto, high, medium or low. auto picks from the card and the memory it finds.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VESPER_OUTPUT",
+      "label": "Output size",
+      "desc": "For example 2560x1440. Leave it empty to keep the profile's own size.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VESPER_RENDER_SCALE",
+      "label": "Render scale",
+      "desc": "1.0 is native. Lower renders smaller and upscales, which is the biggest speed lever there is.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VESPER_HW_BVH",
+      "label": "Hardware ray tracing",
+      "desc": "1 builds the ray-tracing structure on the card, 0 uses the light estimate. Costs a lot of speed.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VESPER_SKIP_INTRO",
+      "label": "Skip the intro",
+      "desc": "1 skips the startup videos. 0 plays them.",
+      "kind": "Env",
+      "default": ""
+    }
+  ],
   "writable": [
     "vesper/**",
     "*.log",

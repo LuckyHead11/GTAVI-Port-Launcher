@@ -2,9 +2,19 @@
   "id": "marvis",
   "repo": "Marvisak/VIctory",
   "branch": "main",
-  "source": { "type": "git", "dest": "app" },
-  "prep": { "type": "cargo", "args": "" },
-  "run": { "exe": "app\\target\\release\\victory.exe", "args": "run \"{gameExe}\" --execute", "workingDir": "app" },
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
   "flags": [
     {
       "key": "--set VICTORY_BVH_BUILDER={value}",
@@ -21,7 +31,14 @@
       "default": "1"
     }
   ],
-  "writable": [ "Saves/**", "*.log", "*.cfg" ],
-  "shaderPrep": { "exe": "app\\target\\release\\victory.exe", "args": "translate --cache --pipelines \"{game}\\shaders.rpf\" \"{game}\\game_scarlett_master.exe\" \"{game}\\XboxBvhBuilder.dll\" \"{game}\\amd_fidelityfx_upscaler_xbox.dll\"" },
+  "writable": [
+    "Saves/**",
+    "*.log",
+    "*.cfg"
+  ],
+  "shaderPrep": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "translate --cache --pipelines \"{game}\\shaders.rpf\" \"{game}\\game_scarlett_master.exe\" \"{game}\\XboxBvhBuilder.dll\" \"{game}\\amd_fidelityfx_upscaler_xbox.dll\""
+  },
   "notes": "The original VIctory layer the other builds fork. Builds from source with Rust."
 }

@@ -16,7 +16,15 @@
     "args": "",
     "workingDir": "game"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VICTORY_FRAMEGEN",
+      "label": "DLSS frame generation",
+      "desc": "1 turns DLSS Frame Generation on (RTX 40 and newer, with DLSS). 0 leaves it off.",
+      "kind": "Env",
+      "default": ""
+    }
+  ],
   "writable": [
     "*.log",
     "*.json",

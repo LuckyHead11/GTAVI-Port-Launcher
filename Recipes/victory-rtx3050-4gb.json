@@ -16,7 +16,36 @@
     "args": "run \"{gameExe}\" --execute",
     "workingDir": "game"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VICTORY_HOST_WAVE",
+      "label": "Host wave",
+      "desc": "32 on NVIDIA cards. The wave size the translator compiles the title's shaders for.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_SUBMIT_FRAMES",
+      "label": "Frames in flight",
+      "desc": "How far the title may run ahead of the card, 2 or 3. Its default is 3.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_OWN_UPSCALER",
+      "label": "Use the title's upscaler",
+      "desc": "1 keeps the title's own FidelityFX upscaling instead of the fork's. Pair it with a render scale.",
+      "kind": "Env",
+      "default": ""
+    },
+    {
+      "key": "VICTORY_KEEP_FULL",
+      "label": "Keep full texture copies",
+      "desc": "1 keeps the old view of a rewritten texture until the new one is uploaded, which stops black faces and walls on some cards.",
+      "kind": "Env",
+      "default": ""
+    }
+  ],
   "writable": [
     "*.log",
     "*.cfg",
