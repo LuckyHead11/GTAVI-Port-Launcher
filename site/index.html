@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vice Board — how the ports are running</title>
 <meta name="description" content="Live counts of people running ViceLauncher's ports, which port they are in, what they run on, and how each port performed.">
+<meta property="og:title" content="Vice Board">
+<meta property="og:description" content="Who is in each GTA VI port right now, what they run on, and how it ran.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
@@ -52,8 +56,15 @@
           <p class="lede" id="count">reading…</p>
         </div>
         <div class="right">
+          <input id="search" class="search" type="search" placeholder="Search ports" aria-label="Search ports" autocomplete="off">
+          <div class="seg" role="group" aria-label="GPU family">
+            <button data-gpu="all" aria-pressed="true">All</button>
+            <button data-gpu="NVIDIA" aria-pressed="false">NVIDIA</button>
+            <button data-gpu="AMD" aria-pressed="false">AMD</button>
+          </div>
           <div class="seg" role="group" aria-label="Sort ports">
             <button data-sort="playing" aria-pressed="true">Playing</button>
+            <button data-sort="progress" aria-pressed="false">Progress</button>
             <button data-sort="verdict" aria-pressed="false">Verdict</button>
             <button data-sort="reviews" aria-pressed="false">Reviews</button>
             <button data-sort="name" aria-pressed="false">Name</button>

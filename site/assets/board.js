@@ -1,4 +1,4 @@
-/* The board's only script: read the numbers, draw them, and stay out of the way. */
+/* The Vice Board's script: read the numbers, draw them, and stay out of the way. */
 
 const API = new URLSearchParams(location.search).get("api") || "https://vice.kirbybirdies.com";
 
@@ -14,10 +14,14 @@ const REACHED_WORDS = {
 const VERDICT_WORDS = ["Broken", "Poor", "Playable", "Good", "Great"];
 const SORTS = {
   playing: "most people in a port first",
+  progress: "furthest along first",
   verdict: "best rated first",
   reviews: "most reviewed first",
   name: "by name",
 };
+
+let lastBoard = null;
+const STATE = { sort: "playing", gpu: "all", q: "" };
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -83,14 +87,48 @@ function verdictCell(verdict) {
   return wrap;
 }
 
+function progressCell(score) {
+  if (!score) return el("span", "num zero", "—");
+  const wrap = el("div", "verdict");
+  const bar = el("div", "bar");
+  const fill = el("i");
+  soon(() => { fill.style.width = Math.round(score) + "%"; });
+  bar.append(fill);
+  wrap.append(bar, el("span", "num", Math.round(score) + "%"));
+  return wrap;
+}
+
 function say(host, text) {
   host.replaceChildren(el("p", "note", text));
 }
 
-/* ---------------------------------------------------------------- board page */
+/* ---------------------------------------------------------------- state in the address bar */
 
-let lastBoard = null;
-let currentSort = "playing";
+function readState() {
+  const params = new URLSearchParams(location.search);
+  const sort = params.get("sort");
+  const gpu = params.get("gpu");
+  STATE.sort = SORTS[sort] ? sort : "playing";
+  STATE.gpu = ["NVIDIA", "AMD"].includes(gpu) ? gpu : "all";
+  STATE.q = params.get("q") || "";
+}
+
+function writeState() {
+  const params = new URLSearchParams();
+  if (STATE.sort !== "playing") params.set("sort", STATE.sort);
+  if (STATE.gpu !== "all") params.set("gpu", STATE.gpu);
+  if (STATE.q.trim()) params.set("q", STATE.q.trim());
+  const query = params.toString();
+  history.replaceState(null, "", query ? "?" + query : location.pathname);
+}
+
+function markPressed(selector, attribute, value) {
+  for (const button of document.querySelectorAll(selector)) {
+    button.setAttribute("aria-pressed", String(button.dataset[attribute] === value));
+  }
+}
+
+/* ---------------------------------------------------------------- board page */
 
 function drawStatus(data) {
   document.getElementById("st-online").textContent = String(data.online ?? 0);
@@ -114,13 +152,11 @@ function drawSide(data) {
   document.getElementById("split-lin").style.width = (total ? (lin / total) * 100 : 0) + "%";
 
   const installs = data.installs ?? 0;
-  const seen = document.getElementById("online-note");
-  seen.textContent = total
+  document.getElementById("online-note").textContent = total
     ? `${Math.round((win / total) * 100)}% Windows · ${Math.round((lin / total) * 100)}% Linux · ${installs} launcher${installs === 1 ? "" : "s"} seen in all`
     : "nobody has reported in ten minutes";
 
-  const playingTotal = document.getElementById("playing");
-  playingTotal.firstChild.textContent = String(playing);
+  document.getElementById("playing").firstChild.textContent = String(playing);
   document.getElementById("playing-sub").textContent = online ? ` of ${online}` : "";
   document.getElementById("playing-note").textContent = playing === 0
     ? "nobody is in a port right now"
@@ -146,10 +182,11 @@ function drawSide(data) {
     bar.title = `${day.day}: ${day.count} review${day.count === 1 ? "" : "s"}`;
     const height = day.count ? Math.max(0.06, day.count / most) : 0.03;
     soon(() => { bar.style.transform = `scaleY(${height})`; });
-    const labelEveryOther = (days.length - 1 - index) % 2 === 0;
-    col.append(bar, el("div", "day", labelEveryOther ? day.day.slice(8) : ""));
+    const everyOther = (days.length - 1 - index) % 2 === 0;
+    col.append(bar, el("div", "day", everyOther ? day.day.slice(8) : ""));
     host.append(col);
   });
+
   const caption = document.getElementById("chart-caption");
   if (caption) {
     caption.textContent = most > 1
@@ -183,46 +220,65 @@ function drawRanks(reviews) {
 
 function drawPorts(data) {
   const host = document.getElementById("ports");
-  const ports = [...(data.ports || [])];
+  const query = STATE.q.trim().toLowerCase();
+
+  const ports = (data.ports || []).filter((port) => {
+    if (STATE.gpu !== "all" && (port.gpu || "") !== STATE.gpu) return false;
+    if (!query) return true;
+    return (port.name || "").toLowerCase().includes(query) || port.id.toLowerCase().includes(query);
+  });
+
   ports.sort((a, b) => {
-    if (currentSort === "reviews") return b.reviews - a.reviews || b.playing - a.playing;
-    if (currentSort === "verdict") return (b.verdict || 0) - (a.verdict || 0) || b.reviews - a.reviews;
-    if (currentSort === "name") return a.name.localeCompare(b.name);
+    if (STATE.sort === "name") return a.name.localeCompare(b.name);
+    if (STATE.sort === "progress") return (b.score || 0) - (a.score || 0) || b.reviews - a.reviews;
+    if (STATE.sort === "verdict") return (b.verdict || 0) - (a.verdict || 0) || b.reviews - a.reviews;
+    if (STATE.sort === "reviews") return b.reviews - a.reviews || b.playing - a.playing;
     return b.playing - a.playing || b.online - a.online || b.reviews - a.reviews;
   });
 
   host.replaceChildren();
-  document.getElementById("count").textContent = ports.length
-    ? `${ports.length} port${ports.length === 1 ? "" : "s"}, ${SORTS[currentSort] || SORTS.playing}`
-    : "nothing reported yet";
-
-  if (!ports.length) {
-    host.append(el("div", "empty", "No one has reported a port yet. The board fills as people who opted in run one."));
-    return;
-  }
+  const total = (data.ports || []).length;
+  document.getElementById("count").textContent = ports.length === total
+    ? `${total} ports, ${SORTS[STATE.sort] || SORTS.playing}`
+    : `${ports.length} of ${total} ports, ${SORTS[STATE.sort] || SORTS.playing}`;
 
   const head = el("div", "row head");
-  head.append(el("span", "", "Port"), el("span", "col-num", "Playing"),
-    el("span", "col-verdict", "Verdict"), el("span", "col-num col-reviews", "Reviews"));
+  head.append(el("span", "", "Port"), el("span", "col-num h-playing", "Playing"),
+    el("span", "h-progress", "Progress"), el("span", "h-verdict", "Verdict"),
+    el("span", "col-num h-reviews", "Reviews"));
   host.append(head);
+
+  if (!ports.length) {
+    host.append(el("div", "empty", query
+      ? `No port matches “${STATE.q}”.`
+      : "No port matches these filters."));
+    return;
+  }
 
   for (const port of ports) {
     const row = el("a", "row link");
     row.href = "port.html?id=" + encodeURIComponent(port.id);
+    if (port.last_review) row.title = "last review " + when(port.last_review);
 
     const name = el("div", "port-name");
     if (port.playing > 0) name.append(el("span", "dot"));
     name.append(el("span", "n", port.name || port.id));
     const tag = gpuTag(port.gpu);
     if (tag) name.append(tag);
+    if (port.verified) {
+      const tick = el("span", "tick", "\u2713");
+      tick.title = "measured by Build Watch, not estimated";
+      name.append(tick);
+    }
 
-    row.append(
-      name,
-      el("span", "num col-num" + (port.playing ? "" : " zero"), String(port.playing)),
-      verdictCell(port.verdict),
-      el("span", "num col-num col-reviews" + (port.reviews ? "" : " zero"), String(port.reviews)),
-    );
-    row.children[2].classList.add("col-verdict");
+    const playing = el("span", "num col-num h-playing" + (port.playing ? "" : " zero"), String(port.playing));
+    const progress = progressCell(port.score);
+    progress.classList.add("h-progress");
+    const verdict = verdictCell(port.verdict);
+    verdict.classList.add("h-verdict");
+    const reviews = el("span", "col-num h-reviews num" + (port.reviews ? "" : " zero"), String(port.reviews));
+
+    row.append(name, playing, progress, verdict, reviews);
     host.append(row);
   }
 }
@@ -264,13 +320,13 @@ function offline() {
   document.getElementById("offline").hidden = false;
   document.getElementById("count").textContent = "counts unavailable";
   document.getElementById("st-updated").textContent = "the board cannot be reached";
-  document.getElementById("playing").firstChild.textContent = "—";
+  document.getElementById("playing").firstChild.textContent = "\u2014";
   document.getElementById("playing-sub").textContent = "";
-  document.getElementById("reviews").firstChild.textContent = "—";
+  document.getElementById("reviews").firstChild.textContent = "\u2014";
   document.getElementById("reviews-sub").textContent = "";
   document.getElementById("split-win").style.width = "0%";
   document.getElementById("split-lin").style.width = "0%";
-  ["sys-win", "sys-lin", "online"].forEach((id) => { document.getElementById(id).textContent = "—"; });
+  ["sys-win", "sys-lin", "online"].forEach((id) => { document.getElementById(id).textContent = "\u2014"; });
   say(document.getElementById("ports"), "The board cannot be reached right now.");
   say(document.getElementById("recent"), "The board cannot be reached right now.");
   drawRanks(null);
@@ -278,6 +334,13 @@ function offline() {
 }
 
 async function boardPage() {
+  readState();
+
+  const search = document.getElementById("search");
+  if (search) search.value = STATE.q;
+  markPressed("[data-sort]", "sort", STATE.sort);
+  markPressed("[data-gpu]", "gpu", STATE.gpu);
+
   const load = async () => {
     try {
       lastBoard = await get("/api/board");
@@ -294,14 +357,43 @@ async function boardPage() {
 
   for (const button of document.querySelectorAll("[data-sort]")) {
     button.addEventListener("click", () => {
-      currentSort = button.dataset.sort;
-      for (const other of document.querySelectorAll("[data-sort]")) {
-        other.setAttribute("aria-pressed", String(other === button));
-      }
+      STATE.sort = button.dataset.sort;
+      markPressed("[data-sort]", "sort", STATE.sort);
+      writeState();
       if (lastBoard) drawPorts(lastBoard);
-      else load();
     });
   }
+
+  for (const button of document.querySelectorAll("[data-gpu]")) {
+    button.addEventListener("click", () => {
+      STATE.gpu = button.dataset.gpu;
+      markPressed("[data-gpu]", "gpu", STATE.gpu);
+      writeState();
+      if (lastBoard) drawPorts(lastBoard);
+    });
+  }
+
+  if (search) {
+    search.addEventListener("input", () => {
+      STATE.q = search.value;
+      writeState();
+      if (lastBoard) drawPorts(lastBoard);
+    });
+  }
+
+  // "/" jumps to the search box, Escape clears it, the way a list like this should behave.
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "/" && document.activeElement !== search && search) {
+      event.preventDefault();
+      search.focus();
+    } else if (event.key === "Escape" && document.activeElement === search) {
+      search.value = "";
+      STATE.q = "";
+      writeState();
+      if (lastBoard) drawPorts(lastBoard);
+      search.blur();
+    }
+  });
 
   await load();
   setInterval(load, 30000);
@@ -322,6 +414,29 @@ function drawDistribution(reviews) {
     soon(() => { fill.style.width = Math.round((counts[score - 1] / most) * 100) + "%"; });
     bar.append(fill);
     line.append(el("span", "label", VERDICT_WORDS[score - 1]), bar, el("span", "num", String(counts[score - 1])));
+    host.append(line);
+  }
+}
+
+function drawStages(stages) {
+  const host = document.getElementById("stages");
+  if (!host) return;
+  host.replaceChildren();
+  const order = ["menu", "prologue", "ingame", "mission"];
+  const total = order.reduce((sum, key) => sum + (stages?.[key] || 0), 0);
+  if (!total) {
+    host.append(el("span", "note", "no reviews yet"));
+    return;
+  }
+  const most = Math.max(...order.map((key) => stages?.[key] || 0), 1);
+  for (const key of order) {
+    const count = stages?.[key] || 0;
+    const line = el("div", "line");
+    const bar = el("div", "bar");
+    const fill = el("i");
+    soon(() => { fill.style.width = Math.round((count / most) * 100) + "%"; });
+    bar.append(fill);
+    line.append(el("span", "label", REACHED_WORDS[key]), bar, el("span", "num", String(count)));
     host.append(line);
   }
 }
@@ -370,14 +485,14 @@ async function portPage() {
   const id = new URLSearchParams(location.search).get("id");
   const title = document.getElementById("port-title");
   if (!id) {
-    document.title = "No port named — Vice Board";
+    document.title = "No port named \u2014 Vice Board";
     title.textContent = "No port named";
     document.getElementById("port-meta").textContent = "A port page needs a port: open one from the board.";
     say(document.getElementById("reviews"), "Nothing to show.");
     say(document.getElementById("dist"), "Nothing to show.");
     return;
   }
-  document.title = id + " — Vice Board";
+  document.title = id + " \u2014 Vice Board";
 
   const readBoard = async () => {
     try {
@@ -389,7 +504,7 @@ async function portPage() {
           "The board has no numbers for this port. It may have been renamed, or nobody has run it yet.";
         say(document.getElementById("dist"), "No reviews yet.");
         document.getElementById("issue-list").replaceChildren(el("span", "note", "nothing reported"));
-        document.getElementById("port-ring").textContent = "—";
+        document.getElementById("port-ring").textContent = "\u2014";
         return;
       }
       title.textContent = port.name || port.id;
@@ -397,13 +512,21 @@ async function portPage() {
       const gpuHost = document.getElementById("port-gpu");
       gpuHost.replaceChildren();
       if (tag) gpuHost.append(tag);
+      if (port.verified) {
+        const tick = el("span", "tick", "\u2713 verified");
+        tick.title = "measured by Build Watch, not estimated";
+        gpuHost.append(tick);
+      }
       document.getElementById("port-meta").textContent =
-        [`${port.playing} playing`, `${port.online} online`,
-         `${port.reviews} review${port.reviews === 1 ? "" : "s"}`].join(" · ");
+        [port.score ? `${port.score}% built` : "", `${port.playing} playing`, `${port.online} online`,
+         `${port.reviews} review${port.reviews === 1 ? "" : "s"}`,
+         port.avg_fps ? `${port.avg_fps} fps reported` : ""].filter(Boolean).join(" · ");
 
       const ring = document.getElementById("port-ring");
       ring.textContent = port.verdict ? port.verdict.toFixed(1) + " / 5" : "no reviews";
       ring.title = port.verdict ? `${port.verdict.toFixed(1)} of 5 on average` : "no reviews yet";
+
+      drawStages(port.stages);
 
       const chips = document.getElementById("issue-list");
       chips.replaceChildren();

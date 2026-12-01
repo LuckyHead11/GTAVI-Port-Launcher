@@ -2,81 +2,129 @@
   {
     "id": "victory-amd",
     "name": "VIctory-AMD",
-    "gpu": "AMD"
+    "gpu": "AMD",
+    "repo": "eikkapine/victory-amd",
+    "score": 84,
+    "verified": true
   },
   {
     "id": "vesper",
     "name": "Vesper",
-    "gpu": "AMD"
+    "gpu": "AMD",
+    "repo": "monte-alt/vesper",
+    "score": 80,
+    "verified": true
   },
   {
     "id": "revictory",
     "name": "ReVIctory",
-    "gpu": "AMD"
+    "gpu": "AMD",
+    "repo": "ReTerryDavis/ReVIctory",
+    "score": 75,
+    "verified": true
   },
   {
     "id": "victory-nvidia",
     "name": "VIctory-NVIDIA",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "trustno1-coder/VIctory-NVIDIA",
+    "score": 70,
+    "verified": true
   },
   {
     "id": "foxhound",
     "name": "foxhound",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "readmet3xt-lab/foxhound",
+    "score": 70,
+    "verified": true
   },
   {
     "id": "miranda",
     "name": "Miranda",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "OBERON-gg/miranda",
+    "score": 65,
+    "verified": true
   },
   {
     "id": "klbf-lab",
     "name": "KLBF Lab",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "PastiiJay/klbf-lab",
+    "score": 64,
+    "verified": true
   },
   {
     "id": "victory-gta6",
     "name": "hyphen",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "fxceless/victory-fork",
+    "score": 60,
+    "verified": true
   },
   {
     "id": "victory-rtx3050-4gb",
     "name": "VIctory-RTX3050-4gb",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "ImTaneax/VIctory-RTX3050-4gb",
+    "score": 54,
+    "verified": true
   },
   {
     "id": "vividia",
     "name": "VIvidia",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "RedLightDOWN/VIvidia",
+    "score": 50,
+    "verified": false
   },
   {
     "id": "dexnom",
     "name": "DexNom",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "DexNom/VIctory",
+    "score": 47,
+    "verified": false
   },
   {
     "id": "kelvaroq",
     "name": "Kelvaroq",
-    "gpu": "NVIDIA"
-  },
-  {
-    "id": "belobug-amd",
-    "name": "Belobug VIctory (AMD)",
-    "gpu": "AMD"
+    "gpu": "NVIDIA",
+    "repo": "stellarr-studio/kelvaroq",
+    "score": 42,
+    "verified": true
   },
   {
     "id": "marvis",
     "name": "VIctory",
-    "gpu": "AMD"
-  },
-  {
-    "id": "vice-tay",
-    "name": "Vice-Tay",
-    "gpu": "NVIDIA"
+    "gpu": "AMD",
+    "repo": "Marvisak/VIctory",
+    "score": null,
+    "verified": false
   },
   {
     "id": "vitoriabr",
     "name": "Uilian",
-    "gpu": "NVIDIA"
+    "gpu": "NVIDIA",
+    "repo": "uiliannn/VItoriaBr",
+    "score": null,
+    "verified": false
+  },
+  {
+    "id": "vice-tay",
+    "name": "Vice-Tay",
+    "gpu": "NVIDIA",
+    "repo": "DesignWithTommy/vice-tay",
+    "score": null,
+    "verified": false
+  },
+  {
+    "id": "belobug-amd",
+    "name": "Belobug VIctory (AMD)",
+    "gpu": "AMD",
+    "repo": "Belobug/VIctory-Belobug-AMD",
+    "score": null,
+    "verified": false
   }
 ]

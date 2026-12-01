@@ -99,13 +99,23 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 .seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
 .seg button:hover { color: var(--text); }
 
+.search {
+  font: inherit; font-size: 12.5px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line-soft);
+  border-radius: 7px; padding: 5px 10px; width: 168px;
+}
+.search::placeholder { color: var(--dim); }
+.search:focus { outline: none; border-color: #3A424F; }
+
+.tick { margin-left: 3px; font-size: 11px; color: #4F9E6A; }
+
 /* ---------- port rows ---------- */
 
 .list { border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; background: var(--panel); }
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 62px minmax(96px, 1fr) 62px;
+  grid-template-columns: minmax(0, 1fr) 58px minmax(90px, 1fr) minmax(90px, 1fr) 58px;
   align-items: center; gap: 14px;
   padding: 11px 16px;
   border-top: 1px solid var(--line-soft);
@@ -338,8 +348,9 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   .wrap { width: calc(100vw - 28px); }
   nav { flex-wrap: wrap; gap: 14px; }
   nav .nav-cta { display: none; }
-  .row { grid-template-columns: minmax(0, 1fr) 46px minmax(80px, 1fr); gap: 10px; padding: 10px 12px; }
-  .row .col-reviews { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) 46px minmax(78px, 1fr); gap: 10px; padding: 10px 12px; }
+  .row .col-reviews, .row .h-progress { display: none; }
+  .search { width: 100%; }
   .gpu { display: none; }
   .promo .btn { margin-left: 0; }
   .promo { padding: 12px 14px; }

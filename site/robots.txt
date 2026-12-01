@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vice.kirbybirdies.com/sitemap.xml

@@ -13,6 +13,7 @@ import os
 import re
 import sqlite3
 import sys
+import urllib.request
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +41,45 @@ try:
 except (OSError, ValueError):
     SHIPPED = []
 SHIPPED_IDS = {port["id"] for port in SHIPPED}
+
+# The site's own scores, read live from buildwatch.online and cached for ten minutes. ports.json
+# keeps the last copy, so this failing only means the numbers are a little older.
+BUILDWATCH_URL = "https://buildwatch.online/builds.js"
+BUILDWATCH_TTL = 600
+_bw = {"at": 0.0, "scores": {}, "checked": 0.0}
+
+
+def buildwatch_scores() -> dict:
+    now = time.time()
+    if _bw["scores"] and now - _bw["at"] < BUILDWATCH_TTL:
+        return _bw["scores"]
+    if now - _bw["checked"] < 60:          # a dead source must not cost every request
+        return _bw["scores"]
+    _bw["checked"] = now
+    try:
+        request = urllib.request.Request(BUILDWATCH_URL, headers={"User-Agent": "viceboard/1.2"})
+        with urllib.request.urlopen(request, timeout=3) as response:
+            text = response.read().decode("utf-8", "replace")
+        start, end = text.find("{"), text.rfind("}")
+        data = json.loads(text[start:(end + 1)])
+        scores = {}
+        for project in data.get("projects") or []:
+            url = project.get("url") or ""
+            if not url.startswith("https://github.com/"):
+                continue
+            parts = [part for part in url[len("https://github.com/"):].strip("/").split("/") if part]
+            if len(parts) < 2:
+                continue
+            scores[(parts[0] + "/" + parts[1]).lower()] = {
+                "score": project.get("score"),
+                "verified": bool(project.get("verified")),
+            }
+        if scores:
+            _bw["scores"] = scores
+            _bw["at"] = now
+    except Exception as ex:  # noqa: BLE001 - the snapshot in ports.json is the fallback
+        sys.stderr.write("buildwatch: %r\n" % (ex,))
+    return _bw["scores"]
 MAX_BODY = 8 * 1024
 
 # The things these ports actually do: they run, but badly. Taken from the ports' own
@@ -285,11 +325,28 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
 
     found = {row["id"]: row for row in rows}
 
+    last_review = {row["port"]: row["last"] for row in conn.execute(
+        "SELECT port, max(created_at) AS last FROM review GROUP BY port")}
+    avg_fps = {row["port"]: row["fps"] for row in conn.execute(
+        "SELECT port, avg(fps) AS fps FROM review WHERE fps IS NOT NULL GROUP BY port")}
+    stages: dict[str, dict[str, int]] = {}
+    for row in conn.execute(
+            "SELECT port, reached, count(*) AS n FROM review WHERE reached IS NOT NULL"
+            " GROUP BY port, reached"):
+        stages.setdefault(row["port"], {})[row["reached"]] = row["n"]
+    scores = buildwatch_scores()
+
     def entry(port_id: str, name: str, gpu: str) -> dict:
+        shipped = next((p for p in SHIPPED if p["id"] == port_id), {})
+        live = scores.get((shipped.get("repo") or "").lower(), {})
+        score = live.get("score", shipped.get("score"))
+        verified = bool(live.get("verified", shipped.get("verified")))
         row = found.get(port_id)
         if row is None:
             return {"id": port_id, "name": name, "gpu": gpu, "online": 0, "playing": 0,
-                    "reviews": 0, "verdict": None, "issues": {}, "shipped": True}
+                    "reviews": 0, "verdict": None, "issues": {}, "shipped": True,
+                    "score": score, "verified": verified, "last_review": None,
+                    "avg_fps": None, "stages": stages.get(port_id, {})}
         return {
             "id": row["id"],
             "name": row["name"],
@@ -300,6 +357,11 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "verdict": round(row["verdict"], 1) if row["verdict"] is not None else None,
             "issues": issues.get(row["id"], {}),
             "shipped": row["id"] in SHIPPED_IDS,
+            "score": score,
+            "verified": verified,
+            "last_review": last_review.get(row["id"]),
+            "avg_fps": round(avg_fps[row["id"]], 1) if row["id"] in avg_fps else None,
+            "stages": stages.get(row["id"], {}),
         }
 
     # Only the ports the launcher ships, in the order it ships them. A runner somebody made up
