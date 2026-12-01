@@ -3694,7 +3694,7 @@ public partial class MainWindow : Window
 
     /// <summary>Opens the public board: the same page the launcher reports to.</summary>
     private void ViceBoard_Click(object sender, RoutedEventArgs e) =>
-        OpenPath(BoardClient.BaseUrl(_settings));
+        OpenPath(BoardClient.Website);
 
     private void Star_Click(object sender, RoutedEventArgs e) => OpenPath(StarAsk.Url);
 

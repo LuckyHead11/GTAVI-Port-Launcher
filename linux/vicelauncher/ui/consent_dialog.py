@@ -71,7 +71,7 @@ class ConsentDialog(Gtk.Window):
         page.append(label(HEAD_TWO, "h-big", wrap=True))
         page.append(margins(label(BODY_TWO, wrap=True, max_chars=72), top=12))
 
-        link = Gtk.LinkButton(uri=board.base_url(self._settings) + "/privacy",
+        link = Gtk.LinkButton(uri=board.WEBSITE + "privacy.html",
                               label="Every field, before you answer")
         link.set_halign(Gtk.Align.START)
         page.append(margins(link, top=14))

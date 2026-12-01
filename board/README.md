@@ -1,6 +1,6 @@
 # The Vice Board's server
 
-The numbers behind <https://vice.kirbybirdies.com>. Python 3 standard library and one SQLite
+The numbers behind <https://luckyhead11.github.io/ViceLauncher>. Python 3 standard library and one SQLite
 file — no dependencies, no framework, no build step. It answers four things: a heartbeat, the
 board, one review, and the reviews of one port.
 

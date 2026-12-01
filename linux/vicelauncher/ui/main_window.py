@@ -282,7 +282,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.status_text.set_margin_end(140)
         status.append(self.status_text)
         status.append(button("Vice Board", "star",
-                             lambda: open_uri(self, board.base_url(self.settings)),
+                             lambda: open_uri(self, board.WEBSITE),
                              "Who is in each port right now, and what people said about how it ran"))
         status.append(button("Star on GitHub", "star", lambda: open_uri(self, star.URL),
                              "If it has done well for you, a star helps other people find it"))

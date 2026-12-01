@@ -18,6 +18,8 @@ from .. import VERSION
 from . import debug_log, port_store, system_info
 
 DEFAULT_URL = "https://vice.kirbybirdies.com"
+# Where the Vice Board is published. The API is separate, and stays on DEFAULT_URL.
+WEBSITE = "https://luckyhead11.github.io/ViceLauncher/"
 IDLE_SECONDS = 300      # five minutes while the launcher just sits there
 PLAYING_SECONDS = 60    # a minute while a port runs
 

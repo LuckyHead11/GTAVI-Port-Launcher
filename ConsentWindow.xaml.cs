@@ -59,11 +59,11 @@ public partial class ConsentWindow : Window
 
         Fine.Inlines.Clear();
         Fine.Inlines.Add(new Run("Every field, before you answer: "));
-        var link = new Hyperlink(new Run(BoardClient.DefaultUrl.Replace("https://", "") + "/privacy"))
+        var link = new Hyperlink(new Run("the privacy page"))
         {
             Foreground = (System.Windows.Media.Brush)FindResource("AccentBrush")
         };
-        link.Click += (_, _) => Open(BoardClient.BaseUrl(_settings) + "/privacy");
+        link.Click += (_, _) => Open(BoardClient.Website + "privacy.html");
         Fine.Inlines.Add(link);
         Fine.Visibility = Visibility.Visible;
 

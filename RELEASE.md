@@ -19,7 +19,7 @@ no tag, no upload before then.
 - [ ] The API is up, `/api/health` answers, and the database is empty or intentionally seeded.
 - [ ] The vhost no longer carries the test allowlist or the test login, if the board is to be
       public.
-- [ ] `https://vice.kirbybirdies.com/` loads from a connection that is not the owner's.
+- [ ] `https://luckyhead11.github.io/ViceLauncher/` loads from a connection that is not the owner's.
 - [ ] A review posted by hand appears on the board and is refused a second time the same day.
 
 ## The app

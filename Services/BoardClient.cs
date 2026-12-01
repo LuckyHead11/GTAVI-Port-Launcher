@@ -17,6 +17,8 @@ namespace ViceLauncher.Services;
 public static partial class BoardClient
 {
     public const string DefaultUrl = "https://vice.kirbybirdies.com";
+    /// <summary>Where the Vice Board is published. The API is separate, and stays on DefaultUrl.</summary>
+    public const string Website = "https://luckyhead11.github.io/ViceLauncher/";
 
     /// <summary>Idle heartbeats are five minutes apart; while a port runs, one a minute.</summary>
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(5);
