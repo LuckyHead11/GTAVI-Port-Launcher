@@ -212,10 +212,14 @@ def scrolled(child: Gtk.Widget, h: bool = False, v: bool = True) -> Gtk.Scrolled
     return sw
 
 
-def text_view(css_class: str, wrap: bool = False) -> Gtk.TextView:
+def text_view(css_class: str, wrap: bool = False, editable: bool = False) -> Gtk.TextView:
     tv = Gtk.TextView()
-    tv.set_editable(False)
-    tv.set_cursor_visible(False)
+    # Read-only by default: this is the log and console viewer. A field people type into says so.
+    tv.set_editable(editable)
+    tv.set_cursor_visible(editable)
+    if editable:
+        # Tab should leave the box, not type a tab into it.
+        tv.set_accepts_tab(False)
     tv.set_monospace(True)
     tv.add_css_class(css_class)
     tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR if wrap else Gtk.WrapMode.NONE)

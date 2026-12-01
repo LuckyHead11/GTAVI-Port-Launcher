@@ -96,7 +96,8 @@ class ToolsWindow(Gtk.Window):
         content.append(margins(save_row, top=8))
 
         content.append(margins(field_label("ENVIRONMENT"), top=12))
-        self.env_view = text_view("notes", wrap=False)
+        self.env_view = text_view("notes", wrap=False, editable=True)
+        self.env_view.set_monospace(True)
         self.env_view.get_buffer().set_text(prefs.format_env(self.prefs.env))
         env_scroll = scrolled(self.env_view)
         env_scroll.set_size_request(-1, 90)
