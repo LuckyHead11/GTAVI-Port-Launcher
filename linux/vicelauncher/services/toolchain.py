@@ -554,7 +554,7 @@ def require_mingw() -> str:
 def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken],
                            workdir: str = "") -> Dict[str, str]:
     """The environment for `cargo build --target x86_64-pc-windows-gnu` with the MinGW linker."""
-    ensure_mingw(log, cancel)
+    gcc = ensure_mingw(log, cancel)
 
     cargo = find_cargo()
     rustup = find_rustup()
