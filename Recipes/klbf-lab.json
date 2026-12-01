@@ -1,0 +1,32 @@
+{
+  "id": "klbf-lab",
+  "repo": "PastiiJay/klbf-lab",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "release",
+    "asset": "KLBF-Lab-win64.zip",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\KLBF Lab.exe",
+    "args": "",
+    "workingDir": "game"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.json",
+    "*.cfg",
+    "logs/**",
+    "cache/**"
+  ],
+  "shaderPrep": {
+    "exe": "",
+    "args": ""
+  },
+  "notes": "VIctory fork with DLSS, FSR and XeSS. KLBF Lab.exe is the launcher; its first start prepares shaders and downloads the official components it needs. Roughly 88,000 pipelines are built before the game opens."
+}

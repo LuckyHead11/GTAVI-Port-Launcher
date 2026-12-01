@@ -1,0 +1,30 @@
+{
+  "id": "miranda",
+  "repo": "OBERON-gg/miranda",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "release",
+    "asset": "miranda.exe",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\miranda.exe",
+    "args": "",
+    "workingDir": "game"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "*.json"
+  ],
+  "shaderPrep": {
+    "exe": "",
+    "args": ""
+  },
+  "notes": "Fork of VIctory-NVIDIA with crash fixes and an offline shader comparison tool. It is a single binary published as a release asset."
+}

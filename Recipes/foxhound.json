@@ -1,0 +1,31 @@
+{
+  "id": "foxhound",
+  "repo": "readmet3xt-lab/foxhound",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "release",
+    "asset": "foxhound-windows-x64.zip",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\Foxhound.exe",
+    "args": "",
+    "workingDir": "game"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "*.json",
+    "logs/**"
+  ],
+  "shaderPrep": {
+    "exe": "",
+    "args": ""
+  },
+  "notes": "NVIDIA tuned fork of VIctory with DLSS. Foxhound.exe is its launcher: on the first start it asks for the game folder and remembers it. The layer itself is victory.exe in the same folder."
+}

@@ -1,0 +1,31 @@
+{
+  "id": "revictory",
+  "repo": "ReTerryDavis/ReVIctory",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": "--locked -p victory"
+  },
+  "run": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.json",
+    "*.cfg",
+    "target/**"
+  ],
+  "shaderPrep": {
+    "exe": "",
+    "args": ""
+  },
+  "notes": "AMD RDNA 4 fork of VIctory with no releases: it is built from source with Rust. Started without arguments, victory.exe opens its own window with the game folder and the settings."
+}

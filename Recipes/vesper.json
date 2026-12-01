@@ -1,0 +1,30 @@
+{
+  "id": "vesper",
+  "repo": "monte-alt/vesper",
+  "branch": "main",
+  "gpuEnv": "VESPER_D3D12_ADAPTER",
+  "source": {
+    "type": "release",
+    "asset": "Vesper-*-win64.zip",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\VesperLauncher.exe",
+    "args": "",
+    "workingDir": "game"
+  },
+  "flags": [],
+  "writable": [
+    "vesper/**",
+    "*.log",
+    "*.json"
+  ],
+  "shaderPrep": {
+    "exe": "",
+    "args": ""
+  },
+  "notes": "AMD RDNA 4 focused. Its own launcher creates a portable vesper folder beside itself (cache, data, telemetry) and drives the runtime. Run Compile Shaders once inside that launcher."
+}
