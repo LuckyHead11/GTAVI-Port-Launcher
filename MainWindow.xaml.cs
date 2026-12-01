@@ -970,6 +970,134 @@ public partial class MainWindow : Window
         });
     }
 
+    // ---------------------------------------------------------------- Vice Board
+
+    private void Page_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string page }) return;
+        var board = string.Equals(page, "board", StringComparison.Ordinal);
+        BodyGrid.Visibility = board ? Visibility.Collapsed : Visibility.Visible;
+        BoardView.Visibility = board ? Visibility.Visible : Visibility.Collapsed;
+        if (board) _ = LoadBoardAsync();
+    }
+
+    private async void BoardRefresh_Click(object sender, RoutedEventArgs e) => await LoadBoardAsync();
+
+    private void BoardOpen_Click(object sender, RoutedEventArgs e) => OpenPath(BoardClient.BaseUrl(_settings));
+
+    /// <summary>The board, in the launcher's own clothes: the same numbers the page shows.</summary>
+    private async Task LoadBoardAsync()
+    {
+        BoardStats.Text = "reading…";
+        BoardRows.Children.Clear();
+
+        var snapshot = await BoardClient.BoardAsync(_settings);
+        if (snapshot is null)
+        {
+            BoardStats.Text = "";
+            BoardRows.Children.Add(Muted("The board could not be reached. Check the connection and press Refresh."));
+            return;
+        }
+
+        var parts = new List<string> { $"{snapshot.Online} online", $"{snapshot.Playing} in a port" };
+        parts.Add(snapshot.Reviews == 0
+            ? "no reviews yet"
+            : snapshot.MeanVerdict is { } mean
+                ? $"{snapshot.Reviews} reviews · {mean:0.0}/5"
+                : $"{snapshot.Reviews} reviews");
+        BoardStats.Text = string.Join("   ·   ", parts);
+
+        if (snapshot.Ports.Count == 0)
+        {
+            BoardRows.Children.Add(Muted("No port has reported yet."));
+            return;
+        }
+
+        foreach (var port in snapshot.Ports) BoardRows.Children.Add(BoardRow(port, snapshot.Online));
+    }
+
+    private UIElement BoardRow(BoardPort port, int online)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        foreach (var width in new[] { 56.0, 56.0, 92.0, 92.0, 56.0 })
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
+
+        // name, with the GPU family beside it
+        var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (port.Playing > 0)
+        {
+            name.Children.Add(new Border
+            {
+                Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 8, 0),
+                Background = (Brush)FindResource("AccentBrush"), VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+        name.Children.Add(new TextBlock
+        {
+            Text = port.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        if (!string.IsNullOrWhiteSpace(port.Gpu))
+        {
+            name.Children.Add(new TextBlock
+            {
+                Text = port.Gpu, Style = (Style)FindResource("ColHead"), Margin = new Thickness(10, 1, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+        if (port.Verified)
+        {
+            name.Children.Add(new TextBlock
+            {
+                Text = "✓", Foreground = (Brush)FindResource("SuccessBrush"),
+                Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+        if (online == 0 && port.Playing == 0)
+            name.Opacity = 0.72;
+
+        grid.Children.Add(name);
+
+        var numbers = new (int Column, string Text, bool Strong)[]
+        {
+            (1, port.Playing.ToString(), port.Playing > 0),
+            (2, port.Online.ToString(), port.Online > 0),
+            (3, port.Score is { } score ? $"{score}%" : "—", port.Score is not null),
+            (4, port.Verdict is { } verdict ? verdict.ToString("0.0") : "—", port.Verdict is not null),
+            (5, port.Reviews.ToString(), port.Reviews > 0)
+        };
+        foreach (var (column, label, strong) in numbers)
+        {
+            var text = new TextBlock
+            {
+                Text = label,
+                Style = (Style)FindResource("Mono"),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)FindResource(strong ? "TextBrush" : "MutedBrush")
+            };
+            Grid.SetColumn(text, column);
+            grid.Children.Add(text);
+        }
+
+        var row = new Border
+        {
+            Child = grid,
+            Padding = new Thickness(0, 9, 0, 9),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Background = Brushes.Transparent,
+            ToolTip = "Open this port on the board"
+        };
+        row.MouseEnter += (_, _) => row.Background = (Brush)FindResource("PanelBrush");
+        row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+        row.MouseLeftButtonUp += (_, _) => OpenPath(BoardClient.BaseUrl(_settings) + "/port.html?id=" +
+                                                   Uri.EscapeDataString(port.Id));
+        return row;
+    }
+
     /// <summary>Puts the settings into the three source switches without raising a reload.</summary>
     private void ApplySources()
     {

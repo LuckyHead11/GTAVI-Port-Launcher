@@ -14,7 +14,7 @@ namespace ViceLauncher.Services;
 /// Nothing here blocks the launcher or raises a dialog. A board that is down is a board that is
 /// down, and the launcher carries on as if it had never heard of it.
 /// </summary>
-public static class BoardClient
+public static partial class BoardClient
 {
     public const string DefaultUrl = "https://vice.kirbybirdies.com";
 
