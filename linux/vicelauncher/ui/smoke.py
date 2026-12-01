@@ -50,6 +50,17 @@ def run_smoke(app, main, seconds: int) -> None:
         from .error_report_window import ErrorReportWindow
         from .settings_window import SettingsWindow
 
+        def rail_rows():
+            # Build a row even when the tracker has nothing cached, so the rail's own widgets
+            # (chips, trend, install bar) are exercised on a fresh machine.
+            from ..model import Effort, PortState
+            from .port_row import PortRow
+            row = PortRow(Effort(id="smoke", name="Smoke", gpu=["NVIDIA"]), PortState(), True)
+            row.set_install_progress(True, 0.5, "smoke")
+            row.set_install_progress(False, 0.0)
+            row.refresh()
+        step("port row", rail_rows)
+
         def console():
             c = ConsoleWindow(app, "Smoke", 8, 32, lambda: None)
             c.present()

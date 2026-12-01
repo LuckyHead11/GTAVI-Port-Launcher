@@ -16,6 +16,7 @@ from ..services import hails, recipe_store
 from .widgets import box, chip, label
 
 # rank, then everything else stacked
+COLS = (26, -1)
 UNKNOWN, CHECKING, CURRENT, AVAILABLE = "Unknown", "Checking", "Current", "Available"
 
 

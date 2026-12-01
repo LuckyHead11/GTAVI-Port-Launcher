@@ -25,6 +25,13 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## What's new
 
+### 2.0.2
+
+- **The Linux port list works again.** The rail's row widget still asked for a column width
+  constant that the new rail had dropped, so on a machine with any ports cached the list failed with
+  `name 'COLS' is not defined` and showed "Nothing to list". The constant is back, and the smoke test
+  now builds a row even on a machine with no tracker data, so this cannot slip through again.
+
 ### 2.0.1
 
 - **Vice-Tay builds again.** The fork was restructured upstream into its own `vice-tay` workspace
