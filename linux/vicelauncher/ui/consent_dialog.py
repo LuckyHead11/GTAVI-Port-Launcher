@@ -16,8 +16,8 @@ from .widgets import PrimaryButton, box, button, label, margins, open_uri, style
 
 HEAD_ONE = "Help make the ports' progress public?"
 BODY_ONE = (
-    "ViceLauncher can send a small report now and then: the CPU, RAM and GPU of this PC, which "
-    "port you have open, and how well it ran. It appears on the board with everyone else's, so "
+    "ViceLauncher can send a small report now and then: the CPU, RAM and GPU of this PC, on "
+    "Linux the name of your distribution, which port you have open, and how well it ran. It appears on the board with everyone else's, so "
     "people can see which ports are worth trying.\n\n"
     "Never sent: your name or account, your game folder, your saves, your logs. Your IP address "
     "is never recorded — the board keeps no access log."

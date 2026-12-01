@@ -465,6 +465,30 @@ function drawStages(stages) {
   }
 }
 
+function drawDistros(distros) {
+  const host = document.getElementById("distros");
+  const panel = document.getElementById("distros-panel");
+  if (!host || !panel) return;
+  host.replaceChildren();
+  if (!distros || !distros.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const most = Math.max(...distros.map((item) => item.count), 1);
+  for (const item of distros) {
+    const line = el("div", "line");
+    const bar = el("div", "bar");
+    const fill = el("i");
+    soon(() => { fill.style.width = Math.round((item.count / most) * 100) + "%"; });
+    bar.append(fill);
+    const name = el("span", "label", item.name);
+    name.title = item.name;
+    line.append(name, bar, el("span", "num", String(item.count)));
+    host.append(line);
+  }
+}
+
 function drawReviewList(reviews) {
   const host = document.getElementById("reviews");
   host.replaceChildren();
@@ -551,6 +575,7 @@ async function portPage() {
       ring.title = port.verdict ? `${port.verdict.toFixed(1)} of 5 on average` : "no reviews yet";
 
       drawStages(port.stages);
+      drawDistros(port.distros);
       drawDownloads(port.downloads);
 
       const chips = document.getElementById("issue-list");

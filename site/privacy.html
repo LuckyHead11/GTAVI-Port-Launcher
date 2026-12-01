@@ -46,6 +46,7 @@
         <tr><td>port</td><td>victory-nvidia</td><td>Which port is running, if one is.</td></tr>
         <tr><td>name</td><td>VIctory-NVIDIA</td><td>The port's display name, so the board can list it before anyone has reviewed it.</td></tr>
         <tr><td>gpu</td><td>NVIDIA</td><td>The port's GPU family, so a row can say which one it is for.</td></tr>
+        <tr><td>distro</td><td>Arch Linux</td><td>Linux only: the distribution the port ran on, so the port page can say how many people got it working per distribution. Windows sends nothing here.</td></tr>
       </tbody>
     </table>
 
@@ -75,7 +76,7 @@
 Content-Type: application/json
 
 {"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"1.2.0",
- "os":"windows","port":"victory-nvidia","name":"VIctory-NVIDIA","gpu":"NVIDIA"}</pre>
+ "os":"linux","distro":"Arch Linux","port":"victory-nvidia","name":"VIctory-NVIDIA","gpu":"NVIDIA"}</pre>
 
     <h2>What is never sent</h2>
     <ul>

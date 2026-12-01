@@ -88,6 +88,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.running = False
         self.restoring = False
         self.installing_id: Optional[str] = None
+        self.install_progress: Optional[InstallProgress] = None
         self.launch_owner: Optional[Effort] = None
         self.current_runner: Optional[launcher.Runner] = None
         self.current_plan: Optional[proton.LaunchPlan] = None
@@ -499,6 +500,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.row_of = {}
         for i, e in enumerate(ordered):
             r = PortRow(e, port_store.load_state(self.settings, e.id), i == 0 and e.fit > 0)
+            # A reload during an install must not drop the bar that is still moving.
+            p = self.install_progress
+            if p is not None and p.phase not in ("Ready", "Failed", "Cancelled") and self.installing_id == e.id:
+                r.set_install_progress(True, (p.percent or 0) / 100.0, p.detail)
             self.rows.append(r)
             self.row_of[r.row] = r
             self.port_list.append(r.row)
@@ -1465,16 +1470,23 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def progress(p: InstallProgress):
             def apply():
-                if not self._is_current(effort):
-                    return
-                self._update_progress(p)
                 current = self._row_for(effort) or row
+                self.install_progress = p
                 if current is not None:
                     current.set_phase(p.phase)
+                    # The bar stays on the installing row even after the user clicks elsewhere.
+                    active = p.phase not in ("Ready", "Failed", "Cancelled")
+                    current.set_install_progress(active, (p.percent or 0) / 100.0, p.detail)
+                if self._is_current(effort):
+                    self._update_progress(p)
             ui(apply)
 
         def finish():
             self.busy = False
+            current = self._row_for(effort) or row
+            if current is not None:
+                current.set_install_progress(False, 0.0)
+            self.install_progress = None
             self.installing_id = None
             self.install_cancel = None
             self._save_install_log(effort)

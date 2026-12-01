@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using ViceLauncher.Model;
@@ -177,6 +178,22 @@ public static class BuildWatchClient
     private static string[] Strings(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
             ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
-                .Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+                .Select(x => Tidy(x.GetString() ?? "")).Where(x => x.Length > 0).ToArray()
             : Array.Empty<string>();
+
+    private static readonly Regex Swearing = new(
+        @"\b(?:bull)?shit\b|\bfuck\w*|\bcrap\b|\bdamn\b|\bbitch\w*",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>Build Watch's pros and cons are written by other people; the wording is cleaned
+    /// before it reaches this launcher, so nobody's profanity ends up on the board.</summary>
+    private static string Tidy(string line) => Swearing.Replace(line, match =>
+    {
+        var word = match.Value.ToLowerInvariant();
+        return word == "bullshit" ? "nonsense"
+            : word.StartsWith("fuck", StringComparison.Ordinal) ? "mess"
+            : word == "crap" ? "rubbish"
+            : word == "damn" ? "very"
+            : "poor";
+    });
 }

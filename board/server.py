@@ -143,6 +143,15 @@ CREATE TABLE IF NOT EXISTS snapshot (
   linux    INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS port_distro (
+  install_id TEXT NOT NULL,
+  port       TEXT NOT NULL,
+  distro     TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  PRIMARY KEY (install_id, port)
+);
+CREATE INDEX IF NOT EXISTS port_distro_port ON port_distro(port, distro);
+
 CREATE TABLE IF NOT EXISTS port_snapshot (
   at      INTEGER NOT NULL,
   port    TEXT NOT NULL,
@@ -229,6 +238,7 @@ def prune(conn: sqlite3.Connection, now: int) -> None:
             return
         _last_prune = now
     conn.execute("DELETE FROM install WHERE last_seen < ?", (now - PRUNE_AFTER,))
+    conn.execute("DELETE FROM port_distro WHERE install_id NOT IN (SELECT id FROM install)")
     conn.commit()
 
 
@@ -244,6 +254,8 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     if os_name not in OSES:
         raise Bad(400, "os must be windows or linux")
     version = text(body.get("version"), 20, "version")
+    # Linux only: which distribution ran it. Windows sends nothing here, and nothing is invented.
+    distro = text(body.get("distro"), 40, "distro")
 
     port = body.get("port")
     port_id = ident(port, "port") if port else None
@@ -256,6 +268,11 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
             (port_id, text(body.get("name"), 80, "name") or port_id,
              text(body.get("gpu"), 16, "gpu"), now),
         )
+        if distro:
+            # One machine counts once per port, on the distribution it reported from.
+            conn.execute(
+                "INSERT OR IGNORE INTO port_distro (install_id, port, distro, first_seen)"
+                " VALUES (?, ?, ?, ?)", (install, port_id, distro, now))
 
     row = conn.execute("SELECT playing_port FROM install WHERE id = ?", (install,)).fetchone()
     if row is None:
@@ -335,6 +352,11 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "SELECT port, reached, count(*) AS n FROM review WHERE reached IS NOT NULL"
             " GROUP BY port, reached"):
         stages.setdefault(row["port"], {})[row["reached"]] = row["n"]
+    distros: dict[str, list[dict]] = {}
+    for row in conn.execute(
+            "SELECT port, distro, count(*) AS n FROM port_distro GROUP BY port, distro"
+            " ORDER BY n DESC"):
+        distros.setdefault(row["port"], []).append({"name": row["distro"], "count": row["n"]})
     scores = buildwatch_scores()
 
     def entry(port_id: str, name: str, gpu: str) -> dict:
@@ -355,7 +377,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
                     "reviews": 0, "verdict": None, "issues": {}, "shipped": True,
                     "score": score, "verified": verified, "last_review": None,
                     "avg_fps": None, "stages": stages.get(port_id, {}), "downloads": downloads,
-                    "source": shipped.get("source") or ""}
+                    "source": shipped.get("source") or "", "distros": distros.get(port_id, [])}
         return {
             "id": row["id"],
             "name": row["name"],
@@ -373,6 +395,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "stages": stages.get(row["id"], {}),
             "downloads": downloads,
             "source": shipped.get("source") or "",
+            "distros": distros.get(row["id"], []),
         }
 
     # Only the ports the launcher ships, in the order it ships them. A runner somebody made up

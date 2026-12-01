@@ -9,6 +9,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -31,6 +32,26 @@ def cache_path() -> str:
 def slug(name: str) -> str:
     text = "".join(c if c.isalnum() else "-" for c in (name or "").strip().lower())
     return "-".join(part for part in text.split("-") if part) or "buildwatch-port"
+
+
+_SWEARING = re.compile(r"\b(?:bull)?shit\b|\bfuck\w*|\bcrap\b|\bdamn\b|\bbitch\w*", re.I)
+
+
+def _tidy(line: str) -> str:
+    """Build Watch's pros and cons are written by other people; the wording is cleaned before it
+    reaches this launcher, so nobody's profanity ends up on the board."""
+    def swap(match) -> str:
+        word = match.group(0).lower()
+        if word == "bullshit":
+            return "nonsense"
+        if word.startswith("fuck"):
+            return "mess"
+        if word == "crap":
+            return "rubbish"
+        if word == "damn":
+            return "very"
+        return "poor"
+    return _SWEARING.sub(swap, line or "")
 
 
 def repo_of(url: str) -> str:
@@ -112,8 +133,8 @@ def parse(text: str) -> List[Effort]:
             summary=project.get("desc") or "",
             approach=project.get("status") or "",
             gpu=["AMD"] if vendor == "amd" else (["NVIDIA"] if vendor == "nvidia" else []),
-            highlights=list(project.get("pros") or []),
-            blockers=list(project.get("cons") or []),
+            highlights=[_tidy(line) for line in (project.get("pros") or [])],
+            blockers=[_tidy(line) for line in (project.get("cons") or [])],
             fps=_number(metrics.get("fps", "")),
             story=_number(metrics.get("story", "")) / 100.0,
             render=_number(metrics.get("graphics", "")) / 100.0,

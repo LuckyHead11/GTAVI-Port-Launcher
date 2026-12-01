@@ -77,7 +77,8 @@ def _tick() -> None:
         return
     _sent = time.time()
 
-    body = {"install": install_id(settings), "version": VERSION, "os": "linux"}
+    body = {"install": install_id(settings), "version": VERSION, "os": "linux",
+            "distro": system_info.os_name()}
     if playing:
         body.update({"port": playing[0], "name": playing[1], "gpu": playing[2]})
 

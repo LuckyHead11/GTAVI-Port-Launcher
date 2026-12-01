@@ -47,6 +47,8 @@ public partial class MainWindow : Window
     private bool _running;
     private bool _restoring;
     private string? _installingId;
+    private InstallProgress? _installProgress;
+    private bool _installActive;
     private Effort? _launchOwner;
     private System.Diagnostics.Process? _currentProcess;
     private bool _portsChecking;
@@ -320,6 +322,10 @@ public partial class MainWindow : Window
                     // A refresh during a run must not put the row back to looking idle.
                     row.SetRunning(_launchOwner is not null &&
                                    string.Equals(_launchOwner.Id, ordered[i].Id, StringComparison.OrdinalIgnoreCase));
+                    // Nor may a refresh drop the install bar that is still moving.
+                    if (_installActive && string.Equals(_installingId, ordered[i].Id, StringComparison.OrdinalIgnoreCase))
+                        row.SetInstallProgress(true, _installProgress?.Percent ?? 0,
+                                               _installProgress?.Percent is null, _installProgress?.Detail ?? "");
                     _rows.Add(row);
                 }
             }
@@ -2048,9 +2054,11 @@ public partial class MainWindow : Window
         var engine = new InstallEngine(_settings, effort, recipe);
         var progress = new Progress<InstallProgress>(p =>
         {
-            if (!ReferenceEquals(_effort, effort)) return;
-            UpdateProgress(p);
+            // The rail keeps its bar wherever the user has clicked; the card only when this port is
+            // the one on screen.
             row?.SetPhase(p.Phase.ToString());
+            ShowRowProgress(effort.Id, p);
+            if (ReferenceEquals(_effort, effort)) UpdateProgress(p);
         });
 
         var log = new Action<string>(line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))));
@@ -2113,6 +2121,7 @@ public partial class MainWindow : Window
         finally
         {
             _busy = false;
+            ShowRowProgress(effort.Id, null);
             _installingId = null;
             _installCts?.Dispose();
             _installCts = null;
@@ -3327,6 +3336,19 @@ public partial class MainWindow : Window
             : _effort is not null && RecipeStore.HasRecipe(_effort.Id) ? "Install" : "Install anyway";
     }
 
+    /// <summary>The installing port's row shows its own bar, so selecting another port does not hide
+    /// work that is still running. A null progress clears it.</summary>
+    private void ShowRowProgress(string id, InstallProgress? p)
+    {
+        _installProgress = p;
+        _installActive = p is not null && p.Phase is not (Phase.Ready or Phase.Failed or Phase.Cancelled);
+
+        var row = _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (row is null) return;
+        row.SetInstallProgress(_installActive, p?.Percent ?? 0, _installActive && p?.Percent is null,
+                               p?.Detail ?? "");
+    }
+
     private void UpdateProgress(InstallProgress? p)
     {
         if (_bar is null || _phaseText is null) return;
@@ -3820,6 +3842,28 @@ public sealed class PortRow : INotifyPropertyChanged
         : "";
     public string PercentText => $"{Effort.Percent:0.#}%";
     public string SizeText { get; private set; } = "–";
+
+    private double _installPercent;
+    private bool _installIndeterminate;
+    private string _installDetail = "";
+
+    /// <summary>The bar on the row itself: an install stays visible whichever port is on screen.</summary>
+    public double InstallPercent => _installPercent;
+    public bool InstallIndeterminate => _installIndeterminate;
+    public string InstallDetail => _installDetail;
+    public System.Windows.Visibility InstallVisibility =>
+        string.IsNullOrEmpty(_installDetail) ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+
+    public void SetInstallProgress(bool active, double percent, bool indeterminate, string detail)
+    {
+        _installPercent = percent;
+        _installIndeterminate = indeterminate;
+        _installDetail = active ? detail : "";
+        OnPropertyChanged(nameof(InstallPercent));
+        OnPropertyChanged(nameof(InstallIndeterminate));
+        OnPropertyChanged(nameof(InstallDetail));
+        OnPropertyChanged(nameof(InstallVisibility));
+    }
 
     /// <summary>Bytes on disk for the port's own files, or -1 when it is not installed.</summary>
     public void SetSize(long bytes)

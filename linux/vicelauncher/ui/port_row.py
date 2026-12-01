@@ -101,7 +101,15 @@ class PortRow:
         cells.set_margin_start(13)
         cells.set_margin_end(10)
         line.append(cells)
-        self.row.set_child(line)
+        # The bar sits over the row, so it costs no height and survives the card changing.
+        overlay = Gtk.Overlay()
+        overlay.set_child(line)
+        self.install_bar = Gtk.ProgressBar()
+        self.install_bar.add_css_class("thin")
+        self.install_bar.set_valign(Gtk.Align.END)
+        self.install_bar.set_visible(False)
+        overlay.add_overlay(self.install_bar)
+        self.row.set_child(overlay)
 
         self.rank_label = sized(label("", "mono", "muted", "tiny"), COLS[0])
         self.rank_label.set_valign(Gtk.Align.START)
@@ -245,6 +253,12 @@ class PortRow:
     def set_phase(self, phase: str) -> None:
         self.phase = phase
         self.refresh()
+
+    def set_install_progress(self, active: bool, fraction: float, text: str = "") -> None:
+        """The install's own bar on the row; cleared with active=False."""
+        self.install_bar.set_visible(active)
+        self.install_bar.set_fraction(max(0.0, min(1.0, fraction)))
+        self.install_bar.set_tooltip_text(text if active else None)
 
     def update(self, state: PortState) -> None:
         self.phase = state.phase

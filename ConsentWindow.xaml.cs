@@ -34,7 +34,7 @@ public partial class ConsentWindow : Window
         Head.Text = "Help make the ports' progress public?";
         Body.Text =
             "ViceLauncher can send a small report now and then: the CPU, RAM and GPU of this PC, " +
-            "which port you have open, and how well it ran. It appears on the board with everyone " +
+            "on Linux the name of your distribution, which port you have open, and how well it ran. It appears on the board with everyone " +
             "else's, so people can see which ports are worth trying." + Environment.NewLine + Environment.NewLine +
             "Never sent: your name or account, your game folder, your saves, your logs. Your IP address " +
             "is never recorded — the board keeps no access log.";

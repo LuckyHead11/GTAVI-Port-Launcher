@@ -39,10 +39,13 @@ def fresh() -> "server.sqlite3.Connection":
     return server.connect(path)
 
 
-def beat(conn, now, install="install-aaaaaa", port=None, name=None, gpu=None, os_name="windows"):
+def beat(conn, now, install="install-aaaaaa", port=None, name=None, gpu=None, os_name="windows",
+         distro=None):
     body = {"install": install, "version": "1.2.0", "os": os_name}
     if port:
         body.update({"port": port, "name": name or port, "gpu": gpu or ""})
+    if distro:
+        body["distro"] = distro
     server.heartbeat(conn, body, now)
 
 
@@ -88,6 +91,18 @@ def main() -> int:
     check("a linux install lands on the linux side", systems["linux"]["online"] == 1, str(systems))
     check("and the two sides add up",
           systems["windows"]["online"] + systems["linux"]["online"] == 2, str(systems))
+
+    # a Linux report carries its distribution, and one machine counts once
+    beat(conn, now + 6 * 60, install="install-bbbbbb", os_name="linux",
+         port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA", distro="Arch Linux")
+    row = port_row(server.board(conn, now + 6 * 60), "victory-nvidia")
+    check("a Linux report names its distribution once",
+          row["distros"] == [{"name": "Arch Linux", "count": 1}], str(row["distros"]))
+    beat(conn, now + 6 * 60, install="install-bbbbbb", os_name="linux",
+         port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA", distro="Arch Linux")
+    row = port_row(server.board(conn, now + 6 * 60), "victory-nvidia")
+    check("the same machine is still one report",
+          row["distros"] == [{"name": "Arch Linux", "count": 1}], str(row["distros"]))
 
     later = now + 17 * 60  # eleven minutes after the last heartbeat, which was at +6
     got = server.board(conn, later)
