@@ -111,7 +111,7 @@ class Settings(JsonModel):
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
     star_asked: bool = False              # the one-time "leave a star" question was asked
     hails_sources: bool = True            # also list vi.hails.app's top ports, marked untested
-    table_height: int = 0                 # port list height in pixels; 0 keeps the default
+    table_height: int = 0                 # width of the port rail in pixels; 0 keeps the default
 
     # --- 1.2 settings: the public board (the Windows build writes the same names)
     # --- where the port list comes from. Build Watch is the primary source.
@@ -399,6 +399,9 @@ class Effort:
     from_hails: bool = False
     from_buildwatch: bool = False   # carried by buildwatch.online, whose numbers win
     verified: bool = False          # buildwatch.online has run this build itself
+    retired: bool = False           # no longer supported; shown only when it is installed
+    board_reviews: int = 0          # reviews the Vice Board carries for this port
+    trend: int = 0                  # +1 up since yesterday, -1 down, 0 unchanged
 
     @property
     def gpu_text(self) -> str:

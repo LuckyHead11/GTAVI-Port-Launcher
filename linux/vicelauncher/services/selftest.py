@@ -762,6 +762,57 @@ def run() -> int:
 
     guard("install hints", install_hints)
 
+    def mingw_install():
+        from . import toolchain as tc
+        saved = (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,
+                 tc.run, tc.shutil.which, dict(tc._mingw_state))
+        try:
+            # the command the distro needs becomes a polkit prompt, without the sudo that would ask
+            # for a password on a terminal the launcher does not have
+            tc.shutil.which = (lambda name, *a, **k: "/usr/bin/pkexec" if name == "pkexec"
+                               else saved[5](name, *a, **k))
+            check("a distro install runs through pkexec",
+                  tc.pkexec_argv("sudo apt install gcc-mingw-w64-x86-64")
+                  == ["pkexec", "apt", "install", "gcc-mingw-w64-x86-64"],
+                  tc.pkexec_argv("sudo apt install gcc-mingw-w64-x86-64"))
+            check("a shell chain is left to the user",
+                  tc.pkexec_argv("sudo steamos-readonly disable && sudo pacman -S mingw-w64-gcc") is None)
+
+            # already there: no prompt, no install
+            asked = []
+            tc.run = lambda *a, **k: asked.append(a[0]) or 0
+            tc.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
+            check("MinGW that is present is used as it is",
+                  tc.ensure_mingw(lambda _line: None) == "/usr/bin/x86_64-w64-mingw32-gcc" and not asked)
+
+            # missing: installed once, and the port does not ask again on every retry
+            tc._mingw_state.update(tried=False, error=None)
+            tc.immutable_image = lambda: False
+            tc.install_command = lambda tool: "sudo dnf install mingw64-gcc"
+            tc.pkexec_argv = lambda command: ["pkexec", "dnf", "install", "mingw64-gcc"]
+            tc.find_mingw_gcc = lambda: None
+            tc.run = lambda *a, **k: asked.append(a[0]) or 0
+            first = ""
+            try:
+                tc.ensure_mingw(lambda _line: None)
+            except RuntimeError as ex:
+                first = str(ex)
+            tc.find_mingw_gcc = lambda: None
+            second = ""
+            try:
+                tc.ensure_mingw(lambda _line: None)
+            except RuntimeError as ex:
+                second = str(ex)
+            check("a missing MinGW is installed once, then named for a manual install",
+                  asked == [["pkexec", "dnf", "install", "mingw64-gcc"]] and first and first == second,
+                  f"{asked} {second[:70]}")
+        finally:
+            (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,
+             tc.run, tc.shutil.which, state) = saved
+            tc._mingw_state.update(state)
+
+    guard("mingw install", mingw_install)
+
     def stale_build_cache():
         from .install_engine import is_stale_toolchain
         line = ("error[E0514]: found crate `lazy_static` compiled by an incompatible version of rustc")

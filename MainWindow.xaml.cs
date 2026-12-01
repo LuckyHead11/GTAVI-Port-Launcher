@@ -287,8 +287,11 @@ public partial class MainWindow : Window
                 foreach (var effort in candidates)
                     if (byId.TryGetValue(effort.Id, out var row))
                         effort.BoardReviews = row.Reviews;
+
+                // A day the board could not be read is not written down: the arrow keeps comparing
+                // with the last day that was.
+                DailyTrend.Apply(candidates);
             }
-            DailyTrend.Apply(candidates);
 
             // Build Watch does not publish star counts, so they come from GitHub, cached for a day.
             await StarCounts.ApplyAsync(candidates);

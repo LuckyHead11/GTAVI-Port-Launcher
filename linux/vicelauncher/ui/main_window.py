@@ -9,17 +9,17 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Dict, List, Optional, Tuple
 
 from gi.repository import GLib, Gtk
 
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
-from ..services import (app_updater, board, buildwatch, debug_log, diagnostics, error_reporter, failure_classifier, flag_scanner,
-                        stars, fs_util, gamecheck, hails, hardlinker, history, install_engine, launcher, paths, port_store,
-                        prefs, proton, recipe_store, reports, runners, saves, score, shaders, star, system_info,
-                        tracker_client, update_checker)
+from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
+                        failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails, hardlinker, history,
+                        install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
+                        saves, score, shaders, star, system_info, tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
@@ -28,7 +28,7 @@ from . import theme
 from .app_update_window import AppUpdateWindow
 from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
-from .port_row import AVAILABLE, CHECKING, COLS, CURRENT, PortRow, sized
+from .port_row import AVAILABLE, CHECKING, CURRENT, PortRow
 from .runner_window import RunnerWindow
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
@@ -37,6 +37,9 @@ from .widgets import (Bar, PrimaryButton, background, box, button, check, confir
                       text_view, ui)
 
 RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
+
+# Ports this launcher no longer supports. They are never removed from a PC.
+RETIRED_PORTS = (("belobug-amd", "Belobug VIctory (AMD)"),)
 QUESTION_RX = re.compile(r"\[[Yy]/[Nn]\]|\([yYnN]/[yYnN]\)|press any key|continue\?", re.I)
 
 
@@ -183,6 +186,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_child(root)
 
         table = box(True, 0, "tablehead")
+        table.set_size_request(344, -1)
         top = box(False, 0)
         top.set_size_request(-1, 28)
         margins(top, left=16, right=10)
@@ -193,26 +197,30 @@ class MainWindow(Gtk.ApplicationWindow):
         top.append(self.port_count)
         table.append(top)
 
-        # search and the quick filters; typing narrows the board without hiding anything for good
-        find = box(False, 8)
+        # search and the quick filters; typing narrows the rail without hiding anything for good
+        find = box(False, 0)
         find.set_size_request(-1, 34)
-        margins(find, left=16, right=10)
+        margins(find, left=14, right=14)
         self.search_box = Gtk.SearchEntry()
         self.search_box.set_placeholder_text("Search by name or repository")
-        self.search_box.set_size_request(220, -1)
+        self.search_box.set_hexpand(True)
         self.search_box.connect("search-changed", lambda *_: self._apply_filter())
         find.append(self.search_box)
-        self.filter_key = "all"
-        self.filter_switch = segmented(("All", "Installed", "Update", "Untested"), 0, self._filter_changed)
-        find.append(self.filter_switch)
-        self.filter_note = label("", "meta", "small")
-        find.append(self.filter_note)
         table.append(find)
 
+        filters = box(False, 0)
+        filters.set_size_request(-1, 32)
+        margins(filters, left=14, right=14, top=4)
+        self.filter_key = "all"
+        self.filter_switch = segmented(("All", "Installed", "Update", "Untested"), 0, self._filter_changed)
+        filters.append(self.filter_switch)
+        table.append(filters)
+
         # where the list comes from: Build Watch first, then the tracker, then the untested ladder
-        sources = box(False, 14)
+        sources = box(False, 10)
         sources.set_size_request(-1, 30)
-        margins(sources, left=16, right=10)
+        margins(sources, left=14, right=10)
+        sources.append(margins(label("SOURCES", "colhead"), right=4))
         self.src_buildwatch = check("Build Watch", self.settings.source_buildwatch, self._source_changed)
         self.src_portwatch = check("PortWatch", self.settings.source_portwatch, self._source_changed)
         self.src_hails = check("vi.hails.app", self.settings.hails_sources, self._source_changed)
@@ -224,31 +232,21 @@ class MainWindow(Gtk.ApplicationWindow):
         table.append(sources)
 
         heads = box(False, 0)
-        heads.set_size_request(-1, 28)
-        margins(heads, left=16, right=10)
+        heads.set_size_request(-1, 26)
+        margins(heads, left=14, right=10, top=4)
+        heads.append(margins(label("SORT", "colhead"), right=7))
         self.sort_buttons: Dict[str, Gtk.Button] = {}
-        spec = [("#", None), ("PORT", None), ("GPU", None), ("FIT", "fit"), ("SPEED", "speed"),
-                ("GRAPHICS", "graphics"), ("PROGRESS", "progress"), ("VERSION", None), ("SIZE", None), ("", None)]
-        for (text, key), width in zip(spec, COLS):
-            if key is None:
-                cell = label(text, "colhead", xalign=1 if text == "SIZE" else 0)
-                if text == "VERSION":
-                    cell.set_margin_start(10)
-                    cell.set_size_request(width - 10, -1)
-                if text == "SIZE":
-                    cell.set_tooltip_text("Space the port adds: its own files, downloaded archive, Proton prefix and "
-                                          "logs. Game files are hardlinked and share your game folder.")
-                heads.append(sized(cell, width) if text != "VERSION" else cell)
-            else:
-                b = button(text, "ghost", lambda k=key: self._sort_clicked(k))
-                b.add_css_class("sortable")
-                b.add_css_class("colhead")
-                b.set_size_request(width, -1)
-                b.set_hexpand(False)
-                if isinstance(b.get_child(), Gtk.Label):
-                    b.get_child().set_xalign(1)
-                heads.append(b)
-                self.sort_buttons[key] = b
+        for text, key in (("FIT", "fit"), ("SPEED", "speed"), ("GRAPHICS", "graphics"),
+                          ("PROGRESS", "progress"), ("REVIEWS", "reviews")):
+            b = button(text, "ghost", lambda k=key: self._sort_clicked(k))
+            b.add_css_class("sortable")
+            b.add_css_class("colhead")
+            b.set_margin_end(7)
+            heads.append(b)
+            self.sort_buttons[key] = b
+        self.filter_note = label("", "meta", "small")
+        self.filter_note.set_margin_start(5)
+        heads.append(self.filter_note)
         table.append(heads)
 
         self.port_list = Gtk.ListBox()
@@ -267,14 +265,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.detail_scroll.set_vexpand(True)
 
         # A drag grip between the board and the port below it, so either can be given more room.
-        self.paned = Gtk.Paned.new(Gtk.Orientation.VERTICAL)
+        self.paned = Gtk.Paned.new(Gtk.Orientation.HORIZONTAL)
         self.paned.set_start_child(table)
         self.paned.set_end_child(self.detail_scroll)
         self.paned.set_vexpand(True)
         self.paned.set_resize_start_child(True)
         self.paned.set_resize_end_child(True)
         self.paned.set_shrink_start_child(False)
-        self.paned.set_position(int(self.settings.table_height) if (self.settings.table_height or 0) > 120 else 300)
+        self.paned.set_position(int(self.settings.table_height) if (self.settings.table_height or 0) > 280 else 344)
         root.append(self.paned)
 
         status = box(False, 0, "statusbar")
@@ -427,7 +425,20 @@ class MainWindow(Gtk.ApplicationWindow):
             recipe_id = buildwatch.id_for_repo(effort.repo)
             if recipe_id:
                 effort.id = recipe_id
-            consider(effort)
+                consider(effort)
+                continue
+
+            # No repository: one build, several recipes hosted here (Whiplash has an AMD and an
+            # NVIDIA one). Each becomes its own row, carrying the same numbers.
+            variants = recipe_store.ids_for_buildwatch(effort.name)
+            for variant in variants:
+                suffix = variant.rsplit("-", 1)[-1].lower()
+                tag = suffix.upper() if suffix in ("amd", "nvidia") else suffix
+                gpu = (["AMD"] if suffix == "amd" else
+                       (["NVIDIA"] if suffix == "nvidia" else list(effort.gpu)))
+                consider(replace(effort, id=variant, name=f"{effort.name} ({tag})", gpu=gpu))
+            if not variants:
+                consider(effort)
 
         if result is not None:
             for effort in result.top:
@@ -458,6 +469,12 @@ class MainWindow(Gtk.ApplicationWindow):
         # vi.hails.app's ladder: the top ports this board does not already carry.
         if self.settings.hails_sources:
             self._merge_hails(ordered, ladder)
+
+        # A port this launcher dropped is still listed when it is installed, so the warning gets
+        # seen. Nothing is deleted: the folder is the user's.
+        for retired_id, retired_name in RETIRED_PORTS:
+            if port_store.port_exists(self.settings, retired_id) and retired_id not in seen_ids:
+                consider(Effort(id=retired_id, name=retired_name, retired=True))
 
         # Build Watch does not publish star counts, so they come from GitHub, cached for a day.
         stars.apply(ordered)
@@ -517,6 +534,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self.effort = None
             self.build_detail()
 
+        self._load_board_numbers()
+
         def after_ports():
             def after_app():
                 if notify:
@@ -524,6 +543,26 @@ class MainWindow(Gtk.ApplicationWindow):
                 finish()
             self._check_app_update(after_app)
         self.check_port_updates(after_ports)
+
+    def _load_board_numbers(self) -> None:
+        """How many reviews each port has, and whether it moved since yesterday."""
+        background(lambda: board.snapshot(self.settings), self._apply_board_numbers)
+
+    def _apply_board_numbers(self, data: Optional[dict]) -> None:
+        if not data or not self.rows:
+            return
+        by_id = {p.get("id"): p for p in (data.get("ports") or []) if p.get("id")}
+        for r in self.rows:
+            row = by_id.get(r.effort.id)
+            if row is not None:
+                r.effort.board_reviews = int(row.get("reviews") or 0)
+
+        # A day the board could not be read is not written down: the arrow keeps comparing with the
+        # last day that was.
+        daily_trend.apply([r.effort for r in self.rows])
+        for r in self.rows:
+            r.refresh()
+        self._apply_sort()
 
     def _sort_clicked(self, key: str) -> None:
         if self.sort_key == key:
@@ -535,7 +574,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _apply_sort(self) -> None:
         key = {"speed": lambda r: r.effort.fps, "graphics": lambda r: r.effort.render,
-               "progress": lambda r: r.effort.percent}.get(self.sort_key, lambda r: r.effort.fit)
+               "progress": lambda r: r.effort.percent,
+               "reviews": lambda r: r.effort.board_reviews}.get(self.sort_key, lambda r: r.effort.fit)
         # A stable sort keeps the tracker order for ties, like List.Sort on the previous order.
         items = sorted(self.rows, key=key, reverse=self.sort_desc)
         for i, r in enumerate(items):
@@ -571,7 +611,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _update_sort_heads(self) -> None:
         arrow = " ▾" if self.sort_desc else " ▴"
-        for key, text in (("fit", "FIT"), ("speed", "SPEED"), ("graphics", "GRAPHICS"), ("progress", "PROGRESS")):
+        for key, text in (("fit", "FIT"), ("speed", "SPEED"), ("graphics", "GRAPHICS"),
+                          ("progress", "PROGRESS"), ("reviews", "REVIEWS")):
             self.sort_buttons[key].set_label(text + (arrow if self.sort_key == key else ""))
 
     def _load_port_sizes(self) -> None:

@@ -1,4 +1,8 @@
-"""PortRow: one line of the ports table — the model state and the widgets that show it."""
+"""PortRow: one line of the ports rail — the model state and the widgets that show it.
+
+The row is the same shape as the Windows rail: rank, the port with its chips, then the numbers
+that matter underneath it. Not a wide table.
+"""
 
 from __future__ import annotations
 
@@ -11,9 +15,7 @@ from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
 from ..services import hails, recipe_store
 from .widgets import box, chip, label
 
-# rank, port, gpu, fit, speed, graphics, progress, version, size, dot
-COLS = (34, -1, 84, 52, 74, 84, 76, 118, 72, 20)
-
+# rank, then everything else stacked
 UNKNOWN, CHECKING, CURRENT, AVAILABLE = "Unknown", "Checking", "Current", "Available"
 
 
@@ -86,11 +88,14 @@ class PortRow:
         e = self.effort
         self.row = Gtk.ListBoxRow()
         self.row.port = self
+
         line = box(False, 0)
-        line.set_size_request(-1, 36)
+        line.set_size_request(-1, 54)
+
         rail = box(False, 0, "rail")
         rail.set_size_request(3, -1)
         line.append(rail)
+
         cells = box(False, 0)
         cells.set_hexpand(True)
         cells.set_margin_start(13)
@@ -99,70 +104,95 @@ class PortRow:
         self.row.set_child(line)
 
         self.rank_label = sized(label("", "mono", "muted", "tiny"), COLS[0])
+        self.rank_label.set_valign(Gtk.Align.START)
+        self.rank_label.set_margin_top(8)
         cells.append(self.rank_label)
 
-        name_box = sized(box(False, 0), COLS[1])
+        stack = sized(box(True, 3), COLS[1])
+        stack.set_valign(Gtk.Align.CENTER)
+        cells.append(stack)
+
+        top = box(False, 0)
         self.name_label = label(e.name, "semibold", ellipsize=True)
-        name_box.append(self.name_label)
-        self.best_chip = chip("RECOMMENDED", "accent-text")
-        self.best_chip.set_margin_start(8)
-        name_box.append(self.best_chip)
+        self.name_label.set_hexpand(True)
+        top.append(self.name_label)
+        self.warn = label("▲", "warn-text", "small")
+        self.warn.set_margin_start(6)
+        top.append(self.warn)
         self.update_chip = chip("UPDATE", "warn-text")
         self.update_chip.set_margin_start(6)
-        name_box.append(self.update_chip)
-        self.warn = label("▲", "warn-text", "small")
-        self.warn.set_margin_start(7)
-        self.warn.set_tooltip_text("This port is not supported by this launcher version yet")
-        name_box.append(self.warn)
-        cells.append(name_box)
+        top.append(self.update_chip)
+        self.trend_label = label("", "success-text", "small")
+        self.trend_label.set_margin_start(6)
+        top.append(self.trend_label)
+        self.best_chip = chip("BEST", "accent-text")
+        self.best_chip.set_margin_start(6)
+        top.append(self.best_chip)
+        stack.append(top)
 
-        gpu_box = sized(box(False, 4), COLS[2])
+        bottom = box(False, 6)
         self.nv_chip = chip("NVIDIA", "nvidia-text")
         self.amd_chip = chip("AMD", "amd-text")
-        gpu_box.append(self.nv_chip)
-        gpu_box.append(self.amd_chip)
-        cells.append(gpu_box)
+        bottom.append(self.nv_chip)
+        bottom.append(self.amd_chip)
+        bottom.append(label("FIT", "mono", "muted", "tiny"))
+        self.fit_label = label("", "mono12")
+        bottom.append(self.fit_label)
+        self.pct_label = label("", "mono", "muted")
+        bottom.append(self.pct_label)
+        self.reviews_label = label("", "mono", "muted", "tiny")
+        bottom.append(self.reviews_label)
 
-        self.fit_label = sized(label("", "mono12", xalign=1), COLS[3])
-        self.fps_label = sized(label("", "mono12", xalign=1), COLS[4])
-        self.gfx_label = sized(label("", "mono12", xalign=1), COLS[5])
-        self.pct_label = sized(label("", "mono12", "muted", xalign=1), COLS[6])
-        for w in (self.fit_label, self.fps_label, self.gfx_label, self.pct_label):
-            cells.append(w)
-        self.version_label = sized(label("", "mono", "muted", ellipsize=True), COLS[7])
-        self.version_label.set_margin_start(10)
-        self.version_label.set_size_request(COLS[7] - 10, -1)
-        cells.append(self.version_label)
-        self.size_label = sized(label("", "mono", "muted", "tiny", xalign=1), COLS[8])
-        cells.append(self.size_label)
-        dot_host = sized(box(False, 0), COLS[9])
+        spacer = box(False)
+        spacer.set_hexpand(True)
+        bottom.append(spacer)
         self.dot_widget = box(False, 0, "dot")
         self.dot_widget.set_valign(Gtk.Align.CENTER)
-        self.dot_widget.set_margin_start((COLS[9] - 6) // 2)
-        dot_host.append(self.dot_widget)
-        cells.append(dot_host)
+        bottom.append(self.dot_widget)
+        stack.append(bottom)
 
     def refresh(self) -> None:
         e = self.effort
-        # A hails row has no measurements of its own; the ladder score stands in for the fit and
-        # its milestones for the graphics column, and the tooltip says so.
         runs = e.fps > 0 or e.playable >= 1 or e.from_hails
+
         self.rank_label.set_text(self.rank)
         self.best_chip.set_visible(self.is_best)
         self.update_chip.set_visible(self.needs_update)
-        # Only the untested ladder carries a warning; Build Watch and the tracker are measured.
-        self.warn.set_visible(self.effort.from_hails)
-        self.warn.set_tooltip_text(hails.WARNING if self.effort.from_hails
-                                   else "This port is not supported by this launcher version yet")
+
+        # Only the untested ladder and a retired port carry a warning; Build Watch and the tracker
+        # are measured sources.
+        warned = bool(e.from_hails or e.retired)
+        self.warn.set_visible(warned)
+        if e.retired:
+            self.warn.set_tooltip_text("No longer supported. Nothing was removed from your PC — "
+                                       "the install is untouched.")
+        elif e.from_hails:
+            self.warn.set_tooltip_text(hails.WARNING)
+        else:
+            self.warn.set_tooltip_text(None)
+
         self.nv_chip.set_visible(self.is_nvidia)
         self.amd_chip.set_visible(self.is_amd)
+
+        if e.trend > 0:
+            self.trend_label.set_text("▲")
+            self.trend_label.remove_css_class("danger-text")
+            self.trend_label.add_css_class("success-text")
+            self.trend_label.set_tooltip_text("Further along than it was yesterday")
+        elif e.trend < 0:
+            self.trend_label.set_text("▼")
+            self.trend_label.remove_css_class("success-text")
+            self.trend_label.add_css_class("danger-text")
+            self.trend_label.set_tooltip_text("Further behind than it was yesterday")
+        else:
+            self.trend_label.set_text("")
+            self.trend_label.set_tooltip_text(None)
+
         self.fit_label.set_text(str(e.fit) if runs else "–")
-        self.fps_label.set_text(f"{fmt0(e.fps)} fps" if e.fps > 0 else "–")
-        self.gfx_label.set_text(f"{fmt0(e.render * 100)}%" if e.render > 0 and (e.fps > 0 or e.from_hails) else "–")
-        self.pct_label.set_text(f"{fmt1(e.percent)}%")
-        self.version_label.set_text(self.version_short)
-        self.version_label.set_tooltip_text(self.version_detail or None)
-        self.size_label.set_text(self.size_text)
+        self.pct_label.set_text(f"{fmt0(e.percent)}%")
+        self.reviews_label.set_text(f"{e.board_reviews} rev" if e.board_reviews else "")
+        self.reviews_label.set_tooltip_text("Reviews on the Vice Board" if e.board_reviews else None)
+
         cls, tip = self.dot()
         for c in ("success", "danger", "warn", "muted"):
             self.dot_widget.remove_css_class(c)
@@ -188,7 +218,6 @@ class PortRow:
             self.size_text = f"{fmt0(n / 1024 ** 2)} MB"
         else:
             self.size_text = f"{max(1, n // 1024)} KB"
-        self.refresh()
 
     def set_rank(self, rank: int) -> None:
         self.rank = f"{rank:02d}"

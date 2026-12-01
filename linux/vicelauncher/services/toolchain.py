@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import platform
 import re
+import shlex
 import shutil
 import tempfile
 from typing import Callable, Dict, List, Optional, Tuple
@@ -485,6 +486,61 @@ def windows_std_present(cargo: str, workdir: str = "") -> bool:
         return False
 
 
+_mingw_state = {"tried": False, "error": None}
+
+
+def pkexec_argv(command: str) -> Optional[List[str]]:
+    """A distro install command as a polkit prompt, or None when it cannot be run that way."""
+    if shutil.which("pkexec") is None:
+        return None
+    text = (command or "").strip()
+    if text.startswith("sudo "):
+        text = text[5:]
+    # Shell chains (the immutable-image recipes) need a shell and a reboot; leave those to the user.
+    if "&&" in text or "||" in text or ";" in text:
+        return None
+    return ["pkexec"] + shlex.split(text)
+
+
+def ensure_mingw(log: Callable[[str], None], cancel: Optional[CancelToken] = None) -> str:
+    """The cross-linker, installing it once when it is missing.
+
+    A failure is remembered for the rest of the session, so a port that needs MinGW does not
+    prompt for a password again on every retry, and the message says what to run by hand.
+    """
+    gcc = find_mingw_gcc()
+    if gcc is not None:
+        return gcc
+
+    if _mingw_state["error"]:
+        raise RuntimeError(_mingw_state["error"])
+
+    if immutable_image():
+        _mingw_state["error"] = (
+            "This system is an immutable image, so MinGW has to be layered in and the machine "
+            "restarted: " + install_command("mingw") + ". After the restart, press Retry install.")
+        raise RuntimeError(_mingw_state["error"])
+
+    argv = pkexec_argv(install_command("mingw"))
+    if argv is None or _mingw_state["tried"]:
+        _mingw_state["error"] = (
+            f"MinGW ({MINGW_GCC}) is missing and it cannot be installed from here. {mingw_help()}")
+        raise RuntimeError(_mingw_state["error"])
+
+    _mingw_state["tried"] = True
+    log("MinGW is missing. Installing it once, so this Windows port can be cross-compiled…")
+    code = run(argv, os.path.expanduser("~"), None, log, cancel)
+
+    gcc = find_mingw_gcc()
+    if gcc is not None:
+        log("MinGW is installed.")
+        return gcc
+
+    _mingw_state["error"] = (
+        f"MinGW could not be installed automatically (exit {code}). {mingw_help()}")
+    raise RuntimeError(_mingw_state["error"])
+
+
 def require_mingw() -> str:
     """The cross-linker, or the exact package to install for this distribution."""
     gcc = find_mingw_gcc()
@@ -498,7 +554,7 @@ def require_mingw() -> str:
 def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken],
                            workdir: str = "") -> Dict[str, str]:
     """The environment for `cargo build --target x86_64-pc-windows-gnu` with the MinGW linker."""
-    require_mingw()
+    ensure_mingw(log, cancel)
 
     cargo = find_cargo()
     rustup = find_rustup()
