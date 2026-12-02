@@ -29,9 +29,9 @@ read the same `Recipes/*.json`, settings and state files.
 
 Prepared, not published.
 
-- **Native Linux builds are first-class.** VKtory and VIctory xmem are listed as native Linux ports
-  with a NATIVE LINUX badge and a Linux fit floor (92 and 96); they are visible on Windows too,
-  marked Linux only, and cannot be installed there.
+- **Native Linux builds are first-class.** VIctory xmem is listed as a native Linux port with a
+  NATIVE LINUX badge and a Linux fit floor (96); it is visible on Windows too, marked Linux only,
+  and cannot be installed there.
 - **Linux packages and an uninstaller.** Every Linux release carries an AppImage, `.tar.gz`, `.zip`,
   `.deb` and `.rpm`, and the tarball/zip ship `uninstall-linux.sh` (`--purge` removes settings and
   ports).
