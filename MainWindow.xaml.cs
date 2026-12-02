@@ -315,6 +315,13 @@ public partial class MainWindow : Window
                          string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)))
                 effort.Fit = Math.Max(effort.Fit, 92);
 
+            // A link the user chose applies to every row, not only the one on screen: update
+            // checks and the card read the same value.
+            foreach (var effort in candidates)
+                if (_settings.RepoOverrides.TryGetValue(effort.Id, out var chosen)
+                    && !string.IsNullOrWhiteSpace(chosen))
+                    effort.Repo = chosen;
+
             var ordered = candidates
                 .OrderByDescending(e => e.Fit)
                 .ThenByDescending(e => e.Percent)

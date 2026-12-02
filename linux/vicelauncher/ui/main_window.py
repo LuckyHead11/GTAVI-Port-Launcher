@@ -501,6 +501,12 @@ class MainWindow(Gtk.ApplicationWindow):
             if e.platform == "linux":
                 e.fit = max(e.fit, 92)
 
+        # A link the user chose applies to every row, not only the one on screen.
+        for e in ordered:
+            chosen = self.settings.repo_overrides.get(e.id)
+            if chosen:
+                e.repo = chosen
+
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
         for i, e in enumerate(ordered):
             e.rank = i + 1
