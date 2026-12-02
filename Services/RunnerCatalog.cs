@@ -24,6 +24,12 @@ public sealed class RunnerEntry
     /// <summary>"linux" when this runner is a native Linux build: listed only there, and rated high.</summary>
     public string Platform { get; set; } = "";
 
+    /// <summary>Carried by a build this launcher's maintainers have checked themselves.</summary>
+    public bool Verified { get; set; }
+
+    /// <summary>The fit floor on Linux for a native build; 0 uses the platform default.</summary>
+    public int LinuxFit { get; set; }
+
     // Measured numbers for a runner the tracker does not score, so the row is not blank.
     // Fps is absolute; Render, Story and Stability are 0-1; Percent is the board's 0-100.
     public double Fps { get; set; }

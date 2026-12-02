@@ -459,7 +459,8 @@ class MainWindow(Gtk.ApplicationWindow):
             if entry.platform == "linux" and sys.platform.startswith("win"):
                 continue
             ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
-                                  platform=entry.platform,
+                                  platform=entry.platform, linux_fit=entry.linux_fit,
+                                  verified=entry.verified,
                                   repo=(entry.recipe.repo or entry.repo),
                                   approach=entry.approach, summary=entry.notes,
                                   gpu=list(entry.gpu or []),
@@ -499,7 +500,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # A native Linux build is the best fit that platform can get: no Proton, no translation.
         for e in ordered:
             if e.platform == "linux":
-                e.fit = max(e.fit, 92)
+                e.fit = max(e.fit, e.linux_fit or 92)
 
         # A link the user chose applies to every row, not only the one on screen.
         for e in ordered:

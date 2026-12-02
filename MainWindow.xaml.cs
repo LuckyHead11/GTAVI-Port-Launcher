@@ -256,6 +256,8 @@ public partial class MainWindow : Window
                     Gpu = runner.Gpu,
                     Summary = runner.Notes,
                     Platform = runner.Platform,
+                    LinuxFit = runner.LinuxFit,
+                    Verified = runner.Verified,
                     // A runner carries its own measured numbers; without them the row reads as unrated.
                     Fps = runner.Fps,
                     Render = runner.Render,
@@ -313,7 +315,7 @@ public partial class MainWindow : Window
             // A native Linux build is the best fit that platform can get: no Proton, no translation.
             foreach (var effort in candidates.Where(e =>
                          string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)))
-                effort.Fit = Math.Max(effort.Fit, 92);
+                effort.Fit = Math.Max(effort.Fit, effort.LinuxFit > 0 ? effort.LinuxFit : 92);
 
             // A link the user chose applies to every row, not only the one on screen: update
             // checks and the card read the same value.

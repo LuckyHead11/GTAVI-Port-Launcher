@@ -44,6 +44,9 @@ public sealed class Effort
     /// <summary>"linux" when the build is native to Linux and cannot run on Windows.</summary>
     public string Platform { get; set; } = "";
 
+    /// <summary>The fit floor on Linux for a native build; 0 uses the platform default.</summary>
+    public int LinuxFit { get; set; }
+
     /// <summary>How many reviews the Vice Board carries for this port.</summary>
     public int BoardReviews { get; set; }
 

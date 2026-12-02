@@ -326,6 +326,8 @@ class RunnerEntry(JsonModel):
     gpu: list = field(default_factory=list)
     notes: str = ""
     platform: str = ""    # "linux" for a native Linux build: listed only there, and rated high
+    verified: bool = False   # checked by this launcher's maintainers
+    linux_fit: int = 0       # the fit floor on Linux; 0 uses the platform default
     # Measured numbers for a runner the tracker does not score (fps absolute, the rest 0-1).
     fps: float = 0.0
     render: float = 0.0
@@ -381,6 +383,7 @@ class Effort:
     name: str = ""
     repo: str = ""
     platform: str = ""    # "linux" when the build is native to Linux
+    linux_fit: int = 0    # the fit floor on Linux for a native build
     approach: str = ""
     target: str = ""
     summary: str = ""

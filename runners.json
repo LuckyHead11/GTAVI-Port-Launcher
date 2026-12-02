@@ -117,5 +117,46 @@
       },
       "flags": []
     }
+  },
+  {
+    "id": "victory-xmem",
+    "name": "VIctory xmem",
+    "repo": "lobomfz/VIctory-xmem",
+    "branch": "main",
+    "approach": "Native Linux / RADV",
+    "gpu": [
+      "AMD"
+    ],
+    "fps": 44,
+    "render": 0.85,
+    "story": 0.5,
+    "stability": 0.6,
+    "percent": 78,
+    "platform": "linux",
+    "verified": true,
+    "notes": "VIctory on Linux with an AMD card: a patched RADV maps the title's memory straight into the GPU, the way the console shares it, so nothing is copied back and forth every frame. About 44 fps at 1080p on the reference RX 9070 XT (Ryzen 9 5950X, 32 GB, Arch, Wine 11.22). Run ./setup.sh once (it fetches and builds Mesa, vkd3d-proton, the Windows SDK and VIctory), then ./run.sh shaders and ./run.sh play. Saves, caches and logs stay in local/; the first play prepares every pipeline and takes several minutes.",
+    "recipe": {
+      "id": "victory-xmem",
+      "repo": "lobomfz/VIctory-xmem",
+      "branch": "main",
+      "readme": "README.md",
+      "clone": "https://git.gtahub.st/github/lobomfz--VIctory-xmem.git",
+      "homepage": "https://git.gtahub.st/github/lobomfz--VIctory-xmem",
+      "source": {
+        "type": "manual",
+        "asset": "*",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "",
+        "args": "",
+        "workingDir": "app"
+      },
+      "flags": []
+    },
+    "linuxFit": 96
   }
 ]
