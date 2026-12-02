@@ -110,13 +110,13 @@ class Settings(JsonModel):
     shared_saves: bool = False            # one save folder for every port
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
     star_asked: bool = False              # the one-time "leave a star" question was asked
-    hails_sources: bool = False           # vi.hails.app's ladder: off on a fresh install
+    hails_sources: bool = True            # vi.hails.app's ladder, on so a fresh install lists every port
     table_height: int = 0                 # width of the port rail in pixels; 0 keeps the default
 
     # --- 1.2 settings: the public board (the Windows build writes the same names)
     # --- where the port list comes from. Build Watch is the primary source.
     source_buildwatch: bool = True
-    source_portwatch: bool = False        # off on a fresh install: Build Watch is the source to start with
+    source_portwatch: bool = True         # on by default, so a fresh install lists every port
 
     # A repository link that replaces the shipped one, per port: owner/name or a full URL.
     repo_overrides: dict = field(default_factory=dict)

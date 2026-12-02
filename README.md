@@ -46,8 +46,6 @@ Prepared, not published.
   URL) from **Tools > REPOSITORY**, applied to the clone, the card and update checks.
 - **New ports.** Mandy (Leonida Continued) for Windows and Linux; Vice-Tay and VIctory-NVIDIA now
   clone from their gtahub mirrors after the GitHub originals were taken down.
-- **Build Watch only, on a fresh install.** PortWatch and vi.hails.app start switched off and can be
-  turned on in the source row.
 - **Linux rail fix.** The `COLS` crash that emptied the Linux port list is gone; the window title
   carries the version so a report names its build.
 
