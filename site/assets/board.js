@@ -108,7 +108,7 @@ function readState() {
   const params = new URLSearchParams(location.search);
   const sort = params.get("sort");
   const gpu = params.get("gpu");
-  STATE.sort = SORTS[sort] ? sort : "playing";
+  STATE.sort = SORTS[sort] ? sort : STATE.sort;
   STATE.gpu = ["NVIDIA", "AMD"].includes(gpu) ? gpu : "all";
   STATE.q = params.get("q") || "";
 }
