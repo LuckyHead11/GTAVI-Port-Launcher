@@ -123,6 +123,15 @@
           "path": "run.conf",
           "text": "GAME={game}\n"
         }
+      ],
+      "setupTools": [
+        "x86_64-w64-mingw32-gcc",
+        "glslangValidator",
+        "clang-cl",
+        "lld-link",
+        "llvm-lib",
+        "x86_64-w64-mingw32-g++",
+        "widl"
       ]
     },
     "linuxFit": 96

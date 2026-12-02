@@ -591,6 +591,62 @@ def pkexec_argv(command: str) -> Optional[List[str]]:
     return ["pkexec"] + shlex.split(text)
 
 
+# The package that provides a setup script's tools, per distribution family.
+TOOL_PACKAGES = {
+    "glslangValidator": {"fedora": "glslang", "debian": "glslang-tools", "arch": "glslang",
+                         "suse": "glslang"},
+    "clang-cl": {"fedora": "clang", "debian": "clang", "arch": "clang", "suse": "clang"},
+    "lld-link": {"fedora": "lld", "debian": "lld", "arch": "lld", "suse": "lld"},
+    "llvm-lib": {"fedora": "llvm", "debian": "llvm", "arch": "llvm", "suse": "llvm"},
+    "x86_64-w64-mingw32-gcc": {"fedora": "mingw64-gcc", "debian": "gcc-mingw-w64-x86-64",
+                               "arch": "mingw-w64-gcc", "suse": "cross-x86_64-w64-mingw32-gcc"},
+    "x86_64-w64-mingw32-g++": {"fedora": "mingw64-gcc-c++", "debian": "g++-mingw-w64-x86-64",
+                               "arch": "mingw-w64-gcc", "suse": "cross-x86_64-w64-mingw32-gcc-c++"},
+    "widl": {"fedora": "wine-devel", "debian": "mingw-w64-tools", "arch": "mingw-w64-tools",
+             "suse": "mingw64-tools"},
+}
+
+INSTALL_PREFIX = {
+    "fedora": "dnf install -y",
+    "debian": "apt-get install -y",
+    "arch": "pacman -S --noconfirm",
+    "suse": "zypper install -y",
+}
+
+
+def ensure_setup_tools(tools, log: Callable[[str], None],
+                       cancel: Optional[CancelToken] = None) -> None:
+    """Install the commands a project's setup script names, with the distribution's package."""
+    missing = [tool for tool in tools or [] if which(tool) is None]
+    if not missing:
+        return
+
+    family = _family()
+    packages = sorted({TOOL_PACKAGES.get(tool, {}).get(family, "") for tool in missing} - {""})
+    if not packages:
+        raise RuntimeError("Missing tools: " + ", ".join(missing) + ". Install them, then press Retry install.")
+
+    prefix = INSTALL_PREFIX.get(family)
+    if prefix is None:
+        raise RuntimeError("Missing tools: " + ", ".join(missing) + ". Install them, then press Retry install.")
+    if immutable_image():
+        raise RuntimeError(
+            "This system is an immutable image: install " + " ".join(packages)
+            + " with the image's own layering command and reboot, then press Retry install.")
+
+    argv = pkexec_argv(prefix + " " + " ".join(packages))
+    if argv is None:
+        raise RuntimeError("Missing tools: " + ", ".join(missing)
+                           + ". Install them with: " + prefix + " " + " ".join(packages))
+
+    log("Installing the tools this build needs: " + " ".join(packages) + " (one password prompt)…")
+    code = run(argv, os.path.expanduser("~"), None, log, cancel)
+    still = [tool for tool in missing if which(tool) is None]
+    if still:
+        raise RuntimeError(f"Could not install {', '.join(still)} (exit {code}). Install them with: "
+                           + prefix + " " + " ".join(packages))
+
+
 def ensure_mingw(log: Callable[[str], None], cancel: Optional[CancelToken] = None) -> str:
     """The cross-linker, installing it once when it is missing.
 

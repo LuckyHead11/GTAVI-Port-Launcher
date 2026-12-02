@@ -113,6 +113,9 @@ public sealed class Recipe
     /// <summary>Small files a project's own setup expects, written into its folder before the build.
     /// {game}, {gameExe} and {port} are filled in.</summary>
     public List<RecipeFile> Files { get; set; } = new();
+
+    /// <summary>Commands a project's own setup script needs, installed with the distribution's package.</summary>
+    public List<string> SetupTools { get; set; } = new();
     public string Notes { get; set; } = "";
 
     /// <summary>Optional shader warm-up command for this port.</summary>

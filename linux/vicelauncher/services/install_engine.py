@@ -503,7 +503,10 @@ class InstallEngine:
                 "what the next attempt trips over.")
 
         progress(InstallProgress("Building", None, "Checking Rust"))
-        windows = toolchain.is_windows_target(app, self.recipe.run.exe)
+        # A project that ships its own setup.sh builds with its own toolchain; the launcher's
+        # cross-compile environment would fight it.
+        has_setup = any(os.path.isfile(os.path.join(app, name)) for name in ("setup.sh", "Setup.sh"))
+        windows = (not has_setup) and toolchain.is_windows_target(app, self.recipe.run.exe)
         if windows:
             # The cross-linker needs root, so it cannot be installed for the user. Check it before
             # Rust: installing a 200 MB toolchain for a build that cannot link would be wasted.
@@ -630,6 +633,7 @@ class InstallEngine:
         setup_sh = next((p for p in (os.path.join(app, "setup.sh"), os.path.join(app, "Setup.sh"))
                          if os.path.isfile(p)), None)
         if setup_sh is not None:
+            toolchain.ensure_setup_tools(self.recipe.setup_tools, log, cancel)
             tokens = shlex.split(self.recipe.prep.args or "")
             subs = {"{game}": game_dir, "{gameExe}": game_exe or "", "{port}": self.port_dir}
             args = []
