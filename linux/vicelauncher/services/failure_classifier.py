@@ -179,6 +179,19 @@ _CONTAINER = re.compile(r"pressure-vessel.*(error|failed)|bwrap: |_v2-entry-poin
 def classify(exit_code: int, output: str) -> FailureInfo:
     text = strip(output)
 
+    # Whiplash's own check: the Direct3D 12 device cannot run translated shaders (Shader Model 6.6
+    # with directly indexed descriptor heaps). It exits with code 3 and says so in one line.
+    if "cannot run the translated shaders" in text.lower():
+        return _env(
+            "this Direct3D 12 cannot run the translated shaders",
+            "The port needs Shader Model 6.6 with directly indexed descriptor heaps. Windows 10's own "
+            "Direct3D 12 does not provide it (Windows 11 does, or Windows 10 with the Agility SDK beside "
+            "the executable). Under Proton it depends on the vkd3d-proton build the Proton version "
+            "carries.",
+            "On Windows, use Windows 11 or keep the port's D3D12\\D3D12Core.dll beside its exe. On Linux, "
+            "try Proton Experimental or a newer Proton, and remember Whiplash asks for a high-end AMD card "
+            "and 64 GB of RAM; an integrated GPU is below it.")
+
     # The Rust allocator giving up: the process hit the system's commit limit, not a bug.
     if exit_code != 0 and "memory allocation of" in text.lower() and "bytes failed" in text.lower():
         m = re.search(r"memory allocation of (\d+) bytes failed", text)

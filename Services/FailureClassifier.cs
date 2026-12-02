@@ -40,6 +40,20 @@ public static class FailureClassifier
         var code = unchecked((uint)exitCode);
         var text = Strip(output);
 
+        // Whiplash's own check: this Direct3D 12 cannot run the translated shaders (SM 6.6 with
+        // directly indexed descriptor heaps); it exits with code 3 and prints one line.
+        if (text.Contains("cannot run the translated shaders", StringComparison.OrdinalIgnoreCase))
+        {
+            return Environment("this Direct3D 12 cannot run the translated shaders",
+                "The port needs Shader Model 6.6 with directly indexed descriptor heaps. Windows 10's " +
+                "own Direct3D 12 does not provide it (Windows 11 does, or Windows 10 with the Agility " +
+                "SDK beside the executable). Under Proton it depends on the vkd3d-proton build the " +
+                "Proton version carries.",
+                "On Windows, use Windows 11 or keep the port's D3D12\\D3D12Core.dll beside its exe. On " +
+                "Linux, try Proton Experimental or a newer Proton; Whiplash also asks for a high-end AMD " +
+                "card and 64 GB of RAM, and an integrated GPU is below it.");
+        }
+
         // "memory allocation of N bytes failed" is the Rust allocator giving up: the process hit the
         // system's commit limit, not a bug in a single allocation. These ports map tens of GB.
         if (code != 0 && text.Contains("memory allocation of", StringComparison.OrdinalIgnoreCase) &&
