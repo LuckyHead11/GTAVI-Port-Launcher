@@ -15,8 +15,7 @@ from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
 from ..services import hails, recipe_store
 from .widgets import box, chip, label
 
-# rank, then everything else stacked
-COLS = (26, -1)
+# rank, then everything else stacked (the two widths below)
 UNKNOWN, CHECKING, CURRENT, AVAILABLE = "Unknown", "Checking", "Current", "Available"
 
 
@@ -112,12 +111,12 @@ class PortRow:
         overlay.add_overlay(self.install_bar)
         self.row.set_child(overlay)
 
-        self.rank_label = sized(label("", "mono", "muted", "tiny"), COLS[0])
+        self.rank_label = sized(label("", "mono", "muted", "tiny"), 26)
         self.rank_label.set_valign(Gtk.Align.START)
         self.rank_label.set_margin_top(8)
         cells.append(self.rank_label)
 
-        stack = sized(box(True, 3), COLS[1])
+        stack = sized(box(True, 3), -1)
         stack.set_valign(Gtk.Align.CENTER)
         cells.append(stack)
 

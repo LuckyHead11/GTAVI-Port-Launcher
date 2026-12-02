@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from gi.repository import GLib, Gtk
 
+from .. import VERSION
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
@@ -60,7 +61,7 @@ def _clear(container: Gtk.Box) -> None:
 
 class MainWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application) -> None:
-        super().__init__(application=app, title="ViceLauncher")
+        super().__init__(application=app, title="ViceLauncher " + VERSION)
         style_window(self)
         fit_to_screen(self, 1240, 800)
         self.set_size_request(860, 500)
