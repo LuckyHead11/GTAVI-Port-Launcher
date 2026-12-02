@@ -54,6 +54,20 @@ public static class FailureClassifier
                 "card and 64 GB of RAM, and an integrated GPU is below it.");
         }
 
+        // GitHub took the repository down (DMCA): the clone cannot work, whoever runs it.
+        if (text.Contains("Repository unavailable due to DMCA", StringComparison.OrdinalIgnoreCase) ||
+            (text.Contains("DMCA", StringComparison.OrdinalIgnoreCase) &&
+             text.Contains("takedown", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Environment("GitHub took this port's repository down (DMCA)",
+                "GitHub answered the clone with a 403 and a takedown notice: the repository no longer " +
+                "exists for anyone. Nothing on this PC is at fault, and retrying the same address " +
+                "cannot work.",
+                "Update ViceLauncher: a newer build may carry a mirror for this port. Otherwise open " +
+                "Tools and use Change repository link to point it at a copy, or wait for the port to be " +
+                "updated.");
+        }
+
         // "memory allocation of N bytes failed" is the Rust allocator giving up: the process hit the
         // system's commit limit, not a bug in a single allocation. These ports map tens of GB.
         if (code != 0 && text.Contains("memory allocation of", StringComparison.OrdinalIgnoreCase) &&

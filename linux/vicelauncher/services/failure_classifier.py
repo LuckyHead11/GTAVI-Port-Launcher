@@ -192,6 +192,16 @@ def classify(exit_code: int, output: str) -> FailureInfo:
             "try Proton Experimental or a newer Proton, and remember Whiplash asks for a high-end AMD card "
             "and 64 GB of RAM; an integrated GPU is below it.")
 
+    # GitHub took the repository down (DMCA): git cannot clone it, whoever asks.
+    if "repository unavailable due to dmca" in text.lower() or "dmca" in text.lower() and "takedown" in text.lower():
+        return _env(
+            "GitHub took this port's repository down (DMCA)",
+            "GitHub answered the clone with a 403 and a takedown notice: the repository no longer "
+            "exists for anyone. Nothing on this PC is at fault, and retrying the same address cannot "
+            "work.",
+            "Update ViceLauncher: a newer build may carry a mirror for this port. Otherwise open Tools "
+            "and use Change repository link to point it at a copy, or wait for the port to be updated.")
+
     # The Rust allocator giving up: the process hit the system's commit limit, not a bug.
     if exit_code != 0 and "memory allocation of" in text.lower() and "bytes failed" in text.lower():
         m = re.search(r"memory allocation of (\d+) bytes failed", text)
