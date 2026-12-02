@@ -21,7 +21,7 @@ const SORTS = {
 };
 
 let lastBoard = null;
-const STATE = { sort: "playing", gpu: "all", q: "" };
+const STATE = { sort: "verdict", gpu: "all", q: "" };
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -677,8 +677,12 @@ async function portPage() {
   const readReviews = async () => {
     try {
       const reviews = await get("/api/reviews?port=" + encodeURIComponent(id));
-      drawDistribution(reviews.reviews || []);
-      drawReviewList(reviews.reviews || []);
+      // A review older than fifteen days no longer counts or shows: the page tracks how the build
+      // is doing now, and a newer, better review should not be outweighed by old ones.
+      const cutoff = Math.floor(Date.now() / 1000) - 15 * 86400;
+      const fresh = (reviews.reviews || []).filter((review) => review.at >= cutoff);
+      drawDistribution(fresh);
+      drawReviewList(fresh);
     } catch {
       say(document.getElementById("reviews"), "Reviews unavailable right now.");
       say(document.getElementById("dist"), "Unavailable right now.");

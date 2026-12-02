@@ -328,10 +328,12 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
                (SELECT count(*) FROM install i
                  WHERE i.playing_port = p.id AND i.last_seen >= :online) AS online,
                (SELECT count(*) FROM review r WHERE r.port = p.id) AS reviews,
+               (SELECT avg(r.verdict) FROM review r
+                 WHERE r.port = p.id AND r.created_at >= :cut) AS recent_verdict,
                (SELECT avg(r.verdict) FROM review r WHERE r.port = p.id) AS verdict
           FROM port p
         """,
-        {"playing": playing_since, "online": online_since},
+        {"playing": playing_since, "online": online_since, "cut": now - 15 * 86400},
     ).fetchall()
 
     issues: dict[str, dict[str, int]] = {}
@@ -425,7 +427,9 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "online": row["online"],
             "playing": row["playing"],
             "reviews": row["reviews"],
-            "verdict": round(row["verdict"], 1) if row["verdict"] is not None else None,
+            "verdict": round(row["recent_verdict"] if row["recent_verdict"] is not None
+                             else row["verdict"], 1)
+            if (row["recent_verdict"] is not None or row["verdict"] is not None) else None,
             "issues": issues.get(row["id"], {}),
             "shipped": row["id"] in SHIPPED_IDS,
             "score": score,
