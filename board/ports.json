@@ -188,5 +188,14 @@
     "repo": "DesignWithTommy/vice-tay",
     "score": null,
     "verified": false
+  },
+  {
+    "id": "mandy",
+    "name": "Mandy",
+    "gpu": "NVIDIA",
+    "repo": "ProjectLeonida/mandy",
+    "score": 72,
+    "verified": true,
+    "source": "buildwatch"
   }
 ]
