@@ -25,9 +25,31 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## What's new
 
-### 2.0.3 (unreleased)
+### 2.1.0 (unreleased)
 
 Prepared, not published.
+
+- **Native Linux builds are first-class.** VKtory and VIctory xmem are listed as native Linux ports
+  with a NATIVE LINUX badge and a Linux fit floor (92 and 96); they are visible on Windows too,
+  marked Linux only, and cannot be installed there.
+- **Linux packages and an uninstaller.** Every Linux release carries an AppImage, `.tar.gz`, `.zip`,
+  `.deb` and `.rpm`, and the tarball/zip ship `uninstall-linux.sh` (`--purge` removes settings and
+  ports).
+- **Build tools install themselves.** git is installed through one password prompt when a source
+  build needs it; the MinGW cross-linker is unpacked into the user's home (no root, nothing written
+  to a small SteamOS root partition); Rust still comes from rustup.
+- **NUKED ports.** Every build's repository is checked in the background (cached for a day). A gone
+  repository is marked with a ☣ NUKED chip: its download is refused, but a copy already installed
+  keeps launching. The card points at Tools, where the link can be changed, or at waiting for an
+  update.
+- **Repository links live in Tools.** A listed port can point at another copy (owner/name or a full
+  URL) from **Tools > REPOSITORY**, applied to the clone, the card and update checks.
+- **New ports.** Mandy (Leonida Continued) for Windows and Linux; Vice-Tay and VIctory-NVIDIA now
+  clone from their gtahub mirrors after the GitHub originals were taken down.
+- **Build Watch only, on a fresh install.** PortWatch and vi.hails.app start switched off and can be
+  turned on in the source row.
+- **Linux rail fix.** The `COLS` crash that emptied the Linux port list is gone; the window title
+  carries the version so a report names its build.
 
 - **NUKED ports.** Every build's repository is checked in the background (the answer is cached
   for a day). A repository that is gone is marked with a ☣ NUKED chip: its download is refused,
