@@ -41,6 +41,9 @@ public sealed class Effort
     /// <summary>No longer supported: still shown when it is installed, so the warning is visible.</summary>
     public bool Retired { get; set; }
 
+    /// <summary>"linux" when the build is native to Linux and cannot run on Windows.</summary>
+    public string Platform { get; set; } = "";
+
     /// <summary>How many reviews the Vice Board carries for this port.</summary>
     public int BoardReviews { get; set; }
 

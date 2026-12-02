@@ -325,6 +325,7 @@ class RunnerEntry(JsonModel):
     approach: str = "Custom runner"
     gpu: list = field(default_factory=list)
     notes: str = ""
+    platform: str = ""    # "linux" for a native Linux build: listed only there, and rated high
     # Measured numbers for a runner the tracker does not score (fps absolute, the rest 0-1).
     fps: float = 0.0
     render: float = 0.0
@@ -379,6 +380,7 @@ class Effort:
     id: str = ""
     name: str = ""
     repo: str = ""
+    platform: str = ""    # "linux" when the build is native to Linux
     approach: str = ""
     target: str = ""
     summary: str = ""

@@ -78,5 +78,44 @@
       "clone": "https://git.gtahub.st/github/TaynanGT--Vice-Tay.git",
       "homepage": "https://git.gtahub.st/github/TaynanGT--Vice-Tay"
     }
+  },
+  {
+    "id": "vktory",
+    "name": "VKtory",
+    "repo": "vktory6/VKtory",
+    "branch": "main",
+    "approach": "Native Linux / Vulkan",
+    "gpu": [
+      "AMD"
+    ],
+    "fps": 22,
+    "render": 0.8,
+    "story": 0.5,
+    "stability": 0.5,
+    "percent": 60,
+    "platform": "linux",
+    "notes": "A native Linux build: the title runs under Wine/Proton with a direct Vulkan backend on RADV, instead of a Direct3D 12 translation layer. Linux and AMD RDNA2 or newer only. The project is a work in progress for developers and says plainly that it is not ready to play yet: about 22-23 frames a second on its RX 9070 XT reference system, with streaming hitches and known visual bugs. It publishes no builds, so there is nothing to install automatically: clone it, run tools/build.sh, then tools/play.sh (needs cargo-xwin, glslc, cmake, ninja and Proton).",
+    "recipe": {
+      "id": "vktory",
+      "repo": "vktory6/VKtory",
+      "branch": "main",
+      "readme": "README.md",
+      "clone": "https://git.gtahub.st/github/vktory6--VKtory.git",
+      "homepage": "https://git.gtahub.st/github/vktory6--VKtory",
+      "source": {
+        "type": "manual",
+        "asset": "*",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "",
+        "args": "",
+        "workingDir": "app"
+      },
+      "flags": []
+    }
   }
 ]

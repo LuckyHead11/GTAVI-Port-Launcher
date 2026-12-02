@@ -187,6 +187,10 @@
                         <TextBlock Text="AMD" FontSize="8.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource AmdBrush}"/>
                       </Border>
+                      <Border x:Name="linuxChip" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
+                        <TextBlock Text="NATIVE LINUX" FontSize="8" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentBrush}"/>
+                      </Border>
                       <TextBlock Text="FIT" Style="{StaticResource Mono}" FontSize="9"
                                  Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                  Margin="8,0,4,0"/>
@@ -222,6 +226,9 @@
                   </DataTrigger>
                   <DataTrigger Binding="{Binding IsAmd}" Value="True">
                     <Setter TargetName="amd" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding IsNativeLinux}" Value="True">
+                    <Setter TargetName="linuxChip" Property="Visibility" Value="Visible"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding NeedsUpdate}" Value="True">
                     <Setter TargetName="upd" Property="Visibility" Value="Visible"/>

@@ -6,6 +6,7 @@ import collections
 import datetime as _dt
 import os
 import re
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -454,7 +455,11 @@ class MainWindow(Gtk.ApplicationWindow):
         for entry in runners.all_entries():
             if entry.id.lower() in known:
                 continue
+            # A native Linux build has no Windows binary: do not list it there.
+            if entry.platform == "linux" and sys.platform.startswith("win"):
+                continue
             ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
+                                  platform=entry.platform,
                                   repo=(entry.recipe.repo or entry.repo),
                                   approach=entry.approach, summary=entry.notes,
                                   gpu=list(entry.gpu or []),
@@ -490,6 +495,11 @@ class MainWindow(Gtk.ApplicationWindow):
         for e in ordered:
             if getattr(e, "from_hails", False):
                 e.fit = int(round(e.percent))
+
+        # A native Linux build is the best fit that platform can get: no Proton, no translation.
+        for e in ordered:
+            if e.platform == "linux":
+                e.fit = max(e.fit, 92)
 
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
         for i, e in enumerate(ordered):

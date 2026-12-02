@@ -21,6 +21,9 @@ public sealed class RunnerEntry
     public string[] Gpu { get; set; } = Array.Empty<string>();
     public string Notes { get; set; } = "";
 
+    /// <summary>"linux" when this runner is a native Linux build: listed only there, and rated high.</summary>
+    public string Platform { get; set; } = "";
+
     // Measured numbers for a runner the tracker does not score, so the row is not blank.
     // Fps is absolute; Render, Story and Stability are 0-1; Percent is the board's 0-100.
     public double Fps { get; set; }

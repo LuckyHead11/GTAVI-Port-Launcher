@@ -141,8 +141,10 @@ class PortRow:
         bottom = box(False, 6)
         self.nv_chip = chip("NVIDIA", "nvidia-text")
         self.amd_chip = chip("AMD", "amd-text")
+        self.linux_chip = chip("NATIVE LINUX", "accent-text")
         bottom.append(self.nv_chip)
         bottom.append(self.amd_chip)
+        bottom.append(self.linux_chip)
         bottom.append(label("FIT", "mono", "muted", "tiny"))
         self.fit_label = label("", "mono12")
         bottom.append(self.fit_label)
@@ -181,6 +183,7 @@ class PortRow:
 
         self.nv_chip.set_visible(self.is_nvidia)
         self.amd_chip.set_visible(self.is_amd)
+        self.linux_chip.set_visible(e.platform == "linux")
 
         if e.trend > 0:
             self.trend_label.set_text("▲")

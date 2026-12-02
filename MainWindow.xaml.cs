@@ -242,6 +242,10 @@ public partial class MainWindow : Window
             {
                 if (candidates.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase)))
                     continue;
+                // A native Linux build has no Windows binary: do not list it here.
+                if (string.Equals(runner.Platform, "linux", StringComparison.OrdinalIgnoreCase)
+                    && OperatingSystem.IsWindows())
+                    continue;
 
                 var runnerEffort = new Effort
                 {
@@ -251,6 +255,7 @@ public partial class MainWindow : Window
                     Approach = runner.Approach,
                     Gpu = runner.Gpu,
                     Summary = runner.Notes,
+                    Platform = runner.Platform,
                     // A runner carries its own measured numbers; without them the row reads as unrated.
                     Fps = runner.Fps,
                     Render = runner.Render,
@@ -304,6 +309,11 @@ public partial class MainWindow : Window
             // quality figure there is; the row marks it as an estimate in its tooltip.
             foreach (var effort in candidates.Where(e => e.FromHails))
                 effort.Fit = (int)Math.Round(effort.Percent);
+
+            // A native Linux build is the best fit that platform can get: no Proton, no translation.
+            foreach (var effort in candidates.Where(e =>
+                         string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)))
+                effort.Fit = Math.Max(effort.Fit, 92);
 
             var ordered = candidates
                 .OrderByDescending(e => e.Fit)
@@ -3824,6 +3834,10 @@ public sealed class PortRow : INotifyPropertyChanged
 
     public bool IsNvidia =>
         Effort.Gpu.Any(g => g.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The row carries a NATIVE LINUX badge instead of a GPU chip.</summary>
+    public bool IsNativeLinux =>
+        string.Equals(Effort.Platform, "linux", StringComparison.OrdinalIgnoreCase);
 
     public bool IsAmd =>
         Effort.Gpu.Any(g => g.Contains("AMD", StringComparison.OrdinalIgnoreCase)
