@@ -124,6 +124,9 @@ sees, without anyone having to install anything:
 - **MinGW installs itself on Linux** when a Windows-target build needs the cross-linker: one polkit
   prompt through `pkexec`, and a remembered failure so Retry does not ask again. Immutable images
   (Bazzite, SteamOS) still get the exact command and the reboot they need.
+- **git installs itself** the same way when a source build needs it and it is missing: one
+  polkit prompt, the distribution's own package, and a remembered failure so Retry does not
+  ask again.
 - **Rust installs itself** when a source build needs it, from rustup, SHA-256 checked.
 - Visual C++ runtime offer, Proton cross-run for Windows builds, and the port's own crash log quoted
   when something fails.
@@ -266,7 +269,9 @@ Windows ports through **Proton**, found in your Steam install.
 You need Python 3 with PyGObject and GTK 4.10 (`sudo dnf install python3-gobject gtk4`,
 `sudo apt install python3-gi gir1.2-gtk-4.0` or `sudo pacman -S python-gobject gtk4`), and Steam with
 any Proton. Source ports also need `git`, Rust and the MinGW cross-linker, because a port is a
-Windows program: it is cross-compiled and then run under Proton. Rust comes from **rustup** with the
+Windows program: it is cross-compiled and then run under Proton. The launcher installs git
+and the cross-linker itself when they are missing (one password prompt), and Rust when it is
+not there. Rust comes from **rustup** with the
 `x86_64-pc-windows-gnu` target; if it is missing, the launcher installs it from
 `static.rust-lang.org`, SHA-256 checked, into `~/.cargo`. **If MinGW is missing, the launcher offers
 to install it** through one graphical password prompt (`pkexec` and the distribution's own package
