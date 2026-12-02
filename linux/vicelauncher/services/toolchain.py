@@ -202,12 +202,45 @@ def missing_reason(needs_build: bool) -> Optional[str]:
     return None
 
 
-def ensure_git(log: Callable[[str], None]) -> str:
+_git_state = {"tried": False, "error": None}
+
+
+def ensure_git(log: Callable[[str], None],
+               cancel: Optional[CancelToken] = None) -> str:
+    """git, installing it once through the desktop's password prompt when it is missing."""
     git = find_git()
     if git and run_capture([git, "--version"]) is not None:
         return git
-    raise RuntimeError("git is not installed. Install it with: " + install_command("git")
-                       + ", then press Retry install.")
+
+    if _git_state["error"]:
+        raise RuntimeError(_git_state["error"])
+
+    if immutable_image():
+        _git_state["error"] = (
+            "git is missing, and this system is an immutable image: it has to be layered in and the "
+            f"machine restarted. {install_command('git')}. After the restart, press Retry install.")
+        raise RuntimeError(_git_state["error"])
+
+    argv = pkexec_argv(install_command("git"))
+    if argv is None or _git_state["tried"]:
+        _git_state["error"] = (
+            "git is missing and it cannot be installed from here. " + install_command("git")
+            + ", then press Retry install.")
+        raise RuntimeError(_git_state["error"])
+
+    _git_state["tried"] = True
+    log("git is missing. Installing it once, so the port can be cloned…")
+    code = run(argv, os.path.expanduser("~"), None, log, cancel)
+
+    git = find_git()
+    if git and run_capture([git, "--version"]) is not None:
+        log("git is installed.")
+        return git
+
+    _git_state["error"] = (
+        f"git could not be installed automatically (exit {code}). "
+        + install_command("git") + ", then press Retry install.")
+    raise RuntimeError(_git_state["error"])
 
 
 def ensure_rust(log: Callable[[str], None], cancel: Optional[CancelToken]) -> str:

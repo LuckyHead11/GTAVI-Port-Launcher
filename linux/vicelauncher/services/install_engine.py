@@ -392,7 +392,7 @@ class InstallEngine:
 
     def _install_git(self, progress, log, cancel) -> None:
         progress(InstallProgress("Building", None, "Checking git"))
-        git = toolchain.ensure_git(log)
+        git = toolchain.ensure_git(log, cancel)
 
         app = paths.app_dir(self.settings, self.effort.id)
         os.makedirs(app, exist_ok=True)

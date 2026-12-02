@@ -823,6 +823,53 @@ def run() -> int:
 
     guard("mingw install", mingw_install)
 
+    def git_install():
+        from . import toolchain as tc
+        saved = (tc.find_git, tc.run_capture, tc.pkexec_argv, tc.immutable_image,
+                 tc.install_command, tc.run, dict(tc._git_state))
+        try:
+            # present: no prompt, no install
+            tc.find_git = lambda: "/usr/bin/git"
+            tc.run_capture = lambda *a, **k: "git version 2.5"
+            check("git that is present is used as it is",
+                  tc.ensure_git(lambda _line: None) == "/usr/bin/git")
+
+            # missing and no polkit prompt available: one clear error, remembered
+            tc._git_state.update(tried=False, error=None)
+            tc.find_git = lambda: None
+            tc.immutable_image = lambda: False
+            tc.install_command = lambda tool: "sudo dnf install git"
+            tc.pkexec_argv = lambda command: None
+            first = ""
+            try:
+                tc.ensure_git(lambda _line: None)
+            except RuntimeError as ex:
+                first = str(ex)
+            second = ""
+            try:
+                tc.ensure_git(lambda _line: None)
+            except RuntimeError as ex:
+                second = str(ex)
+            check("a missing git names the install command once",
+                  "dnf install git" in first and first == second, first[:70])
+
+            # missing with pkexec: installed once, then used
+            asked = []
+            tc._git_state.update(tried=False, error=None)
+            tc.find_git = lambda: ("/usr/bin/git" if asked else None)
+            tc.run_capture = lambda *a, **k: "git version 2.5"
+            tc.pkexec_argv = lambda command: ["pkexec", "dnf", "install", "git"]
+            tc.run = lambda *a, **k: asked.append(a[0]) or 0
+            check("a missing git is installed once through pkexec",
+                  tc.ensure_git(lambda _line: None) == "/usr/bin/git"
+                  and asked == [["pkexec", "dnf", "install", "git"]], asked)
+        finally:
+            (tc.find_git, tc.run_capture, tc.pkexec_argv, tc.immutable_image,
+             tc.install_command, tc.run, state) = saved
+            tc._git_state.update(state)
+
+    guard("git install", git_install)
+
     def stale_build_cache():
         from .install_engine import is_stale_toolchain
         line = ("error[E0514]: found crate `lazy_static` compiled by an incompatible version of rustc")
