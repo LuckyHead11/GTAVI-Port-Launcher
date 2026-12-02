@@ -764,6 +764,12 @@ class MainWindow(Gtk.ApplicationWindow):
                                    f"canLaunch={self.state.can_launch}")
             if not self.recipe.repo.strip():
                 self.recipe.repo = self.effort.repo
+            override = self.settings.repo_overrides.get(self.effort.id)
+            if override:
+                self.recipe.repo = override
+                if not self.recipe.homepage:
+                    self.recipe.homepage = override
+                self.effort.repo = override
             self._refresh_state_paths(self.effort, self.recipe, self.state)
             self._load_flags()
             self.build_detail()
@@ -917,6 +923,8 @@ class MainWindow(Gtk.ApplicationWindow):
                                   lambda: open_uri(self, (self.recipe.homepage if self.recipe is not None
                                                      and self.recipe.homepage else
                                                      "https://github.com/" + (self.effort.repo or "")))), left=4))
+        row.append(margins(button("Change link", "ghost", self._change_repo_link,
+                                  "Use another copy of this project when the listed repository is gone"), left=4))
         # Only when sharing is on: a review is a public post, and it is one per port per day.
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
             row.append(margins(button("How did it run?", "ghost", self._open_review,
@@ -1393,6 +1401,44 @@ class MainWindow(Gtk.ApplicationWindow):
         state = self.state or port_store.load_state(self.settings, self.effort.id)
         ReviewDialog(self.get_application(), self.settings, self.effort.id, self.effort.name,
                      state.installed_ref, lambda _ok: self.build_detail()).present()
+
+    def _change_repo_link(self) -> None:
+        """Point a listed port at another repository when the shipped one is gone."""
+        if self.effort is None or self.row is None:
+            return
+        current = (self.settings.repo_overrides.get(self.effort.id)
+                   or (self.recipe.repo if self.recipe is not None else self.effort.repo) or "")
+        win = Gtk.Window(title="Repository link", transient_for=self, modal=True)
+        win.set_default_size(520, -1)
+        win.set_resizable(False)
+        root = box(True, 0)
+        root.append(label("Use another copy of this project when the listed repository is gone. An "
+                          "owner/name pair or a full URL both work; an empty box restores the shipped link.",
+                          "meta", wrap=True))
+        entry = Gtk.Entry()
+        entry.set_text(current)
+        root.append(margins(entry, top=10))
+        buttons = box(False, 8)
+        buttons.set_halign(Gtk.Align.END)
+        buttons.set_margin_top(14)
+
+        def apply(link: str) -> None:
+            link = (link or "").strip()
+            if link:
+                self.settings.repo_overrides[self.effort.id] = link
+            else:
+                self.settings.repo_overrides.pop(self.effort.id, None)
+            port_store.save_settings(self.settings)
+            debug_log.write("app", f"repository link for {self.effort.id}: {link or 'shipped'}")
+            win.close()
+            self._select(self.row)
+
+        buttons.append(button("Use the shipped link", "ghost", lambda: apply("")))
+        buttons.append(button("Cancel", "ghost", win.close))
+        buttons.append(button("Save", "secondary", lambda: apply(entry.get_text())))
+        root.append(buttons)
+        win.set_child(margins(root, 18, 18, 14, 18))
+        win.present()
 
     def _open_tools(self) -> None:
         if self.effort is None or self.recipe is None:

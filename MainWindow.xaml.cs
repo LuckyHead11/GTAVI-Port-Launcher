@@ -763,6 +763,18 @@ public partial class MainWindow : Window
                                   + " ready=" + _state.IsReady + " canLaunch=" + _state.CanLaunch);
             if (_recipe is not null && string.IsNullOrWhiteSpace(_recipe.Repo)) _recipe.Repo = _effort.Repo;
 
+            // A link the user chose replaces the shipped one, for the clone, the card and its page.
+            if (_settings.RepoOverrides.TryGetValue(_effort.Id, out var overrideLink)
+                && !string.IsNullOrWhiteSpace(overrideLink))
+            {
+                if (_recipe is not null)
+                {
+                    _recipe.Repo = overrideLink;
+                    if (string.IsNullOrWhiteSpace(_recipe.Homepage)) _recipe.Homepage = _recipe.WebUrl;
+                }
+                _effort.Repo = overrideLink;
+            }
+
             if (_recipe is not null)
             {
                 RefreshStatePaths(_effort, _recipe, _state);
@@ -1116,6 +1128,16 @@ public partial class MainWindow : Window
             ? "https://github.com/" + (_effort?.Repo ?? "")
             : _recipe!.Homepage);
         row.Children.Add(repo);
+
+        var link = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Change link",
+            Margin = new Thickness(4, 0, 0, 0),
+            ToolTip = "Use another copy of this project when the listed repository is gone"
+        };
+        link.Click += (_, _) => ChangeRepositoryLink();
+        row.Children.Add(link);
 
         // Only when sharing is on: a review is a public post, and it is one per port per day.
         if (_settings.ShareData == true && PortStore.PortExists(_settings, _effort!.Id))
@@ -3712,6 +3734,23 @@ public partial class MainWindow : Window
             "Open the repository and leave one?",
             "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.None, MessageBoxResult.No);
         if (answer == MessageBoxResult.Yes) OpenPath(StarAsk.Url);
+    }
+
+    private void ChangeRepositoryLink()
+    {
+        if (_effort is null) return;
+        var current = _settings.RepoOverrides.TryGetValue(_effort.Id, out var saved)
+            ? saved
+            : (_recipe?.Repo ?? _effort.Repo ?? "");
+        var window = new RepositoryWindow(_effort.Name, current) { Owner = this };
+        if (window.ShowDialog() != true) return;
+
+        var link = (window.Answer ?? "").Trim();
+        if (link.Length == 0) _settings.RepoOverrides.Remove(_effort.Id);
+        else _settings.RepoOverrides[_effort.Id] = link;
+        PortStore.SaveSettings(_settings);
+        DebugLog.Write("app", "repository link for " + _effort.Id + ": " + (link.Length == 0 ? "shipped" : link));
+        if (_row is not null) LoadPort(_row);
     }
 
     private void OpenPath(string path)

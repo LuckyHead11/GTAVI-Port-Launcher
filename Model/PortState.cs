@@ -59,6 +59,10 @@ public sealed class Settings
     /// <summary>The one-time "leave a star" question was asked, either way.</summary>
     public bool StarAsked { get; set; }
 
+    /// <summary>A repository link that replaces the shipped one, per port: an owner/name pair or a full
+    /// URL. Empty means the shipped link.</summary>
+    public Dictionary<string, string> RepoOverrides { get; set; } = new();
+
     /// <summary>Share anonymous counts and reviews with the public board. Null means nobody has asked yet.</summary>
     public bool? ShareData { get; set; }
 
