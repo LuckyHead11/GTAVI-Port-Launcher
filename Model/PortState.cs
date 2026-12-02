@@ -34,11 +34,11 @@ public sealed class Settings
     /// <summary>Build Watch is the primary source: its numbers win when a port appears twice.</summary>
     public bool SourceBuildWatch { get; set; } = true;
 
-    /// <summary>The PortWatch tracker. Kept, but no longer the first source.</summary>
-    public bool SourcePortWatch { get; set; } = true;
+    /// <summary>The PortWatch tracker. Off on a fresh install: Build Watch is the source to start with.</summary>
+    public bool SourcePortWatch { get; set; }
 
-    /// <summary>Also list the top ports of vi.hails.app's ladder, marked as untested. On by default.</summary>
-    public bool HailsSources { get; set; } = true;
+    /// <summary>Also list the top ports of vi.hails.app's ladder, marked as untested. Off on a fresh install.</summary>
+    public bool HailsSources { get; set; }
 
     /// <summary>The disk-space note shown before the first run was read.</summary>
     public bool SeenHardlinkNotice { get; set; }
