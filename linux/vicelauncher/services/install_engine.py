@@ -635,6 +635,11 @@ class InstallEngine:
         if setup_sh is not None:
             toolchain.ensure_setup_tools(self.recipe.setup_tools, log, cancel)
             toolchain.ensure_pkgconfig(self.recipe.setup_pkgconfig, log, cancel)
+            # Rustup's cargo honours the project's rust-toolchain.toml (and installs the pinned
+            # toolchain); a distribution cargo on PATH would ignore it.
+            cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
+            if os.path.isdir(cargo_bin):
+                env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", os.environ.get("PATH", ""))
             tokens = shlex.split(self.recipe.prep.args or "")
             subs = {"{game}": game_dir, "{gameExe}": game_exe or "", "{port}": self.port_dir}
             args = []
@@ -644,9 +649,24 @@ class InstallEngine:
                 args.append(paths.normalize_rel(t))
             progress(InstallProgress("Building", None, "Running setup.sh"))
             log("setup.sh " + " ".join(shlex.quote(a) for a in args))
-            code = run(["bash", setup_sh, *args], app, env, log, cancel)
+            seen = []
+
+            def capture(line: str) -> None:
+                seen.append(line)
+                log(line)
+
+            code = run(["bash", setup_sh, *args], app, env, capture, cancel)
             if code != 0:
-                raise RuntimeError(f"setup.sh exited with {code}. See the log.")
+                # The project keeps fetched sources (Mesa, Wine, ...) in deps/ and patches them.
+                # A setup that was interrupted, or a newer checkout of the project's patches,
+                # leaves changes the script refuses; fetching deps again is the clean answer.
+                if any("has changes the patch does not" in line for line in seen):
+                    log("The fetched sources in deps/ carry changes from an earlier attempt; "
+                        "fetching them again cleanly.")
+                    fs_util.delete_tree(os.path.join(app, "deps"))
+                    code = run(["bash", setup_sh, *args], app, env, log, cancel)
+                if code != 0:
+                    raise RuntimeError(f"setup.sh exited with {code}. See the log.")
             return
 
         if not os.path.isfile(os.path.join(app, "Cargo.toml")):

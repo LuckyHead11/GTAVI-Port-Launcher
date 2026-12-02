@@ -131,7 +131,8 @@
         "lld-link",
         "llvm-lib",
         "x86_64-w64-mingw32-g++",
-        "widl"
+        "widl",
+        "cargo-xwin"
       ],
       "setupPkgConfig": [
         "libdrm",

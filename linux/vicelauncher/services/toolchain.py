@@ -644,6 +644,20 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
     if not missing:
         return
 
+    # cargo-xwin is a cargo subcommand, not a distribution package.
+    if "cargo-xwin" in missing:
+        cargo = find_cargo()
+        if cargo is None:
+            raise RuntimeError("cargo-xwin is needed and cargo is not installed.")
+        log("Installing cargo-xwin (a cargo subcommand, a few minutes once)…")
+        code = run([cargo, "install", "cargo-xwin", "--locked"], os.path.expanduser("~"), None, log, cancel)
+        if which("cargo-xwin") is None:
+            raise RuntimeError(f"cargo-xwin could not be installed (exit {code}). "
+                               "Install it with: cargo install cargo-xwin --locked")
+        missing.remove("cargo-xwin")
+        if not missing:
+            return
+
     family = _family()
     packages = sorted({TOOL_PACKAGES.get(tool, {}).get(family, "") for tool in missing} - {""})
     if not packages:
