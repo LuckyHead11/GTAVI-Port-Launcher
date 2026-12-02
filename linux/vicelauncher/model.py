@@ -268,6 +268,7 @@ class Recipe(JsonModel):
     id: str = ""
     buildwatch: str = ""    # the name Build Watch uses, for a recipe with no repository of its own
     repo: str = ""
+    homepage: str = ""      # where the project lives when it is not on GitHub
     branch: str = "main"
     readme: str = "README.md"
     source: SourceSpec = field(default_factory=SourceSpec)

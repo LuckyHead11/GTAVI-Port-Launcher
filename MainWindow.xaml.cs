@@ -224,7 +224,7 @@ public partial class MainWindow : Window
                             Blockers = effort.Blockers
                         });
                     }
-                    if (variants.Count == 0) Consider(effort);
+
                 }
             }
 
@@ -1112,7 +1112,9 @@ public partial class MainWindow : Window
             Content = "Repository",
             Margin = new Thickness(4, 0, 0, 0)
         };
-        repo.Click += (_, _) => OpenPath("https://github.com/" + (_effort?.Repo ?? ""));
+        repo.Click += (_, _) => OpenPath(string.IsNullOrWhiteSpace(_recipe?.Homepage)
+            ? "https://github.com/" + (_effort?.Repo ?? "")
+            : _recipe!.Homepage);
         row.Children.Add(repo);
 
         // Only when sharing is on: a review is a public post, and it is one per port per day.

@@ -441,8 +441,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 gpu = (["AMD"] if suffix == "amd" else
                        (["NVIDIA"] if suffix == "nvidia" else list(effort.gpu)))
                 consider(replace(effort, id=variant, name=f"{effort.name} ({tag})", gpu=gpu))
-            if not variants:
-                consider(effort)
+
 
         if result is not None:
             for effort in result.top:
@@ -915,7 +914,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
         row.append(self.uninstall_button)
         row.append(margins(button("Repository", "ghost",
-                                  lambda: open_uri(self, "https://github.com/" + (self.effort.repo or ""))), left=4))
+                                  lambda: open_uri(self, (self.recipe.homepage if self.recipe is not None
+                                                     and self.recipe.homepage else
+                                                     "https://github.com/" + (self.effort.repo or "")))), left=4))
         # Only when sharing is on: a review is a public post, and it is one per port per day.
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
             row.append(margins(button("How did it run?", "ghost", self._open_review,

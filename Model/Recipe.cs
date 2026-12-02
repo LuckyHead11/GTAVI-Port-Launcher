@@ -85,6 +85,9 @@ public sealed class Recipe
     public string Id { get; set; } = "";
     public string Repo { get; set; } = "";
 
+    /// <summary>Where the project lives when it is not on GitHub (a mirror, for a taken-down repo).</summary>
+    public string Homepage { get; set; } = "";
+
     /// <summary>
     /// The name Build Watch uses for the build this recipe installs, when the recipe has no
     /// repository of its own (Whiplash, hosted here). One name can carry more than one recipe.

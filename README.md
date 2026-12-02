@@ -25,6 +25,16 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## What's new
 
+### 2.0.3
+
+- **VIctory-NVIDIA installs again.** Its GitHub repository was taken down. The recipe now installs
+  the release asset from the read-only mirror at
+  <https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA>, verifies its SHA-256, and the card's
+  Repository button opens that mirror instead of a dead GitHub link.
+- **Ports whose repository is just `github.com` are gone.** A build with no repository of its own is
+  listed only when the launcher hosts a recipe for it (Whiplash); a bare `github.com` entry no longer
+  produces an empty row.
+
 ### 2.0.2
 
 - **The Linux port list works again.** The rail's row widget still asked for a column width

@@ -4,8 +4,9 @@
   "branch": "main",
   "gpuEnv": "VICTORY_D3D12_ADAPTER",
   "source": {
-    "type": "release",
-    "asset": "victory.exe",
+    "type": "url",
+    "url": "https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA/releases/download/v2026.12.01.01-test/victory.exe",
+    "sha256": "8a3d250ac97aec235950368e0f4c26994a94333a5e7eb1a95de54756f1a41a51",
     "dest": "game"
   },
   "prep": {
@@ -48,5 +49,6 @@
     "exe": "game\\victory.exe",
     "args": "warm --used"
   },
-  "notes": "A single victory.exe that must sit beside game_scarlett_master.exe. Write paths stay in the workspace. The port keeps its own settings in %LOCALAPPDATA%\\victory\\victory-settings.txt, saved by its F1 menu and applied at every start; leave the options above empty so that file decides, because anything passed here wins over it on each launch."
+  "notes": "The project's GitHub repository was taken down; this copy is the read-only mirror at git.gtahub.st, and the launcher installs its release asset and checks the SHA-256.",
+  "homepage": "https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA"
 }
