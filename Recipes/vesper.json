@@ -12,9 +12,9 @@
     "type": "none"
   },
   "run": {
-    "exe": "game\\vesper.exe",
+    "exe": "game\\vesper\\vesper.exe",
     "args": "run \"{gameExe}\" --execute",
-    "workingDir": "game"
+    "workingDir": "game\\vesper"
   },
   "flags": [
     {
