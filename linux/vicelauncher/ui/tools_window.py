@@ -62,6 +62,7 @@ class ToolsWindow(Gtk.Window):
         self._build_launch(content)
         self._build_saves(content)
         self._build_shaders(content)
+        self._build_repository(content)
         self._build_files(content)
         self._build_output(content)
 
@@ -323,6 +324,52 @@ class ToolsWindow(Gtk.Window):
             self.prep.stop()
 
     # ------------------------------------------------------------------------------- files
+
+    def _build_repository(self, content: Gtk.Box) -> None:
+        content.append(margins(divider(), top=20, bottom=12))
+        content.append(label("REPOSITORY", "h2"))
+        content.append(margins(button("Change repository link", "secondary", self._change_link), top=8))
+        content.append(margins(label(
+            "Use another copy of this project when the listed repository is gone. An owner/name pair "
+            "or a full URL both work; the shipped link can be restored.", "meta", wrap=True), top=8))
+
+    def _change_link(self) -> None:
+        current = (self.settings.repo_overrides.get(self.effort.id) or self.recipe.repo or "")
+        win = Gtk.Window(title="Repository link", transient_for=self, modal=True)
+        win.set_default_size(520, -1)
+        win.set_resizable(False)
+        root = box(True, 0)
+        root.append(label("Use another copy of this project when the listed repository is gone. An "
+                          "owner/name pair or a full URL both work; an empty box restores the shipped link.",
+                          "meta", wrap=True))
+        entry = Gtk.Entry()
+        entry.set_text(current)
+        root.append(margins(entry, top=10))
+        buttons = box(False, 8)
+        buttons.set_halign(Gtk.Align.END)
+        buttons.set_margin_top(14)
+
+        def apply(link: str) -> None:
+            link = (link or "").strip()
+            if link:
+                self.settings.repo_overrides[self.effort.id] = link
+            else:
+                self.settings.repo_overrides.pop(self.effort.id, None)
+            port_store.save_settings(self.settings)
+            if link:
+                self.recipe.repo = link
+                if not self.recipe.homepage:
+                    self.recipe.homepage = link
+            self.status.set_text("Repository link changed; the next install clones it."
+                                 if link else "Using the shipped repository link.")
+            win.close()
+
+        buttons.append(button("Use the shipped link", "ghost", lambda: apply("")))
+        buttons.append(button("Cancel", "ghost", win.close))
+        buttons.append(button("Save", "secondary", lambda: apply(entry.get_text())))
+        root.append(buttons)
+        win.set_child(margins(root, 18, 18, 14, 18))
+        win.present()
 
     def _build_files(self, content: Gtk.Box) -> None:
         content.append(margins(divider(), top=16))

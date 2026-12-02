@@ -1116,9 +1116,9 @@ public partial class MainWindow : Window
         var installed = PortStore.PortExists(_settings, effort.Id);
         var text = installed
             ? "☣ NUKED — the repository is gone. Your install is untouched and still launches. " +
-              "You can change the repo location with Change link, or wait for an update."
+              "You can change the repository link in Tools, or wait for an update."
             : "☣ NUKED — the repository is gone, so this build cannot be downloaded. " +
-              "You can change the repo location with Change link, or wait for an update.";
+              "You can change the repository link in Tools, or wait for an update.";
         return new Border
         {
             BorderBrush = Brush("DangerBrush"),
@@ -1225,16 +1225,6 @@ public partial class MainWindow : Window
             ? "https://github.com/" + (_effort?.Repo ?? "")
             : _recipe!.Homepage);
         row.Children.Add(repo);
-
-        var link = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Change link",
-            Margin = new Thickness(4, 0, 0, 0),
-            ToolTip = "Use another copy of this project when the listed repository is gone"
-        };
-        link.Click += (_, _) => ChangeRepositoryLink();
-        row.Children.Add(link);
 
         // Only when sharing is on: a review is a public post, and it is one per port per day.
         if (_settings.ShareData == true && PortStore.PortExists(_settings, _effort!.Id))
@@ -3449,7 +3439,7 @@ public partial class MainWindow : Window
         {
             _primary.Content = "NUKED";
             _primary.IsEnabled = false;
-            _primary.ToolTip = "The repository is gone. Change the repo location, or wait for an update.";
+            _primary.ToolTip = "The repository is gone. Change the repository link in Tools, or wait for an update.";
             return;
         }
 
@@ -3466,7 +3456,7 @@ public partial class MainWindow : Window
         {
             _primary.Content = "NUKED";
             _primary.IsEnabled = false;
-            _primary.ToolTip = "The repository is gone. Change the repo location, or wait for an update.";
+            _primary.ToolTip = "The repository is gone. Change the repository link in Tools, or wait for an update.";
             return;
         }
 
@@ -3858,23 +3848,6 @@ public partial class MainWindow : Window
         if (answer == MessageBoxResult.Yes) OpenPath(StarAsk.Url);
     }
 
-    private void ChangeRepositoryLink()
-    {
-        if (_effort is null) return;
-        var current = _settings.RepoOverrides.TryGetValue(_effort.Id, out var saved)
-            ? saved
-            : (_recipe?.Repo ?? _effort.Repo ?? "");
-        var window = new RepositoryWindow(_effort.Name, current) { Owner = this };
-        if (window.ShowDialog() != true) return;
-
-        var link = (window.Answer ?? "").Trim();
-        if (link.Length == 0) _settings.RepoOverrides.Remove(_effort.Id);
-        else _settings.RepoOverrides[_effort.Id] = link;
-        PortStore.SaveSettings(_settings);
-        DebugLog.Write("app", "repository link for " + _effort.Id + ": " + (link.Length == 0 ? "shipped" : link));
-        if (_row is not null) LoadPort(_row);
-    }
-
     private void OpenPath(string path)
     {
         try
@@ -3954,7 +3927,7 @@ public sealed class PortRow : INotifyPropertyChanged
     /// <summary>The repository is gone: the row says NUKED, and an install on disk is kept.</summary>
     public bool Nuked => Effort.RepoGone;
 
-    public string NukedTip => "The repository is gone. Change the repo location, or wait for an update.";
+    public string NukedTip => "The repository is gone. Change the repository link in Tools, or wait for an update.";
 
     public void SetRepoGone()
     {

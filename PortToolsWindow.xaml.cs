@@ -262,6 +262,29 @@ public partial class PortToolsWindow : Window
         }
     }
 
+    private void ChangeRepo_Click(object sender, RoutedEventArgs e)
+    {
+        var current = _settings.RepoOverrides.TryGetValue(_effort.Id, out var saved)
+            ? saved
+            : _recipe.Repo;
+        var window = new RepositoryWindow(_effort.Name, current) { Owner = this };
+        if (window.ShowDialog() != true) return;
+
+        var link = (window.Answer ?? "").Trim();
+        if (link.Length == 0) _settings.RepoOverrides.Remove(_effort.Id);
+        else _settings.RepoOverrides[_effort.Id] = link;
+        PortStore.SaveSettings(_settings);
+
+        if (link.Length > 0)
+        {
+            _recipe.Repo = link;
+            if (string.IsNullOrWhiteSpace(_recipe.Homepage)) _recipe.Homepage = _recipe.WebUrl;
+        }
+        StatusText.Text = link.Length == 0
+            ? "Using the shipped repository link."
+            : "Repository link changed; the next install clones it.";
+    }
+
     private void OpenSaves_Click(object sender, RoutedEventArgs e)
     {
         try

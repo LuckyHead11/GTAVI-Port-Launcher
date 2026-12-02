@@ -188,7 +188,7 @@ class PortRow:
         self.linux_chip.set_visible(e.platform == "linux")
         self.nuked_chip.set_visible(bool(e.repo_gone))
         self.nuked_chip.set_tooltip_text(
-            "The repository is gone. Change the repo location, or wait for an update."
+            "The repository is gone. Change the repository link in Tools, or wait for an update."
             if e.repo_gone else None)
 
         if e.trend > 0:

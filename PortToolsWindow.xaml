@@ -128,6 +128,16 @@
 
         <Border Style="{StaticResource Divider}"/>
 
+        <TextBlock Text="REPOSITORY" Style="{StaticResource H2}"/>
+        <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource Secondary}" Content="Change repository link"
+                  Click="ChangeRepo_Click"/>
+        </StackPanel>
+        <TextBlock Style="{StaticResource Meta}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Text="Use another copy of this project when the listed repository is gone. An owner/name pair or a full URL both work; the shipped link can be restored."/>
+
+        <Border Style="{StaticResource Divider}"/>
+
         <TextBlock Text="FILES" Style="{StaticResource H2}"/>
         <StackPanel Orientation="Horizontal">
           <Button Style="{StaticResource Secondary}" Content="Check game files" Click="Check_Click"/>
