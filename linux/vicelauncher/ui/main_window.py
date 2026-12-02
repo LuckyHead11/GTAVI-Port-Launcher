@@ -429,6 +429,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         build_watch_ports = build_watch[0] if build_watch else []
         for effort in build_watch_ports:
+            # A runner already carries this build with its own recipe, platform and badge.
+            if runners.has(effort.id):
+                continue
             recipe_id = buildwatch.id_for_repo(effort.repo)
             if recipe_id:
                 effort.id = recipe_id
@@ -445,7 +448,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 tag = suffix.upper() if suffix in ("amd", "nvidia") else suffix
                 gpu = (["AMD"] if suffix == "amd" else
                        (["NVIDIA"] if suffix == "nvidia" else list(effort.gpu)))
-                consider(replace(effort, id=variant, name=f"{effort.name} ({tag})", gpu=gpu))
+                name = f"{effort.name} ({tag})" if len(variants) > 1 else effort.name
+                consider(replace(effort, id=variant, name=name, gpu=gpu))
 
 
         if result is not None:
@@ -1351,9 +1355,11 @@ class MainWindow(Gtk.ApplicationWindow):
     # ================================================================================== actions
 
     def _primary_clicked(self) -> None:
-        if (self.recipe is not None and (self.recipe.source.type or "") == "manual"
-                and not self.state.is_ready):
-            link = (self.recipe.homepage or self.recipe.web_url or "").strip()
+        if (self.effort is not None and not self.state.is_ready
+                and (self.recipe is None or (self.recipe.source.type or "") == "manual"
+                     or not recipe_store.has_recipe(self.effort.id))):
+            link = ((self.recipe.homepage or self.recipe.web_url) if self.recipe is not None else "") or \
+                   ("https://github.com/" + (self.effort.repo or ""))
             if link:
                 open_uri(self, link)
             return
@@ -2237,8 +2243,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.state.can_launch or self.state.is_ready:
             self.primary.set_label("Launch")
             return
-        if (self.recipe is not None and (self.recipe.source.type or "") == "manual"
-                and not port_store.port_exists(self.settings, self.effort.id)):
+        if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
+                and (self.recipe is None or (self.recipe.source.type or "") == "manual"
+                     or not recipe_store.has_recipe(self.effort.id))):
             self.primary.set_label("Open repository")
             self.primary.set_sensitive(True)
             self.primary.set_tooltip_text(

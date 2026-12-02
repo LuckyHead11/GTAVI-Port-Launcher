@@ -185,6 +185,10 @@ public partial class MainWindow : Window
                 buildWatch = await BuildWatchClient.LoadAsync(force);
                 foreach (var effort in buildWatch.Ports)
                 {
+                    // A runner already carries this build with its own recipe, platform and badge;
+                    // listing the Build Watch copy as well would lose all of that.
+                    if (RunnerCatalog.Has(effort.Id)) continue;
+
                     var recipeId = RecipeStore.IdForRepo(effort.Repo);
                     if (recipeId is not null)
                     {
@@ -205,7 +209,7 @@ public partial class MainWindow : Window
                         Consider(new Effort
                         {
                             Id = variant,
-                            Name = effort.Name + " (" + suffix + ")",
+                            Name = variants.Count > 1 ? effort.Name + " (" + suffix + ")" : effort.Name,
                             Repo = effort.Repo,
                             Summary = effort.Summary,
                             Approach = effort.Approach,
@@ -2120,10 +2124,15 @@ public partial class MainWindow : Window
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
         // A manual port has nothing to download: its button opens the project instead.
-        if (_recipe is not null && string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
-            && _state is { IsReady: false })
+        if (_effort is not null && _state is { IsReady: false }
+            && (_recipe is null
+                || string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
+                || !RecipeStore.HasRecipe(_effort.Id)))
         {
-            OpenPath(string.IsNullOrWhiteSpace(_recipe.Homepage) ? _recipe.WebUrl : _recipe.Homepage);
+            var page = _recipe is null || string.IsNullOrWhiteSpace(_recipe.Homepage)
+                ? "https://github.com/" + _effort.Repo
+                : _recipe.Homepage;
+            OpenPath(page);
             return;
         }
         await PrimaryInstallOrLaunch();
@@ -3450,8 +3459,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_recipe is not null && string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
-            && !PortStore.PortExists(_settings, _effort.Id))
+        if (_effort is not null && !PortStore.PortExists(_settings, _effort.Id)
+            && (_recipe is null
+                || string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
+                || !RecipeStore.HasRecipe(_effort.Id)))
         {
             _primary.Content = "Open repository";
             _primary.IsEnabled = true;
