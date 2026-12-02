@@ -29,6 +29,11 @@ read the same `Recipes/*.json`, settings and state files.
 
 Prepared, not published.
 
+- **NUKED ports.** Every build's repository is checked in the background (the answer is cached
+  for a day). A repository that is gone is marked with a ☣ NUKED chip: its download is refused,
+  but a copy already installed keeps launching. The card says the link can be changed with
+  Change link, or the port can be waited out until it is updated.
+
 - **VIctory-NVIDIA installs again.** Its GitHub repository was taken down. The recipe now installs
   the release asset from the read-only mirror at
   <https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA>, verifies its SHA-256, and the card's

@@ -191,6 +191,11 @@
                         <TextBlock Text="NATIVE LINUX" FontSize="8" FontWeight="Bold"
                                    Foreground="{DynamicResource AccentBrush}"/>
                       </Border>
+                      <Border x:Name="nuked" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0"
+                              ToolTip="{Binding NukedTip}">
+                        <TextBlock Text="☣ NUKED" FontSize="8" FontWeight="Bold"
+                                   Foreground="{DynamicResource DangerBrush}"/>
+                      </Border>
                       <TextBlock Text="FIT" Style="{StaticResource Mono}" FontSize="9"
                                  Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                  Margin="8,0,4,0"/>
@@ -229,6 +234,12 @@
                   </DataTrigger>
                   <DataTrigger Binding="{Binding IsNativeLinux}" Value="True">
                     <Setter TargetName="linuxChip" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Nuked}" Value="True">
+                    <Setter TargetName="nuked" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Nuked}" Value="True">
+                    <Setter TargetName="nuked" Property="Visibility" Value="Visible"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding NeedsUpdate}" Value="True">
                     <Setter TargetName="upd" Property="Visibility" Value="Visible"/>

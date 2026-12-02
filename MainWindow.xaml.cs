@@ -356,6 +356,36 @@ public partial class MainWindow : Window
             ApplySort();
             LoadPortSizes();
 
+            // A port whose repository disappeared is marked, not removed. Runs in the background,
+            // and a result is cached for a day. A mirror, a hosted file or a manual build is not
+            // judged by a dead GitHub link.
+            var checkable = new List<Effort>();
+            foreach (var effort in ordered)
+            {
+                try
+                {
+                    var recipe = RecipeStore.Load(effort.Id);
+                    if (!string.IsNullOrWhiteSpace(recipe.Homepage)
+                        || !string.IsNullOrWhiteSpace(recipe.Clone)
+                        || string.Equals(recipe.Source.Type, "url", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    checkable.Add(effort);
+                }
+                catch
+                {
+                    // a recipe that cannot be read has no repository to judge
+                }
+            }
+
+            _ = RepoCheck.CheckAsync(checkable, effort =>
+            {
+                var checkedRow = _rows.FirstOrDefault(r =>
+                    string.Equals(r.Effort.Id, effort.Id, StringComparison.OrdinalIgnoreCase));
+                checkedRow?.SetRepoGone();
+                if (string.Equals(_effort?.Id, effort.Id, StringComparison.Ordinal))
+                    BuildDetail();
+            });
+
             PortCountText.Text = ordered.Count + " ports";
 
             var now = result?.FetchedAt ?? buildWatch?.Updated ?? DateTime.UtcNow;
@@ -887,6 +917,8 @@ public partial class MainWindow : Window
         var e = _effort;
 
         DetailPanel.Children.Add(BuildHeader(e));
+        if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
+        if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
 
         if (e.FromHails)
             DetailPanel.Children.Add(BuildHailsNotice());
@@ -1056,6 +1088,31 @@ public partial class MainWindow : Window
         _settings.HailsSources = SourceHails.IsChecked == true;
         PortStore.SaveSettings(_settings);
         _ = LoadPortsAsync(true, notify: false);
+    }
+
+    private UIElement BuildNukedNotice(Effort effort)
+    {
+        var installed = PortStore.PortExists(_settings, effort.Id);
+        var text = installed
+            ? "☣ NUKED — the repository is gone. Your install is untouched and still launches. " +
+              "You can change the repo location with Change link, or wait for an update."
+            : "☣ NUKED — the repository is gone, so this build cannot be downloaded. " +
+              "You can change the repo location with Change link, or wait for an update.";
+        return new Border
+        {
+            BorderBrush = Brush("DangerBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 8, 10, 8),
+            Margin = new Thickness(0, 0, 0, 12),
+            Child = new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Brush("DangerBrush"),
+                FontSize = 12
+            }
+        };
     }
 
     private UIElement BuildActions()
@@ -3367,6 +3424,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_effort is not null && _effort.RepoGone && !PortStore.PortExists(_settings, _effort.Id))
+        {
+            _primary.Content = "NUKED";
+            _primary.IsEnabled = false;
+            _primary.ToolTip = "The repository is gone. Change the repo location, or wait for an update.";
+            return;
+        }
+
+        if (_effort is not null && _effort.RepoGone && !PortStore.PortExists(_settings, _effort.Id))
+        {
+            _primary.Content = "NUKED";
+            _primary.IsEnabled = false;
+            _primary.ToolTip = "The repository is gone. Change the repo location, or wait for an update.";
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(_settings.GameFolder))
         {
             _primary.Content = "Install";
@@ -3847,6 +3920,18 @@ public sealed class PortRow : INotifyPropertyChanged
     /// <summary>The row carries a NATIVE LINUX badge instead of a GPU chip.</summary>
     public bool IsNativeLinux =>
         string.Equals(Effort.Platform, "linux", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The repository is gone: the row says NUKED, and an install on disk is kept.</summary>
+    public bool Nuked => Effort.RepoGone;
+
+    public string NukedTip => "The repository is gone. Change the repo location, or wait for an update.";
+
+    public void SetRepoGone()
+    {
+        OnPropertyChanged(nameof(Nuked));
+        OnPropertyChanged(nameof(NukedTip));
+    }
+
 
     public bool IsAmd =>
         Effort.Gpu.Any(g => g.Contains("AMD", StringComparison.OrdinalIgnoreCase)

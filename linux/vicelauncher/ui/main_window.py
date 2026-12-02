@@ -19,7 +19,8 @@ from .. import VERSION
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
-                        failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails, hardlinker, history,
+                        repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
+                        hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
                         saves, score, shaders, star, system_info, tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
@@ -508,6 +509,19 @@ class MainWindow(Gtk.ApplicationWindow):
             if chosen:
                 e.repo = chosen
 
+        # Is each repository still there? Only for builds that clone GitHub: a port with a mirror
+        # (homepage or clone), a hosted file or a manual build is not judged by its dead link.
+        checkable = []
+        for e in ordered:
+            try:
+                r = recipe_store.load(e.id)
+            except Exception:  # noqa: BLE001
+                continue
+            if r.homepage or r.clone or (r.source.type or "") in ("url",):
+                continue
+            checkable.append(e)
+        background(lambda: repo_check.check_all(checkable), self._apply_repo_checks)
+
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
         for i, e in enumerate(ordered):
             e.rank = i + 1
@@ -568,6 +582,17 @@ class MainWindow(Gtk.ApplicationWindow):
                 finish()
             self._check_app_update(after_app)
         self.check_port_updates(after_ports)
+
+    def _apply_repo_checks(self, gone_ids) -> None:
+        if not gone_ids:
+            return
+        gone = set(gone_ids)
+        for row in self.rows:
+            if row.effort.id in gone:
+                row.effort.repo_gone = True
+                row.refresh()
+        if self.effort is not None and self.effort.id in gone:
+            self.build_detail()
 
     def _load_board_numbers(self) -> None:
         """How many reviews each port has, and whether it moved since yesterday."""
@@ -838,6 +863,8 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         e = self.effort
         self.detail.append(self._build_header(e))
+        if e.repo_gone:
+            self.detail.append(self._build_nuked_notice(e))
 
         # Who is in this port right now, from the public board. Read in the background so the
         # card never waits on the network.
@@ -897,6 +924,15 @@ class MainWindow(Gtk.ApplicationWindow):
         col.append(label("Expect issues and wait for an update.", "meta"))
         card.append(col)
         return card
+
+    def _build_nuked_notice(self, effort) -> Gtk.Widget:
+        installed = port_store.port_exists(self.settings, effort.id)
+        text = ("☣ NUKED — the repository is gone. Your install is untouched and still launches. "
+                "You can change the repo location with Change link, or wait for an update."
+                if installed else
+                "☣ NUKED — the repository is gone, so this build cannot be downloaded. "
+                "You can change the repo location with Change link, or wait for an update.")
+        return margins(label(text, "danger-text", wrap=True), bottom=10)
 
     def _build_hails_notice(self) -> Gtk.Widget:
         card = box(False, 12, "warn-card")
@@ -2225,6 +2261,13 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self.state.can_launch or self.state.is_ready:
             self.primary.set_label("Launch")
+            return
+        if (self.effort is not None and self.effort.repo_gone
+                and not port_store.port_exists(self.settings, self.effort.id)):
+            self.primary.set_label("NUKED")
+            self.primary.set_sensitive(False)
+            self.primary.set_tooltip_text(
+                "The repository is gone. Change the repo location, or wait for an update.")
             return
         if not self.settings.game_folder:
             self.primary.set_label("Install")

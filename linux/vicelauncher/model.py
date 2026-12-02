@@ -384,6 +384,7 @@ class Effort:
     repo: str = ""
     platform: str = ""    # "linux" when the build is native to Linux
     linux_fit: int = 0    # the fit floor on Linux for a native build
+    repo_gone: bool = False   # the repository is gone: NUKED, no download, an install is kept
     approach: str = ""
     target: str = ""
     summary: str = ""

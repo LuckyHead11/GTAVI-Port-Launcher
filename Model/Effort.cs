@@ -47,6 +47,9 @@ public sealed class Effort
     /// <summary>The fit floor on Linux for a native build; 0 uses the platform default.</summary>
     public int LinuxFit { get; set; }
 
+    /// <summary>The repository is gone (404, DMCA'd or blocked): the build is NUKED.</summary>
+    public bool RepoGone { get; set; }
+
     /// <summary>How many reviews the Vice Board carries for this port.</summary>
     public int BoardReviews { get; set; }
 
