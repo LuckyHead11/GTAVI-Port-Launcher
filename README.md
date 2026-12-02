@@ -25,7 +25,9 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## What's new
 
-### 2.0.3
+### 2.0.3 (unreleased)
+
+Prepared, not published.
 
 - **VIctory-NVIDIA installs again.** Its GitHub repository was taken down. The recipe now installs
   the release asset from the read-only mirror at
