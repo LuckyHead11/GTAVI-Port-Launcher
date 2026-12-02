@@ -60,7 +60,17 @@ function drawPlot(host, series, colour, options) {
     const v = series[i];
     if (v !== null && v !== undefined) values.push(v);
   }
-  const peak = Math.max(1, ...values);
+  const overlay = opts.overlay || null;
+  const overlayValues = [];
+  if (overlay) {
+    for (let i = 0; i < data.at.length; i++) {
+      const t = data.at[i];
+      if (t < from || t > to) continue;
+      const v = overlay.values[i];
+      if (v !== null && v !== undefined) overlayValues.push(v);
+    }
+  }
+  const peak = Math.max(1, ...values, ...overlayValues);
   const top = Math.max(1, Math.ceil(peak));
 
   const x = (t) => pad.left + ((t - from) / span) * innerW;
@@ -116,6 +126,23 @@ function drawPlot(host, series, colour, options) {
     lastX = px;
   }
 
+  // the second series shares the same axes: players inside a port, not just launchers open
+  let overlayPath = "";
+  if (overlay) {
+    let startedOverlay = false;
+    for (let i = 0; i < data.at.length; i++) {
+      const t = data.at[i];
+      if (t < from || t > to) continue;
+      const v = overlay.values[i];
+      if (v === null || v === undefined) {
+        startedOverlay = false;
+        continue;
+      }
+      overlayPath += (startedOverlay ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1) + " ";
+      startedOverlay = true;
+    }
+  }
+
   if (d) {
     if (opts.fill && firstX !== null) {
       area.setAttribute("d", d + "L" + lastX.toFixed(1) + " " + y(0) + " L" + firstX.toFixed(1) + " " + y(0) + " Z");
@@ -131,6 +158,16 @@ function drawPlot(host, series, colour, options) {
     line.setAttribute("stroke-linejoin", "round");
     line.setAttribute("stroke-linecap", "round");
     svg.append(line);
+    if (overlayPath) {
+      const second = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      second.setAttribute("d", overlayPath.trim());
+      second.setAttribute("fill", "none");
+      second.setAttribute("stroke", overlay.colour);
+      second.setAttribute("stroke-width", "2");
+      second.setAttribute("stroke-linejoin", "round");
+      second.setAttribute("stroke-linecap", "round");
+      svg.append(second);
+    }
   } else {
     const none = document.createElementNS("http://www.w3.org/2000/svg", "text");
     none.setAttribute("x", String(width / 2));
@@ -179,12 +216,16 @@ function drawPlot(host, series, colour, options) {
     if (best === null) return;
     const i = data.at.indexOf(best);
     const v = series[i];
+    const second = overlay ? overlay.values[i] : null;
     const bx = x(best);
     cross.setAttribute("x1", String(bx));
     cross.setAttribute("x2", String(bx));
     cross.style.opacity = "1";
     readout.hidden = false;
-    readout.textContent = clock(best, true) + " · " + (v === null || v === undefined ? "no data" : v);
+    const first = v === null || v === undefined ? "no data" : v;
+    const other = second === null || second === undefined ? "no data" : second;
+    readout.textContent = clock(best, true) + " · " + first + " open" +
+      (overlay ? ", " + other + " in a port" : "");
     const left = Math.min(Math.max(8, bx - 46), width - 110);
     readout.style.left = left + "px";
   };
@@ -255,7 +296,8 @@ function render() {
 
   const onlineHost = document.getElementById("plot-online");
   const online = drawPlot(onlineHost, data.online, COLOURS[0], {
-    height: 170, fill: true, label: "launchers open over time",
+    height: 170, fill: true, label: "launchers open, and players in a port, over time",
+    overlay: { values: data.playing, colour: "#F7A8C4" },
   });
   attachPan(online);
 
@@ -270,6 +312,16 @@ function render() {
   document.getElementById("online-summary").textContent = values.length
     ? `peak ${peak} · mean ${mean} over ${seen} points`
     : "no points in this window yet";
+
+  const played = [];
+  for (let i = 0; i < data.at.length; i++) {
+    const t = data.at[i];
+    if (t >= STATE.from && t <= STATE.to && data.playing[i] !== null) played.push(data.playing[i]);
+  }
+  const openPeak = document.getElementById("peak-open");
+  const playPeak = document.getElementById("peak-play");
+  if (openPeak) openPeak.textContent = peak ? String(peak) : "—";
+  if (playPeak) playPeak.textContent = played.length ? String(Math.max(...played)) : "—";
 
   const host = document.getElementById("plots");
   host.replaceChildren();
