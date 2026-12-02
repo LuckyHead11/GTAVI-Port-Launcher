@@ -456,9 +456,6 @@ class MainWindow(Gtk.ApplicationWindow):
         for entry in runners.all_entries():
             if entry.id.lower() in known:
                 continue
-            # A native Linux build has no Windows binary: do not list it there.
-            if entry.platform == "linux" and sys.platform.startswith("win"):
-                continue
             ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
                                   platform=entry.platform, linux_fit=entry.linux_fit,
                                   verified=entry.verified,
@@ -499,9 +496,11 @@ class MainWindow(Gtk.ApplicationWindow):
                 e.fit = int(round(e.percent))
 
         # A native Linux build is the best fit that platform can get: no Proton, no translation.
-        for e in ordered:
-            if e.platform == "linux":
-                e.fit = max(e.fit, e.linux_fit or 92)
+        # On Windows it is listed so it can be seen, but it has nothing to run.
+        if not sys.platform.startswith("win"):
+            for e in ordered:
+                if e.platform == "linux":
+                    e.fit = max(e.fit, e.linux_fit or 92)
 
         # A link the user chose applies to every row, not only the one on screen.
         for e in ordered:
@@ -865,6 +864,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.detail.append(self._build_header(e))
         if e.repo_gone:
             self.detail.append(self._build_nuked_notice(e))
+        if e.platform == "linux" and sys.platform.startswith("win"):
+            self.detail.append(margins(label(
+                "NATIVE LINUX — this build runs on Linux only. It is listed here so you can see it, "
+                "but it cannot be installed or launched from Windows.", "meta", wrap=True), bottom=10))
 
         # Who is in this port right now, from the public board. Read in the background so the
         # card never waits on the network.
@@ -2268,6 +2271,13 @@ class MainWindow(Gtk.ApplicationWindow):
             self.primary.set_sensitive(False)
             self.primary.set_tooltip_text(
                 "The repository is gone. Change the repo location, or wait for an update.")
+            return
+        if (self.effort is not None and self.effort.platform == "linux"
+                and sys.platform.startswith("win")
+                and not port_store.port_exists(self.settings, self.effort.id)):
+            self.primary.set_label("Linux only")
+            self.primary.set_sensitive(False)
+            self.primary.set_tooltip_text("This is a native Linux build; install it on a Linux machine.")
             return
         if not self.settings.game_folder:
             self.primary.set_label("Install")

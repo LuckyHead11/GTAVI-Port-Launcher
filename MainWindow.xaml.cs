@@ -242,10 +242,6 @@ public partial class MainWindow : Window
             {
                 if (candidates.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase)))
                     continue;
-                // A native Linux build has no Windows binary: do not list it here.
-                if (string.Equals(runner.Platform, "linux", StringComparison.OrdinalIgnoreCase)
-                    && OperatingSystem.IsWindows())
-                    continue;
 
                 var runnerEffort = new Effort
                 {
@@ -313,9 +309,13 @@ public partial class MainWindow : Window
                 effort.Fit = (int)Math.Round(effort.Percent);
 
             // A native Linux build is the best fit that platform can get: no Proton, no translation.
-            foreach (var effort in candidates.Where(e =>
-                         string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)))
-                effort.Fit = Math.Max(effort.Fit, effort.LinuxFit > 0 ? effort.LinuxFit : 92);
+            // On Windows it is listed so it can be seen, but it has nothing to run.
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (var effort in candidates.Where(e =>
+                             string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)))
+                    effort.Fit = Math.Max(effort.Fit, effort.LinuxFit > 0 ? effort.LinuxFit : 92);
+            }
 
             // A link the user chose applies to every row, not only the one on screen: update
             // checks and the card read the same value.
@@ -918,6 +918,8 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(BuildHeader(e));
         if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
+        if (string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
+            DetailPanel.Children.Add(BuildLinuxOnlyNotice());
         if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
 
         if (e.FromHails)
@@ -1088,6 +1090,25 @@ public partial class MainWindow : Window
         _settings.HailsSources = SourceHails.IsChecked == true;
         PortStore.SaveSettings(_settings);
         _ = LoadPortsAsync(true, notify: false);
+    }
+
+    private UIElement BuildLinuxOnlyNotice()
+    {
+        return new Border
+        {
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 8, 10, 8),
+            Margin = new Thickness(0, 0, 0, 12),
+            Child = new TextBlock
+            {
+                Text = "NATIVE LINUX — this build runs on Linux only. It is listed here so you can see " +
+                       "it, but it cannot be installed or launched from Windows.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12
+            }
+        };
     }
 
     private UIElement BuildNukedNotice(Effort effort)
@@ -3429,6 +3450,15 @@ public partial class MainWindow : Window
             _primary.Content = "NUKED";
             _primary.IsEnabled = false;
             _primary.ToolTip = "The repository is gone. Change the repo location, or wait for an update.";
+            return;
+        }
+
+        if (_effort is not null && string.Equals(_effort.Platform, "linux", StringComparison.OrdinalIgnoreCase)
+            && OperatingSystem.IsWindows() && !PortStore.PortExists(_settings, _effort.Id))
+        {
+            _primary.Content = "Linux only";
+            _primary.IsEnabled = false;
+            _primary.ToolTip = "This is a native Linux build; install it on a Linux machine.";
             return;
         }
 
