@@ -333,7 +333,8 @@ function drawRecent(reviews) {
       el("span", "", VERDICT_WORDS[review.verdict - 1] || ""),
       el("span", "when", when(review.at)));
     const rig = el("div", "rig");
-    rig.textContent = [review.cpu, review.ram_gb ? review.ram_gb + " GB" : "", review.gpu].filter(Boolean).join(" · ");
+    const system = review.os === "linux" ? "Linux" : review.os === "windows" ? "Windows" : "";
+    rig.textContent = [system, review.cpu, review.ram_gb ? review.ram_gb + " GB" : "", review.gpu].filter(Boolean).join(" · ");
     row.append(top, rig);
 
     const facts = el("div", "facts");
@@ -582,7 +583,8 @@ function drawReviewList(reviews) {
       el("span", "", VERDICT_WORDS[review.verdict - 1] || ""),
       el("span", "when", when(review.at)));
     const rig = el("div", "rig");
-    rig.textContent = [review.cpu, review.ram_gb ? review.ram_gb + " GB" : "", review.gpu].filter(Boolean).join(" · ");
+    const system = review.os === "linux" ? "Linux" : review.os === "windows" ? "Windows" : "";
+    rig.textContent = [system, review.cpu, review.ram_gb ? review.ram_gb + " GB" : "", review.gpu].filter(Boolean).join(" · ");
     card.append(top, rig);
 
     const facts = el("div", "facts");
