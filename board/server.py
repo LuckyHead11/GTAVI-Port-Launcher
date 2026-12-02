@@ -357,6 +357,40 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "SELECT port, distro, count(*) AS n FROM port_distro GROUP BY port, distro"
             " ORDER BY n DESC"):
         distros.setdefault(row["port"], []).append({"name": row["distro"], "count": row["n"]})
+
+    # Per port: the machines that reviewed it, who is in it now, and its own two-week history.
+    def top_by_port(column: str) -> dict[str, list[dict]]:
+        found: dict[str, list[dict]] = {}
+        for row in conn.execute(
+                f"SELECT port, {column} AS value, count(*) AS n FROM review"
+                f" WHERE {column} <> '' GROUP BY port, {column} ORDER BY n DESC, {column}"):
+            found.setdefault(row["port"], []).append({"name": row["value"], "count": row["n"]})
+        return {key: rows[:3] for key, rows in found.items()}
+
+    hardware_gpu = top_by_port("gpu")
+    hardware_cpu = top_by_port("cpu")
+    hardware_ram = top_by_port("ram_gb")
+
+    players: dict[str, dict[str, int]] = {}
+    for row in conn.execute(
+            "SELECT playing_port AS port, os, count(*) AS n FROM install"
+            " WHERE playing_port IS NOT NULL AND last_seen >= ? GROUP BY playing_port, os",
+            (playing_since,)):
+        players.setdefault(row["port"], {})[row["os"]] = row["n"]
+
+    day_counts: dict[str, dict[str, int]] = {}
+    for row in conn.execute(
+            "SELECT port, day, count(*) AS n FROM review GROUP BY port, day"):
+        day_counts.setdefault(row["port"], {})[row["day"]] = row["n"]
+    today = now // 86400
+    port_days: dict[str, list[dict]] = {}
+    for port_id, counts in day_counts.items():
+        port_days[port_id] = [
+            {"day": time.strftime("%Y-%m-%d", time.gmtime((today - offset) * 86400)),
+             "count": counts.get(time.strftime("%Y-%m-%d", time.gmtime((today - offset) * 86400)), 0)}
+            for offset in range(13, -1, -1)
+        ]
+
     scores = buildwatch_scores()
 
     def entry(port_id: str, name: str, gpu: str) -> dict:
@@ -377,7 +411,13 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
                     "reviews": 0, "verdict": None, "issues": {}, "shipped": True,
                     "score": score, "verified": verified, "last_review": None,
                     "avg_fps": None, "stages": stages.get(port_id, {}), "downloads": downloads,
-                    "source": shipped.get("source") or "", "distros": distros.get(port_id, [])}
+                    "source": shipped.get("source") or "", "distros": distros.get(port_id, []),
+                    "hardware": {"gpu": hardware_gpu.get(port_id, []),
+                                 "cpu": hardware_cpu.get(port_id, []),
+                                 "ram": hardware_ram.get(port_id, [])},
+                    "players": {"windows": players.get(port_id, {}).get("windows", 0),
+                                "linux": players.get(port_id, {}).get("linux", 0)},
+                    "days": port_days.get(port_id, [])}
         return {
             "id": row["id"],
             "name": row["name"],
@@ -396,6 +436,12 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "downloads": downloads,
             "source": shipped.get("source") or "",
             "distros": distros.get(row["id"], []),
+            "hardware": {"gpu": hardware_gpu.get(row["id"], []),
+                         "cpu": hardware_cpu.get(row["id"], []),
+                         "ram": hardware_ram.get(row["id"], [])},
+            "players": {"windows": players.get(row["id"], {}).get("windows", 0),
+                        "linux": players.get(row["id"], {}).get("linux", 0)},
+            "days": port_days.get(row["id"], []),
         }
 
     # Only the ports the launcher ships, in the order it ships them. A runner somebody made up
@@ -473,6 +519,7 @@ def reviews_summary(conn: sqlite3.Connection, now: int) -> dict:
         "days": days,
         "cpu": top("cpu"),
         "gpu": top("gpu"),
+        "ram": top("ram_gb"),
     }
 
 

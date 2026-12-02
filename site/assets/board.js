@@ -171,9 +171,13 @@ function drawSide(data) {
     ? ` mean ${(scored / totalReviews).toFixed(1)} of 5`
     : "";
 
-  const host = document.getElementById("chart");
+  renderDays("chart", "chart-caption", reviews.days || []);
+}
+
+function renderDays(hostId, captionId, days) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
   host.replaceChildren();
-  const days = reviews.days || [];
   if (!days.length) return;
   const most = Math.max(1, ...days.map((d) => d.count));
   days.forEach((day, index) => {
@@ -187,7 +191,7 @@ function drawSide(data) {
     host.append(col);
   });
 
-  const caption = document.getElementById("chart-caption");
+  const caption = document.getElementById(captionId);
   if (caption) {
     caption.textContent = most > 1
       ? `last two weeks, ${most} in the busiest day`
@@ -195,8 +199,33 @@ function drawSide(data) {
   }
 }
 
+function drawVerdictSpread(reviews) {
+  const host = document.getElementById("verdict-spread");
+  if (!host) return;
+  const words = ["Broken", "Poor", "Playable", "Good", "Great"];
+  const spread = reviews?.verdict || {};
+  const counts = [1, 2, 3, 4, 5].map((score) => Number(spread[String(score)] || 0));
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  host.replaceChildren();
+  if (!total) {
+    host.append(el("span", "note", "No reviews yet."));
+    return;
+  }
+  const most = Math.max(1, ...counts);
+  for (let score = 5; score >= 1; score--) {
+    const count = counts[score - 1];
+    const line = el("div", "line");
+    const bar = el("div", "bar");
+    const fill = el("i");
+    soon(() => { fill.style.width = Math.round((count / most) * 100) + "%"; });
+    bar.append(fill);
+    line.append(el("span", "label", words[score - 1]), bar, el("span", "num", String(count)));
+    host.append(line);
+  }
+}
+
 function drawRanks(reviews) {
-  const fill = (hostId, rows) => {
+  const fill = (hostId, rows, suffix = "") => {
     const host = document.getElementById(hostId);
     host.replaceChildren();
     if (!rows || !rows.length) {
@@ -210,12 +239,13 @@ function drawRanks(reviews) {
       const inner = el("i");
       soon(() => { inner.style.width = Math.round((row.count / most) * 100) + "%"; });
       bar.append(inner);
-      line.append(el("span", "label", row.name), bar, el("span", "num", String(row.count)));
+      line.append(el("span", "label", row.name + suffix), bar, el("span", "num", String(row.count)));
       host.append(line);
     }
   };
-  fill("rank-gpu", reviews?.gpu);
-  fill("rank-cpu", reviews?.cpu);
+  fill("rank-gpu", reviews?.gpu, "");
+  fill("rank-cpu", reviews?.cpu, "");
+  fill("rank-ram", reviews?.ram, " GB");
 }
 
 function drawPorts(data) {
@@ -350,6 +380,7 @@ async function boardPage() {
       drawStatus(lastBoard);
       drawSide(lastBoard);
       drawRanks(lastBoard.reviews);
+  drawVerdictSpread(lastBoard.reviews);
       drawPorts(lastBoard);
       drawRecent(lastBoard.recent);
       document.getElementById("offline").hidden = true;
@@ -489,6 +520,54 @@ function drawDistros(distros) {
   }
 }
 
+function drawHardware(hostId, rows, suffix) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  host.replaceChildren();
+  if (!rows || !rows.length) {
+    host.append(el("span", "note", "no reviews yet"));
+    return;
+  }
+  const most = Math.max(...rows.map((row) => row.count), 1);
+  for (const row of rows.slice(0, 3)) {
+    const line = el("div", "line");
+    const bar = el("div", "bar");
+    const fill = el("i");
+    soon(() => { fill.style.width = Math.round((row.count / most) * 100) + "%"; });
+    bar.append(fill);
+    line.append(el("span", "label", String(row.name) + suffix), bar,
+                el("span", "num", String(row.count)));
+    host.append(line);
+  }
+}
+
+function drawPortExtras(port) {
+  const playing = port.playing ?? 0;
+  const host = document.getElementById("port-playing");
+  if (host) host.textContent = String(playing);
+  const note = document.getElementById("port-playing-note");
+  if (note) {
+    note.textContent = playing
+      ? `playing this moment of ${port.online ?? 0} launcher${(port.online ?? 0) === 1 ? "" : "s"} seen here`
+      : "nobody is in this port right now";
+  }
+
+  const players = port.players || {};
+  const win = players.windows ?? 0;
+  const lin = players.linux ?? 0;
+  const total = win + lin;
+  const winHost = document.getElementById("port-win");
+  const linHost = document.getElementById("port-lin");
+  if (winHost) winHost.textContent = String(win);
+  if (linHost) linHost.textContent = String(lin);
+
+  const hardware = port.hardware || {};
+  drawHardware("port-gpu", hardware.gpu, "");
+  drawHardware("port-cpu", hardware.cpu, "");
+  drawHardware("port-ram", hardware.ram, " GB");
+  renderDays("port-chart", "port-chart-caption", port.days || []);
+}
+
 function drawReviewList(reviews) {
   const host = document.getElementById("reviews");
   host.replaceChildren();
@@ -577,6 +656,7 @@ async function portPage() {
       drawStages(port.stages);
       drawDistros(port.distros);
       drawDownloads(port.downloads);
+      drawPortExtras(port);
 
       const chips = document.getElementById("issue-list");
       chips.replaceChildren();
