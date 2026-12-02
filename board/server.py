@@ -489,6 +489,85 @@ def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
     ]
 
 
+def hardware(conn: sqlite3.Connection) -> dict:
+    """The machines behind the reviews: which GPU and CPU run the most ports, and how they did."""
+    rows = conn.execute(
+        "SELECT port, gpu, cpu, ram_gb, verdict, fps FROM review").fetchall()
+    total = len(rows)
+
+    def aggregate(field: str) -> list[dict]:
+        found: dict[str, dict] = {}
+        for row in rows:
+            name = (row[field] or "").strip()
+            if not name:
+                continue
+            item = found.setdefault(name, {"name": name, "reviews": 0, "ports": set(),
+                                           "verdict": 0, "fps": []})
+            item["reviews"] += 1
+            item["ports"].add(row["port"])
+            item["verdict"] += row["verdict"] or 0
+            if row["fps"]:
+                item["fps"].append(row["fps"])
+        out = []
+        for item in found.values():
+            out.append({
+                "name": item["name"],
+                "reviews": item["reviews"],
+                "ports": len(item["ports"]),
+                "verdict": round(item["verdict"] / item["reviews"], 1),
+                "fps": round(sum(item["fps"]) / len(item["fps"]), 1) if item["fps"] else None,
+            })
+        return sorted(out, key=lambda x: (-x["reviews"], -x["ports"], x["name"]))
+
+    gpus = aggregate("gpu")
+    cpus = aggregate("cpu")
+
+    ram_counts: dict[int, int] = {}
+    for row in rows:
+        if row["ram_gb"]:
+            ram_counts[row["ram_gb"]] = ram_counts.get(row["ram_gb"], 0) + 1
+    ram = [{"name": gb, "count": n}
+           for gb, n in sorted(ram_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+    names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM port")}
+    per_port: dict[str, list] = {}
+    for row in rows:
+        per_port.setdefault(row["port"], []).append(row)
+
+    def top_of(items: list, field: str) -> str:
+        counts: dict[str, int] = {}
+        for item in items:
+            name = (item[field] or "").strip()
+            if name:
+                counts[name] = counts.get(name, 0) + 1
+        return max(counts, key=counts.get) if counts else ""
+
+    ports = []
+    for port_id, items in per_port.items():
+        fps = [item["fps"] for item in items if item["fps"]]
+        ports.append({
+            "id": port_id,
+            "name": names.get(port_id, port_id),
+            "reviews": len(items),
+            "gpu": top_of(items, "gpu"),
+            "cpu": top_of(items, "cpu"),
+            "fps": round(sum(fps) / len(fps), 1) if fps else None,
+        })
+    ports.sort(key=lambda x: (-x["reviews"], x["name"]))
+
+    return {
+        "reviews": total,
+        "gpus": len(gpus),
+        "cpus": len(cpus),
+        "gpu": gpus[:20],
+        "cpu": cpus[:20],
+        "gpu_ports": sorted(gpus, key=lambda x: (-x["ports"], -x["reviews"], x["name"]))[:10],
+        "cpu_ports": sorted(cpus, key=lambda x: (-x["ports"], -x["reviews"], x["name"]))[:10],
+        "ram": ram,
+        "ports": ports,
+    }
+
+
 def reviews_summary(conn: sqlite3.Connection, now: int) -> dict:
     """Everything the page shows about reviews: how many, how they land, and what ran them."""
     total = conn.execute("SELECT count(*) FROM review").fetchone()[0]
@@ -720,6 +799,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
 
 _cache_lock = threading.Lock()
 _cache: dict[str, object] = {"at": 0, "body": None}
+_hw_cache: dict[str, object] = {"at": 0, "body": None}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -787,6 +867,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, {"ok": True, "version": VERSION})
                 if url.path == "/api/board":
                     return self.send(200, self.board_cached(conn))
+                if url.path == "/api/hardware":
+                    return self.send(200, self.hardware_cached(conn))
                 if url.path == "/api/history":
                     query = parse_qs(url.query)
                     try:
@@ -822,6 +904,17 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as ex:
             self.log_error("POST %s failed: %r", url.path, ex)
             self.send(500, {"error": "internal error"})
+
+    def hardware_cached(self, conn: sqlite3.Connection) -> dict:
+        now = int(time.time())
+        with _cache_lock:
+            if _hw_cache["body"] is not None and now - int(_hw_cache["at"]) < BOARD_CACHE_SECONDS:
+                return _hw_cache["body"]  # type: ignore[return-value]
+        body = hardware(conn)
+        with _cache_lock:
+            _hw_cache["at"] = now
+            _hw_cache["body"] = body
+        return body
 
     def board_cached(self, conn: sqlite3.Connection) -> dict:
         now = int(time.time())
