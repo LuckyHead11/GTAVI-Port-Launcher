@@ -475,6 +475,7 @@ def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
             "cpu": row["cpu"],
             "ram_gb": row["ram_gb"],
             "gpu": row["gpu"],
+            "os": row["os"],
             "fps": row["fps"],
             "resolution": row["resolution"],
             "issues": [name for name in (row["issues"] or "").split(",") if name],
@@ -483,7 +484,7 @@ def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
         }
         for row in conn.execute(
             """
-            SELECT r.port, p.name, r.verdict, r.cpu, r.ram_gb, r.gpu, r.fps, r.resolution,
+            SELECT r.port, p.name, r.verdict, r.cpu, r.ram_gb, r.gpu, r.os, r.fps, r.resolution,
                    r.issues, r.reached, r.created_at
               FROM review r LEFT JOIN port p ON p.id = r.port
              ORDER BY r.created_at DESC LIMIT ?
