@@ -384,6 +384,21 @@ public partial class MainWindow : Window
                 }
             }
 
+            // A cached "gone" from before the recipe gained a mirror must not stick.
+            foreach (var effort in ordered)
+            {
+                try
+                {
+                    var recipe = RecipeStore.Load(effort.Id);
+                    if (!string.IsNullOrWhiteSpace(recipe.Homepage) || !string.IsNullOrWhiteSpace(recipe.Clone)
+                        || string.Equals(recipe.Source.Type, "url", StringComparison.OrdinalIgnoreCase))
+                        effort.RepoGone = false;
+                }
+                catch
+                {
+                }
+            }
+
             _ = RepoCheck.CheckAsync(checkable, effort =>
             {
                 // A recipe with a mirror or a hosted file is not judged by a dead GitHub link.

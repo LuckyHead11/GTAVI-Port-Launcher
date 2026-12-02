@@ -526,6 +526,13 @@ class MainWindow(Gtk.ApplicationWindow):
             if r.homepage or r.clone or (r.source.type or "") in ("url",):
                 continue
             checkable.append(e)
+        for e in ordered:
+            try:
+                r = recipe_store.load(e.id)
+                if r.homepage or r.clone or (r.source.type or "") == "url":
+                    e.repo_gone = False
+            except Exception:  # noqa: BLE001
+                pass
         background(lambda: repo_check.check_all(checkable), self._apply_repo_checks)
 
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
