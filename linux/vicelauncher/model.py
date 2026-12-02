@@ -282,6 +282,7 @@ class Recipe(JsonModel):
     writable: list = field(default_factory=list)
     files: list = field(default_factory=list)   # [{path, text}] written before the build
     setup_tools: list = field(default_factory=list)  # commands the project's setup.sh needs
+    setup_pkgconfig: list = field(default_factory=list)  # pkg-config modules its setup.sh checks
     notes: str = ""
     shader_prep: ShaderPrepSpec = field(default_factory=ShaderPrepSpec)
     saves: str = ""

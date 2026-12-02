@@ -116,6 +116,10 @@ public sealed class Recipe
 
     /// <summary>Commands a project's own setup script needs, installed with the distribution's package.</summary>
     public List<string> SetupTools { get; set; } = new();
+
+    /// <summary>pkg-config modules a project's setup script checks, installed with the distribution's
+    /// development package when one is missing.</summary>
+    public List<string> SetupPkgConfig { get; set; } = new();
     public string Notes { get; set; } = "";
 
     /// <summary>Optional shader warm-up command for this port.</summary>

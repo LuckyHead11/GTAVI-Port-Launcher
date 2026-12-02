@@ -606,6 +606,29 @@ TOOL_PACKAGES = {
              "suse": "mingw64-tools"},
 }
 
+# pkg-config module -> the development package that provides it.
+PKG_PACKAGES = {
+    "libdrm": {"fedora": "libdrm-devel", "debian": "libdrm-dev", "arch": "libdrm", "suse": "libdrm-devel"},
+    "libdrm_amdgpu": {"fedora": "libdrm-devel", "debian": "libdrm-dev", "arch": "libdrm", "suse": "libdrm-devel"},
+    "xcb": {"fedora": "libxcb-devel", "debian": "libxcb1-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "xcb-randr": {"fedora": "libxcb-devel", "debian": "libxcb-randr0-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "xcb-dri3": {"fedora": "libxcb-devel", "debian": "libxcb-dri3-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "xcb-present": {"fedora": "libxcb-devel", "debian": "libxcb-present-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "xcb-shm": {"fedora": "libxcb-devel", "debian": "libxcb-shm0-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "xcb-sync": {"fedora": "libxcb-devel", "debian": "libxcb-sync-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "xcb-xfixes": {"fedora": "libxcb-devel", "debian": "libxcb-util-dev", "arch": "libxcb", "suse": "libxcb-devel"},
+    "x11-xcb": {"fedora": "libX11-devel", "debian": "libx11-xcb-dev", "arch": "libx11", "suse": "libX11-devel"},
+    "xshmfence": {"fedora": "libxshmfence-devel", "debian": "libxshmfence-dev", "arch": "libxshmfence",
+                  "suse": "libxshmfence-devel"},
+    "xrandr": {"fedora": "libXrandr-devel", "debian": "libxrandr-dev", "arch": "libxrandr", "suse": "libXrandr-devel"},
+    "wayland-client": {"fedora": "wayland-devel", "debian": "libwayland-dev", "arch": "wayland",
+                       "suse": "wayland-devel"},
+    "wayland-server": {"fedora": "wayland-devel", "debian": "libwayland-dev", "arch": "wayland",
+                       "suse": "wayland-devel"},
+    "wayland-protocols": {"fedora": "wayland-protocols-devel", "debian": "wayland-protocols",
+                          "arch": "wayland-protocols", "suse": "wayland-protocols-devel"},
+}
+
 INSTALL_PREFIX = {
     "fedora": "dnf install -y",
     "debian": "apt-get install -y",
@@ -644,6 +667,37 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
     still = [tool for tool in missing if which(tool) is None]
     if still:
         raise RuntimeError(f"Could not install {', '.join(still)} (exit {code}). Install them with: "
+                           + prefix + " " + " ".join(packages))
+
+
+def ensure_pkgconfig(modules, log: Callable[[str], None],
+                     cancel: Optional[CancelToken] = None) -> None:
+    """Install the development packages a setup script's pkg-config checks need."""
+    missing = [m for m in (modules or [])
+               if run_capture(["pkg-config", "--exists", m]) is None]
+    if not missing:
+        return
+
+    family = _family()
+    packages = sorted({PKG_PACKAGES.get(m, {}).get(family, "") for m in missing} - {""})
+    prefix = INSTALL_PREFIX.get(family)
+    if not packages or prefix is None:
+        raise RuntimeError("Missing pkg-config modules: " + ", ".join(missing)
+                           + ". Install their development packages, then press Retry install.")
+    if immutable_image():
+        raise RuntimeError(
+            "This system is an immutable image: install " + " ".join(packages)
+            + " with the image's own layering command and reboot, then press Retry install.")
+
+    argv = pkexec_argv(prefix + " " + " ".join(packages))
+    if argv is None:
+        raise RuntimeError("Missing pkg-config modules: " + ", ".join(missing)
+                           + ". Install them with: " + prefix + " " + " ".join(packages))
+    log("Installing the development packages this build needs: " + " ".join(packages) + " (one password prompt)…")
+    code = run(argv, os.path.expanduser("~"), None, log, cancel)
+    still = [m for m in missing if run_capture(["pkg-config", "--exists", m]) is None]
+    if still:
+        raise RuntimeError(f"Could not install the packages for {', '.join(still)} (exit {code}). Install "
                            + prefix + " " + " ".join(packages))
 
 

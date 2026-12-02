@@ -634,6 +634,7 @@ class InstallEngine:
                          if os.path.isfile(p)), None)
         if setup_sh is not None:
             toolchain.ensure_setup_tools(self.recipe.setup_tools, log, cancel)
+            toolchain.ensure_pkgconfig(self.recipe.setup_pkgconfig, log, cancel)
             tokens = shlex.split(self.recipe.prep.args or "")
             subs = {"{game}": game_dir, "{gameExe}": game_exe or "", "{port}": self.port_dir}
             args = []
