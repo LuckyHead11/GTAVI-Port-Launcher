@@ -438,6 +438,8 @@ class MainWindow(Gtk.ApplicationWindow):
             # No repository: one build, several recipes hosted here (Whiplash has an AMD and an
             # NVIDIA one). Each becomes its own row, carrying the same numbers.
             variants = recipe_store.ids_for_buildwatch(effort.name)
+            if not variants and (effort.repo or "").strip():
+                consider(effort)
             for variant in variants:
                 suffix = variant.rsplit("-", 1)[-1].lower()
                 tag = suffix.upper() if suffix in ("amd", "nvidia") else suffix
@@ -448,7 +450,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
         if result is not None:
             for effort in result.top:
-                if effort.fps > 0 or port_store.port_exists(self.settings, effort.id):
+                if (effort.fps > 0 or port_store.port_exists(self.settings, effort.id)
+                        or runners.has(effort.id)):
                     consider(effort)
 
         # Runners neither source carries: shipped, cached from the remote list, or added here.

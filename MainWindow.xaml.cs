@@ -196,6 +196,9 @@ public partial class MainWindow : Window
                     // No repository: one build, several recipes hosted here (Whiplash has an AMD
                     // and an NVIDIA one). Each becomes its own row, carrying the same numbers.
                     var variants = RecipeStore.IdsForBuildWatch(effort.Name);
+                    if (variants.Count == 0 && !string.IsNullOrWhiteSpace(effort.Repo))
+                        Consider(effort);
+
                     foreach (var variant in variants)
                     {
                         var suffix = Suffix(variant);
