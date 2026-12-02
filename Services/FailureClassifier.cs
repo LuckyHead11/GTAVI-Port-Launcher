@@ -240,6 +240,15 @@ public static class FailureClassifier
                 "The port reported a failure of its own.",
                 "Check the port's log in its folder for the first error line."),
 
+            _ when text.Contains("Xalia", StringComparison.OrdinalIgnoreCase)
+                   && text.Contains("Win32 exception ignored", StringComparison.OrdinalIgnoreCase) =>
+                Environment("the port stopped, and its log ends in a harmless Wine-Mono warning",
+                    "The last lines are Xalia, the accessibility layer inside Wine-Mono, saying it ignored " +
+                    "a Win32 exception. It is noise: Xalia logs it whenever a window it watches closes. " +
+                    "The run stopped for a reason earlier in the log.",
+                    "Scroll up in the log to the first error or the last line before the Xalia warning; " +
+                    "that is the cause. If nothing else looks wrong, run the port again with the log open."),
+
             _ => Unknown(exitCode, text)
         };
 

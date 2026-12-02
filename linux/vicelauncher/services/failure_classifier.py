@@ -289,6 +289,18 @@ def classify(exit_code: int, output: str) -> FailureInfo:
     factory = NTSTATUS.get(code)
     if factory is not None:
         return factory()
+
+    # Xalia is the accessibility layer inside Wine-Mono. It logs "Win32 exception ignored" when a
+    # window it watches goes away; that warning is never the reason a run stopped.
+    if "xalia" in text.lower() and "win32 exception ignored" in text.lower():
+        return _env(
+            "the port stopped, and its log ends in a harmless Wine-Mono warning",
+            "The last lines are Xalia, the accessibility layer inside Wine-Mono, saying it ignored a "
+            "Win32 exception. It is noise: Xalia logs it whenever a window it watches closes. The run "
+            "stopped for a reason earlier in the log.",
+            "Scroll up in the log to the first error or the last line before the Xalia warning; that is "
+            "the cause. If nothing else looks wrong, run the port again with the log open.")
+
     return _unknown(exit_code, text)
 
 
