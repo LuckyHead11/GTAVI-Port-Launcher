@@ -2119,6 +2119,18 @@ public partial class MainWindow : Window
 
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
+        // A manual port has nothing to download: its button opens the project instead.
+        if (_recipe is not null && string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
+            && _state is { IsReady: false })
+        {
+            OpenPath(string.IsNullOrWhiteSpace(_recipe.Homepage) ? _recipe.WebUrl : _recipe.Homepage);
+            return;
+        }
+        await PrimaryInstallOrLaunch();
+    }
+
+    private async Task PrimaryInstallOrLaunch()
+    {
         if (_effort is null || _recipe is null) return;
 
         if (_running)
@@ -3435,6 +3447,15 @@ public partial class MainWindow : Window
         {
             // A release can move its exe; launching re-resolves it instead of stranding the port.
             _primary.Content = "Launch";
+            return;
+        }
+
+        if (_recipe is not null && string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
+            && !PortStore.PortExists(_settings, _effort.Id))
+        {
+            _primary.Content = "Open repository";
+            _primary.IsEnabled = true;
+            _primary.ToolTip = "This port has no automatic install: build it with the project's own steps.";
             return;
         }
 

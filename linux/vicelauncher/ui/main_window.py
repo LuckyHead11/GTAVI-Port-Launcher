@@ -1351,6 +1351,15 @@ class MainWindow(Gtk.ApplicationWindow):
     # ================================================================================== actions
 
     def _primary_clicked(self) -> None:
+        if (self.recipe is not None and (self.recipe.source.type or "") == "manual"
+                and not self.state.is_ready):
+            link = (self.recipe.homepage or self.recipe.web_url or "").strip()
+            if link:
+                open_uri(self, link)
+            return
+        self._primary_install_or_launch()
+
+    def _primary_install_or_launch(self) -> None:
         if self.effort is None or self.recipe is None:
             return
         if self.running:
@@ -2227,6 +2236,13 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self.state.can_launch or self.state.is_ready:
             self.primary.set_label("Launch")
+            return
+        if (self.recipe is not None and (self.recipe.source.type or "") == "manual"
+                and not port_store.port_exists(self.settings, self.effort.id)):
+            self.primary.set_label("Open repository")
+            self.primary.set_sensitive(True)
+            self.primary.set_tooltip_text(
+                "This port has no automatic install: build it with the project's own steps.")
             return
         if (self.effort is not None and self.effort.repo_gone
                 and not port_store.port_exists(self.settings, self.effort.id)):
