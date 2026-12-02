@@ -12,15 +12,21 @@ import platform
 import re
 import shlex
 import shutil
+import tarfile
 import tempfile
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .cancel import CancelToken
-from . import fs_util, http
+from . import fs_util, http, paths
 from .launcher import run, run_capture, tool_path, which
 
 WINDOWS_TARGET = "x86_64-pc-windows-gnu"
 MINGW_GCC = "x86_64-w64-mingw32-gcc"
+# A Linux-hosted cross toolchain that lives in the user's home: no root, and no space taken from a
+# small root partition (SteamOS keeps 5 GB there). llvm-mingw's gcc wrapper drives clang and lld.
+MINGW_DIST = ("https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/"
+              "llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz")
+MINGW_DIST_SHA256 = "e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701"
 RUSTUP_DIST = "https://static.rust-lang.org/rustup/dist"
 
 
@@ -128,8 +134,58 @@ def find_rustup() -> Optional[str]:
     return which("rustup")
 
 
+def mingw_home() -> str:
+    """Where a MinGW installed into this user's home lives."""
+    return os.path.join(paths.local_root(), "toolchain", "llvm-mingw")
+
+
+def _portable_mingw() -> Optional[str]:
+    gcc = os.path.join(mingw_home(), "bin", MINGW_GCC)
+    return gcc if os.path.isfile(gcc) and os.access(gcc, os.X_OK) else None
+
+
 def find_mingw_gcc() -> Optional[str]:
-    return which(MINGW_GCC)
+    # A toolchain in the home folder wins: it is the one the user has room for.
+    return _portable_mingw() or which(MINGW_GCC)
+
+
+def install_portable_mingw(log: Callable[[str], None],
+                           cancel: Optional[CancelToken] = None) -> Optional[str]:
+    """Download a Linux-hosted MinGW into the user's home and unpack it there.
+
+    SteamOS's root partition is 5 GB; a distribution package of the cross-linker and its libraries
+    would fill it. This needs no root at all, and the download is checksum-pinned.
+    """
+    dest = mingw_home()
+    archive = os.path.join(os.path.dirname(dest), "llvm-mingw.tar.xz")
+    staging = dest + ".new"
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        log("Downloading a portable MinGW into your home (about 84 MB, once)…")
+        http.download(MINGW_DIST, archive, 0, None, cancel, timeout=120)
+
+        got = fs_util.sha256_file(archive)
+        if got != MINGW_DIST_SHA256:
+            raise RuntimeError("the download does not match its published SHA-256")
+
+        fs_util.delete_tree(staging)
+        os.makedirs(staging, exist_ok=True)
+        with tarfile.open(archive, "r:xz") as tar:
+            tar.extractall(staging)
+
+        entries = [os.path.join(staging, name) for name in os.listdir(staging)]
+        root = entries[0] if len(entries) == 1 and os.path.isdir(entries[0]) else staging
+        fs_util.delete_tree(dest)
+        os.replace(root, dest)
+        try:
+            os.remove(archive)
+        except OSError:
+            pass
+        log(f"MinGW is installed in {dest}.")
+        return _portable_mingw()
+    except Exception as ex:  # noqa: BLE001 - fall back to the distribution package
+        log(f"The portable MinGW could not be installed ({ex}); trying the system package.")
+        return None
 
 
 def has_cargo() -> bool:
@@ -521,6 +577,11 @@ def ensure_mingw(log: Callable[[str], None], cancel: Optional[CancelToken] = Non
             "restarted: " + install_command("mingw") + ". After the restart, press Retry install.")
         raise RuntimeError(_mingw_state["error"])
 
+    # No root, and nothing written outside the home folder: the answer for a small root partition.
+    portable = install_portable_mingw(log, cancel)
+    if portable is not None:
+        return portable
+
     argv = pkexec_argv(install_command("mingw"))
     if argv is None or _mingw_state["tried"]:
         _mingw_state["error"] = (
@@ -628,7 +689,9 @@ def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelTo
     # writes metadata the other refuses ("compiled by <unknown rustc version>"). The toolchain's own
     # folder goes first for the whole build, so every child that resolves "rustc" finds the same one.
     toolchain_bin = os.path.dirname(rustc)
-    build_path = toolchain_bin + os.pathsep + tool_path() if toolchain_bin else tool_path()
+    mingw_bin = os.path.dirname(gcc)
+    parts = [p for p in (toolchain_bin, tool_path(), mingw_bin) if p]
+    build_path = os.pathsep.join(parts)
 
     on_path = which("rustc")
     if on_path and toolchain_bin and os.path.realpath(on_path) != os.path.realpath(rustc):

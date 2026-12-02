@@ -765,7 +765,7 @@ def run() -> int:
     def mingw_install():
         from . import toolchain as tc
         saved = (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,
-                 tc.run, tc.shutil.which, dict(tc._mingw_state))
+                 tc.run, tc.shutil.which, tc.install_portable_mingw, dict(tc._mingw_state))
         try:
             # the command the distro needs becomes a polkit prompt, without the sudo that would ask
             # for a password on a terminal the launcher does not have
@@ -791,6 +791,7 @@ def run() -> int:
             tc.install_command = lambda tool: "sudo dnf install mingw64-gcc"
             tc.pkexec_argv = lambda command: ["pkexec", "dnf", "install", "mingw64-gcc"]
             tc.find_mingw_gcc = lambda: None
+            tc.install_portable_mingw = lambda log, cancel=None: None
             tc.run = lambda *a, **k: asked.append(a[0]) or 0
             first = ""
             try:
@@ -806,9 +807,18 @@ def run() -> int:
             check("a missing MinGW is installed once, then named for a manual install",
                   asked == [["pkexec", "dnf", "install", "mingw64-gcc"]] and first and first == second,
                   f"{asked} {second[:70]}")
+
+            # the home-folder toolchain is tried first: no root, and nothing written to /
+            asked.clear()
+            tc._mingw_state.update(tried=False, error=None)
+            tc.find_mingw_gcc = lambda: None
+            portable = "/home/u/.local/share/ViceLauncher/toolchain/llvm-mingw/bin/x86_64-w64-mingw32-gcc"
+            tc.install_portable_mingw = lambda log, cancel=None: portable
+            check("a missing MinGW is unpacked into the home folder before any root install",
+                  tc.ensure_mingw(lambda _line: None) == portable and not asked, asked)
         finally:
             (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,
-             tc.run, tc.shutil.which, state) = saved
+             tc.run, tc.shutil.which, tc.install_portable_mingw, state) = saved
             tc._mingw_state.update(state)
 
     guard("mingw install", mingw_install)
