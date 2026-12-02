@@ -12,8 +12,8 @@
     "type": "none"
   },
   "run": {
-    "exe": "game\\VesperLauncher.exe",
-    "args": "",
+    "exe": "game\\vesper.exe",
+    "args": "run \"{gameExe}\" --execute",
     "workingDir": "game"
   },
   "flags": [
@@ -62,5 +62,5 @@
     "exe": "",
     "args": ""
   },
-  "notes": "AMD RDNA 4 focused. Its own launcher creates a portable vesper folder beside itself (cache, data, telemetry) and drives the runtime. Run Compile Shaders once inside that launcher."
+  "notes": "Vesper's runtime, run directly. The project's VesperLauncher.exe is a Tauri window that needs the WebView2 runtime, which Proton does not provide, so the launcher starts vesper.exe instead (the same runtime the GUI's Play button starts). The release zip carries vesper.exe and the DirectX 12 Agility SDK beside it."
 }
