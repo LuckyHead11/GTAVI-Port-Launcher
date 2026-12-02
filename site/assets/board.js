@@ -562,9 +562,9 @@ function drawPortExtras(port) {
   if (linHost) linHost.textContent = String(lin);
 
   const hardware = port.hardware || {};
-  drawHardware("port-gpu", hardware.gpu, "");
-  drawHardware("port-cpu", hardware.cpu, "");
-  drawHardware("port-ram", hardware.ram, " GB");
+  drawHardware("hw-gpu", hardware.gpu, "");
+  drawHardware("hw-cpu", hardware.cpu, "");
+  drawHardware("hw-ram", hardware.ram, " GB");
   renderDays("port-chart", "port-chart-caption", port.days || []);
 }
 
