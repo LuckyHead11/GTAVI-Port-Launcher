@@ -386,6 +386,19 @@ public partial class MainWindow : Window
 
             _ = RepoCheck.CheckAsync(checkable, effort =>
             {
+                // A recipe with a mirror or a hosted file is not judged by a dead GitHub link.
+                try
+                {
+                    var recipe = RecipeStore.Load(effort.Id);
+                    if (!string.IsNullOrWhiteSpace(recipe.Homepage) || !string.IsNullOrWhiteSpace(recipe.Clone)
+                        || string.Equals(recipe.Source.Type, "url", StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+                catch
+                {
+                    return;
+                }
+
                 var checkedRow = _rows.FirstOrDefault(r =>
                     string.Equals(r.Effort.Id, effort.Id, StringComparison.OrdinalIgnoreCase));
                 checkedRow?.SetRepoGone();

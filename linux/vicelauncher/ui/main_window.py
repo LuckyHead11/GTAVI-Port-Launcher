@@ -594,9 +594,16 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         gone = set(gone_ids)
         for row in self.rows:
-            if row.effort.id in gone:
-                row.effort.repo_gone = True
-                row.refresh()
+            if row.effort.id not in gone:
+                continue
+            try:
+                r = recipe_store.load(row.effort.id)
+                if r.homepage or r.clone or (r.source.type or "") == "url":
+                    continue
+            except Exception:  # noqa: BLE001
+                continue
+            row.effort.repo_gone = True
+            row.refresh()
         if self.effort is not None and self.effort.id in gone:
             self.build_detail()
 

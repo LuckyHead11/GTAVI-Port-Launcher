@@ -1,0 +1,22 @@
+{
+  "id": "asda-nvidia",
+  "repo": "asda-nvidia",
+  "branch": "main",
+  "buildwatch": "asda-nvidia",
+  "homepage": "https://anonymous.4open.science/r/asda-7E23/",
+  "source": {
+    "type": "manual",
+    "asset": "*",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "notes": "Build Watch lists this build behind an anonymous.4open.science link, which the launcher cannot clone and which currently answers 401. There is no repository to install from; the button opens the project page."
+}

@@ -1,0 +1,22 @@
+{
+  "id": "victory-bogdy",
+  "repo": "ByBogdy/victory-bogdy",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "url",
+    "url": "https://github.com/ByBogdy/victory-bogdy/releases/download/v0.2.0-beta.16/victory-amd.exe",
+    "sha256": "35185cf517e8b70c751c9fcb52e429320442a66f3aa00db314121976ca2f9417",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\victory-amd.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "game"
+  },
+  "flags": [],
+  "notes": "Bogdy's experimental AMD build (beta 16, znver2). The launcher downloads the exact release executable and checks its SHA-256. The project has no verified playable build yet and is tuned for AMD cards on Windows."
+}
