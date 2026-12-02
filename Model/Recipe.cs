@@ -21,6 +21,12 @@ public sealed class FlagOption
     public string Section { get; set; } = "Options";
 }
 
+public sealed class RecipeFile
+{
+    public string Path { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
 public sealed class SourceSpec
 {
     public string Type { get; set; } = "git";
@@ -103,6 +109,10 @@ public sealed class Recipe
     public RunSpec Run { get; set; } = new();
     public List<FlagOption> Flags { get; set; } = new();
     public List<string> Writable { get; set; } = new();
+
+    /// <summary>Small files a project's own setup expects, written into its folder before the build.
+    /// {game}, {gameExe} and {port} are filled in.</summary>
+    public List<RecipeFile> Files { get; set; } = new();
     public string Notes { get; set; } = "";
 
     /// <summary>Optional shader warm-up command for this port.</summary>

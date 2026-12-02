@@ -610,6 +610,23 @@ class InstallEngine:
         # setup-cmd: the Windows recipe runs Setup.cmd. On Linux a setup.sh wins; otherwise do what
         # Setup.cmd does for a Rust project: build the runtime and install it into <port>/runtime.
         game_exe = find_game_exe(game_dir)
+
+        # Small files a project's setup reads (VIctory-xmem's run.conf), filled in first.
+        for item in (self.recipe.files or []):
+            if not isinstance(item, dict):
+                continue
+            rel = (item.get("path") or "").strip()
+            if not rel:
+                continue
+            text = (item.get("text") or "")
+            for key, value in (("{game}", game_dir), ("{gameExe}", game_exe or ""),
+                               ("{port}", self.port_dir)):
+                text = text.replace(key, value)
+            target = os.path.join(app, rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(text)
+
         setup_sh = next((p for p in (os.path.join(app, "setup.sh"), os.path.join(app, "Setup.sh"))
                          if os.path.isfile(p)), None)
         if setup_sh is not None:

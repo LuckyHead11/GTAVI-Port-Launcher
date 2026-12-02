@@ -280,6 +280,7 @@ class Recipe(JsonModel):
     run: RunSpec = field(default_factory=RunSpec)
     flags: list = field(default_factory=list)
     writable: list = field(default_factory=list)
+    files: list = field(default_factory=list)   # [{path, text}] written before the build
     notes: str = ""
     shader_prep: ShaderPrepSpec = field(default_factory=ShaderPrepSpec)
     saves: str = ""

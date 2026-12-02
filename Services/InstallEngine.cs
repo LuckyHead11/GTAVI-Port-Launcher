@@ -321,6 +321,18 @@ public sealed class InstallEngine
         var gameDir = PathService.GameDir(_settings, _effort.Id);
         var gameExe = FindGameExe(gameDir);
 
+        // A project whose setup reads a small config (VIctory-xmem's run.conf) gets it first.
+        foreach (var file in _recipe.Files)
+        {
+            if (string.IsNullOrWhiteSpace(file.Path)) continue;
+            var target = Path.Combine(app, file.Path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, (file.Text ?? "")
+                .Replace("{game}", gameDir)
+                .Replace("{gameExe}", gameExe ?? "")
+                .Replace("{port}", PathService.PortDir(_settings, _effort.Id)));
+        }
+
         await FetchPrepFilesAsync(app, progress, log, ct);
 
         if (_recipe.Prep.Type is "cargo" or "setup-cmd")
