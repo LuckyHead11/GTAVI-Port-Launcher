@@ -272,6 +272,7 @@ class Recipe(JsonModel):
     buildwatch: str = ""    # the name Build Watch uses, for a recipe with no repository of its own
     repo: str = ""
     homepage: str = ""      # where the project lives when it is not on GitHub
+    clone: str = ""         # the URL git clones, when the repository is a mirror
     branch: str = "main"
     readme: str = "README.md"
     source: SourceSpec = field(default_factory=SourceSpec)
@@ -292,13 +293,16 @@ class Recipe(JsonModel):
 
     @property
     def clone_url(self) -> str:
-        if not self.is_url:
-            return f"https://github.com/{self.repo}.git"
-        base = (self.repo or "").rstrip("/")
+        source = (self.clone or "").strip() or (self.repo or "")
+        if "://" not in source:
+            return f"https://github.com/{source}.git"
+        base = source.rstrip("/")
         return base if base.endswith(".git") else base + ".git"
 
     @property
     def web_url(self) -> str:
+        if (self.homepage or "").strip():
+            return self.homepage.strip()
         if not self.is_url:
             return f"https://github.com/{self.repo}"
         base = (self.repo or "").rstrip("/")

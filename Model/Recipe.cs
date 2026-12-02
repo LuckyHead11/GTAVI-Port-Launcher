@@ -88,6 +88,9 @@ public sealed class Recipe
     /// <summary>Where the project lives when it is not on GitHub (a mirror, for a taken-down repo).</summary>
     public string Homepage { get; set; } = "";
 
+    /// <summary>The URL git clones, when the repository is a mirror and not the GitHub pair in Repo.</summary>
+    public string Clone { get; set; } = "";
+
     /// <summary>
     /// The name Build Watch uses for the build this recipe installs, when the recipe has no
     /// repository of its own (Whiplash, hosted here). One name can carry more than one recipe.
@@ -123,15 +126,18 @@ public sealed class Recipe
     /// </summary>
     public string GpuEnv { get; set; } = "";
 
-    public string CloneUrl => IsUrl
-        ? Repo.TrimEnd('/') + (Repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
-        : $"https://github.com/{Repo}.git";
+    public string CloneUrl => !string.IsNullOrWhiteSpace(Clone)
+        ? Clone.TrimEnd('/') + (Clone.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
+        : IsUrl
+            ? Repo.TrimEnd('/') + (Repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
+            : $"https://github.com/{Repo}.git";
 
     /// <summary>The page a user opens in a browser: the repository itself on any host.</summary>
     public string WebUrl
     {
         get
         {
+            if (!string.IsNullOrWhiteSpace(Homepage)) return Homepage;
             if (!IsUrl) return $"https://github.com/{Repo}";
             var baseUrl = Repo.TrimEnd('/');
             return baseUrl.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase)

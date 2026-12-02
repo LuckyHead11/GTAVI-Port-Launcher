@@ -12,7 +12,7 @@
     "render": 0.6,
     "story": 0.25,
     "stability": 0.6,
-    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21.1 rendered FPS and ran the prologue, the boat section and on-foot traversal. The numbers here are the author's measurements, not this launcher's. The fork moved to its own vice-tay workspace in December 2026; this recipe builds and runs that layout.",
+    "notes": "A fork of VIctory tuned on an RTX 4090, aiming at 30 rendered FPS in the open world on the Series S profile. Its author's 30-minute Series S playtest averaged 21.1 rendered FPS and ran the prologue, the boat section and on-foot traversal. The numbers here are the author's measurements, not this launcher's. The project's GitHub repository was taken down; the launcher clones the read-only mirror at git.gtahub.st instead.",
     "recipe": {
       "id": "vice-tay",
       "repo": "TaynanGT/Vice-Tay",
@@ -74,7 +74,9 @@
         "exe": "app\\target\\release\\victory.exe",
         "args": "shaders --if-needed \"{game}\""
       },
-      "notes": "Builds from source with Rust and MSVC build tools, so the first install takes a while. The Series X profile is used at launch; the runtime pretranslates shaders itself when the cache is cold, and Prepare shaders does the same scan ahead of time. Its README reports RDNA2 world-load resets on Windows 11 that need a relay-mode override, so NVIDIA is the tested path. Development was paused by its author on 27 November 2026."
+      "notes": "Builds from source with Rust and MSVC build tools, so the first install takes a while. The Series X profile is used at launch; the runtime pretranslates shaders itself when the cache is cold, and Prepare shaders does the same scan ahead of time. Its README reports RDNA2 world-load resets on Windows 11 that need a relay-mode override, so NVIDIA is the tested path. Development was paused by its author on 27 November 2026.",
+      "clone": "https://git.gtahub.st/github/TaynanGT--Vice-Tay.git",
+      "homepage": "https://git.gtahub.st/github/TaynanGT--Vice-Tay"
     }
   }
 ]
