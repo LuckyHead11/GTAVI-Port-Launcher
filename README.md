@@ -380,6 +380,16 @@ removed. Nothing is uploaded automatically.
 working or a feature. [Suggestions](https://github.com/LuckyHead11/ViceLauncher/issues/new) are read
 the same way.
 
+## Star History
+
+<a href="https://www.star-history.com/?repos=luckyhead11%2Fvicelauncher&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=luckyhead11/vicelauncher&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=luckyhead11/vicelauncher&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=luckyhead11/vicelauncher&type=date&legend=top-left" />
+ </picture>
+</a>
+
 If it has done well for you, a star helps other people find it.
 
 ## License
