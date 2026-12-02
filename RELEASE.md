@@ -34,7 +34,8 @@ no tag, no upload before then.
 
 - [ ] Push `main`.
 - [ ] Tag the version.
-- [ ] Create the release, attach the zip, the setup and the notes.
+- [ ] Create the release, attach the Windows zip and setup, and let the Linux workflow attach the
+      AppImage, `.tar.gz`, `.zip`, `.deb` and `.rpm`.
 - [ ] Wait for the Linux workflow to attach its assets, then download and check them.
 - [ ] Switch on Pages (Settings → Pages → Source: GitHub Actions) if the board is going public;
       the `site` workflow deploys `site/` on the next push that touches it.

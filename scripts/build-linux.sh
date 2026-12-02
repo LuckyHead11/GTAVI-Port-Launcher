@@ -58,7 +58,7 @@ trap 'rm -rf "$STAGE"' EXIT
 copy_payload() {
     local dest="$1"
     mkdir -p "$dest/linux" "$dest/Recipes"
-    cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/logo.png" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
+    cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/uninstall-linux.sh" "$HERE/logo.png" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
     # The runner catalogue and the known-build list come from the repository root.
     cp -a "$HERE/runners.json" "$HERE/game-builds.json" "$dest/"
     cp -a "$HERE/Recipes/"*.json "$dest/Recipes/"
@@ -66,7 +66,7 @@ copy_payload() {
     find "$dest/linux" -type d -name '__pycache__' -exec rm -rf {} +
     find "$dest/linux" -type f -name '*.py[cod]' -delete
     printf '%s\n' "$VERSION" > "$dest/VERSION"
-    chmod +x "$dest/vicelauncher" "$dest/install-linux.sh"
+    chmod +x "$dest/vicelauncher" "$dest/install-linux.sh" "$dest/uninstall-linux.sh"
 }
 
 # 1. Portable tarball
@@ -100,7 +100,7 @@ if [[ "$TARBALL_ONLY" -eq 0 ]]; then
     APPDIR="$STAGE/ViceLauncher.AppDir"
     PAYLOAD="$APPDIR/usr/share/vicelauncher"
     copy_payload "$PAYLOAD"
-    rm -f "$PAYLOAD/install-linux.sh"
+    rm -f "$PAYLOAD/install-linux.sh" "$PAYLOAD/uninstall-linux.sh"
 
     cp -f "$HERE/logo.png" "$APPDIR/$APP_ID.png"
     ln -sf "$APP_ID.png" "$APPDIR/.DirIcon"
@@ -163,12 +163,136 @@ EOF
     echo "Built AppImage: $APPIMAGE_OUT"
 fi
 
-# 3. Checksums
+# 3. Debian package: /opt/vicelauncher plus a /usr/bin entry, the desktop file and the icon.
+DEB_OUT="$OUT_DIR/${PKG_NAME}.deb"
+if command -v dpkg-deb >/dev/null 2>&1; then
+    DEB_ROOT="$STAGE/deb-root"
+    mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt" "$DEB_ROOT/usr/bin" \
+             "$DEB_ROOT/usr/share/applications" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
+    copy_payload "$DEB_ROOT/opt/vicelauncher"
+    ln -sf /opt/vicelauncher/vicelauncher "$DEB_ROOT/usr/bin/vicelauncher"
+    cp -f "$HERE/logo.png" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
+    cat > "$DEB_ROOT/usr/share/applications/vicelauncher.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ViceLauncher
+GenericName=GTA VI port launcher
+Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
+Exec=/opt/vicelauncher/vicelauncher
+TryExec=/opt/vicelauncher/vicelauncher
+Icon=/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+Terminal=false
+Categories=Game;
+Keywords=GTA;Proton;Wine;launcher;
+StartupNotify=true
+StartupWMClass=$APP_ID
+EOF
+    cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+Package: vicelauncher
+Version: $VERSION
+Section: games
+Priority: optional
+Architecture: amd64
+Depends: python3, python3-gi, gir1.2-gtk-4.0
+Maintainer: ViceLauncher maintainers <luckyhead11@users.noreply.github.com>
+Homepage: https://luckyhead11.github.io/ViceLauncher/
+Description: Launcher for the public GTA VI PC port projects
+ Installs the ports you pick into a workspace on the game's drive, links the game instead of
+ copying it, and runs Windows builds through Proton. Removes with: sudo apt remove vicelauncher
+EOF
+    dpkg-deb --build --root-owner-group "$DEB_ROOT" "$DEB_OUT" >/dev/null
+    echo "Built Debian:   $DEB_OUT"
+else
+    echo "dpkg-deb not found; skipping the .deb" >&2
+fi
+
+# 4. RPM package, same layout, for Fedora and the other rpm distributions.
+RPM_OUT="$OUT_DIR/${PKG_NAME}.rpm"
+if command -v rpmbuild >/dev/null 2>&1; then
+    RPM_TOP="$STAGE/rpm"
+    mkdir -p "$RPM_TOP/SPECS" "$RPM_TOP/SOURCES" "$RPM_TOP/BUILD" "$RPM_TOP/BUILDROOT" "$RPM_TOP/RPMS" "$RPM_TOP/SRPMS"
+    copy_payload "$RPM_TOP/SOURCES/payload"
+    cp -f "$HERE/logo.png" "$RPM_TOP/SOURCES/icon.png"
+    cat > "$RPM_TOP/SOURCES/vicelauncher.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ViceLauncher
+GenericName=GTA VI port launcher
+Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
+Exec=/opt/vicelauncher/vicelauncher
+TryExec=/opt/vicelauncher/vicelauncher
+Icon=/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+Terminal=false
+Categories=Game;
+Keywords=GTA;Proton;Wine;launcher;
+StartupNotify=true
+StartupWMClass=$APP_ID
+EOF
+    cat > "$RPM_TOP/SPECS/vicelauncher.spec" <<EOF
+Name:           vicelauncher
+Version:        %{version}
+Release:        1%{?dist}
+Summary:        Launcher for the public GTA VI PC port projects
+License:        MIT
+URL:            https://luckyhead11.github.io/ViceLauncher/
+Requires:       python3
+Requires:       python3-gobject
+Requires:       gtk4
+BuildArch:      x86_64
+
+%description
+Installs the ports you pick into a workspace on the game's drive, links the game instead of
+copying it, and runs Windows builds through Proton. Removes with: sudo dnf remove vicelauncher
+
+%install
+rm -rf %{buildroot}
+mkdir -p %{buildroot}/opt/vicelauncher %{buildroot}/usr/bin \
+         %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/256x256/apps
+cp -a %{_sourcedir}/payload/. %{buildroot}/opt/vicelauncher/
+ln -sf /opt/vicelauncher/vicelauncher %{buildroot}/usr/bin/vicelauncher
+install -Dm644 %{_sourcedir}/vicelauncher.desktop %{buildroot}/usr/share/applications/vicelauncher.desktop
+install -Dm644 %{_sourcedir}/icon.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+
+%files
+/opt/vicelauncher
+/usr/bin/vicelauncher
+/usr/share/applications/vicelauncher.desktop
+/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+
+%changelog
+EOF
+    if rpmbuild -bb --define "_topdir $RPM_TOP" --define "version $VERSION" \
+            --define "_build_id_links none" "$RPM_TOP/SPECS/vicelauncher.spec" >/dev/null 2>&1; then
+        BUILT_RPM="$(find "$RPM_TOP/RPMS" -name '*.rpm' -type f | head -n 1)"
+        if [[ -n "$BUILT_RPM" ]]; then
+            cp -f "$BUILT_RPM" "$RPM_OUT"
+            echo "Built RPM:      $RPM_OUT"
+        fi
+    else
+        echo "rpmbuild failed; skipping the .rpm" >&2
+    fi
+else
+    echo "rpmbuild not found; skipping the .rpm" >&2
+fi
+
+# 5. Portable zip of the tarball tree, for people who prefer one.
+ZIP_OUT="$OUT_DIR/${PKG_NAME}.zip"
+if command -v zip >/dev/null 2>&1; then
+    ( cd "$STAGE" && zip -qr "$ZIP_OUT" "$PKG_NAME" )
+    echo "Built zip:      $ZIP_OUT"
+else
+    echo "zip not found; skipping the .zip" >&2
+fi
+
+# 6. Checksums
 SUMS="$OUT_DIR/${PKG_NAME}-SHA256SUMS.txt"
 (
     cd "$OUT_DIR"
-    files=("${PKG_NAME}.tar.gz")
-    [[ -f "${PKG_NAME}.AppImage" ]] && files+=("${PKG_NAME}.AppImage")
+    files=()
+    for candidate in "${PKG_NAME}.tar.gz" "${PKG_NAME}.AppImage" "${PKG_NAME}.deb" \
+                     "${PKG_NAME}.rpm" "${PKG_NAME}.zip"; do
+        [[ -f "$candidate" ]] && files+=("$candidate")
+    done
     sha256sum "${files[@]}" > "$SUMS"
 )
 echo "Wrote checksums: $SUMS"

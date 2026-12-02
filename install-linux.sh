@@ -17,10 +17,24 @@ ICON="$DATA/icons/hicolor/256x256/apps/$APP_ID.png"
 DESKTOP_EXEC="\"$HERE/vicelauncher\""
 
 if [[ "${1:-}" == "--uninstall" ]]; then
+    shift
+    PURGE=0
+    for arg in "$@"; do
+        case "$arg" in
+            --purge) PURGE=1 ;;
+            *) echo "Unknown option for --uninstall: $arg" >&2; exit 2 ;;
+        esac
+    done
     [[ -L "$BIN/vicelauncher" ]] && rm -f "$BIN/vicelauncher"
     rm -f "$DESKTOP" "$ICON"
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$DATA/applications" || true
-    echo "Removed the launcher entry. Settings and ports are kept; run ./vicelauncher --purge first to remove them too."
+    if [[ "$PURGE" -eq 1 ]]; then
+        # --purge also removes settings, caches and every port this launcher installed.
+        "$HERE/vicelauncher" --purge || true
+        echo "Removed the launcher entry, settings and ports."
+    else
+        echo "Removed the launcher entry. Settings and ports are kept; add --purge to remove them too."
+    fi
     exit 0
 fi
 

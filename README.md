@@ -260,7 +260,7 @@ Windows ports through **Proton**, found in your Steam install.
 ./vicelauncher --selftest      # self-test (log: ~/.local/share/ViceLauncher/selftest.log)
 ./vicelauncher --list-protons  # the Proton builds found, and the runtime each one needs
 ./install-linux.sh             # add ~/.local/bin/vicelauncher, a menu entry and the icon
-./install-linux.sh --uninstall # remove those; --purge also deletes settings and ports
+./uninstall-linux.sh           # remove those; add --purge to delete settings and ports too
 ```
 
 You need Python 3 with PyGObject and GTK 4.10 (`sudo dnf install python3-gobject gtk4`,
@@ -286,6 +286,18 @@ command); immutable images need the command and a reboot, and the failure names 
   `data/` next to it.
 - **XDC on Proton.** Microsoft's `dxcompiler.dll` and `dxil.dll` are cached once and placed into the
   prefix, so helper shaders that need DXC render under Wine.
+
+**Packages.** Every Linux release carries an AppImage, a portable `.tar.gz`, a portable `.zip`, a
+Debian `.deb` and an RPM `.rpm`.
+
+```sh
+sudo apt install ./ViceLauncher-<version>-linux-x86_64.deb    # Debian, Ubuntu, Mint
+sudo dnf install ./ViceLauncher-<version>-linux-x86_64.rpm    # Fedora, RHEL, openSUSE
+sudo apt remove vicelauncher                                  # uninstall a package
+```
+
+The tarball and zip carry `install-linux.sh` and `uninstall-linux.sh`; the AppImage needs neither.
+`./uninstall-linux.sh --purge` also removes settings, caches and the ports it installed.
 
 The Linux front end covers the same features as the Windows build: the rail with five sorts, board
 counts, review sort and trend arrows; the Tools window (launch presets, environment and extra
