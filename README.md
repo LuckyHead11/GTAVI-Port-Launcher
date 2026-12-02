@@ -25,42 +25,15 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## What's new
 
-### 2.1.0 (unreleased)
+### 2.1.0
 
-Prepared, not published.
-
-- **Native Linux builds are first-class.** VIctory xmem is listed as a native Linux port with a
-  NATIVE LINUX badge and a Linux fit floor (96); it is visible on Windows too, marked Linux only,
-  and cannot be installed there.
-- **Linux packages and an uninstaller.** Every Linux release carries an AppImage, `.tar.gz`, `.zip`,
-  `.deb` and `.rpm`, and the tarball/zip ship `uninstall-linux.sh` (`--purge` removes settings and
-  ports).
-- **Build tools install themselves.** git is installed through one password prompt when a source
-  build needs it; the MinGW cross-linker is unpacked into the user's home (no root, nothing written
-  to a small SteamOS root partition); Rust still comes from rustup.
-- **NUKED ports.** Every build's repository is checked in the background (cached for a day). A gone
-  repository is marked with a ☣ NUKED chip: its download is refused, but a copy already installed
-  keeps launching. The card points at Tools, where the link can be changed, or at waiting for an
-  update.
-- **Repository links live in Tools.** A listed port can point at another copy (owner/name or a full
-  URL) from **Tools > REPOSITORY**, applied to the clone, the card and update checks.
-- **New ports.** Mandy (Leonida Continued) for Windows and Linux; Vice-Tay and VIctory-NVIDIA now
-  clone from their gtahub mirrors after the GitHub originals were taken down.
-- **Linux rail fix.** The `COLS` crash that emptied the Linux port list is gone; the window title
-  carries the version so a report names its build.
-
-- **NUKED ports.** Every build's repository is checked in the background (the answer is cached
-  for a day). A repository that is gone is marked with a ☣ NUKED chip: its download is refused,
-  but a copy already installed keeps launching. The card says the link can be changed with
-  Change link, or the port can be waited out until it is updated.
-
-- **VIctory-NVIDIA installs again.** Its GitHub repository was taken down. The recipe now installs
-  the release asset from the read-only mirror at
-  <https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA>, verifies its SHA-256, and the card's
-  Repository button opens that mirror instead of a dead GitHub link.
-- **Ports whose repository is just `github.com` are gone.** A build with no repository of its own is
-  listed only when the launcher hosts a recipe for it (Whiplash); a bare `github.com` entry no longer
-  produces an empty row.
+- A large batch of Linux fixes, and much more Linux support: native Linux builds, automatic install
+  of the build tools a port's own setup needs, and `.deb`, `.rpm` and `.zip` packages with an
+  uninstaller.
+- The port list is repaired: every Build Watch build with a usable repository is listed and mapped
+  to its recipe, including mirrors for projects whose GitHub was taken down.
+- Ports whose repository is gone are marked **NUKED**: no download, but an install already on disk
+  keeps running.
 
 ### 2.0.2
 
