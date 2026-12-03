@@ -54,6 +54,22 @@ public static class FailureClassifier
                 "card and 64 GB of RAM, and an integrated GPU is below it.");
         }
 
+        // Windows Application Control (Smart App Control, or a WDAC policy) refuses to start the
+        // build scripts cargo generates; the build never reaches the port's own code.
+        if (text.Contains("os error 4551", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Application Control policy has blocked", StringComparison.OrdinalIgnoreCase))
+        {
+            return Environment("Windows blocked the build scripts the port uses",
+                "Windows Application Control refused to run the small programs cargo builds for its " +
+                "dependencies (\"An Application Control policy has blocked this file\", os error 4551). " +
+                "This is Windows Smart App Control, or a WDAC policy from work or school, and it is not " +
+                "a problem with the port. The same block happens for any Rust project built here.",
+                "On a personal PC, turn off Smart App Control: Windows Security > App & browser control > " +
+                "Smart App Control > Off, then press Retry install. Windows cannot turn it back on without " +
+                "resetting the PC, so this is a deliberate choice. On a managed PC the WDAC policy is set " +
+                "by IT; a source build will not work until it is changed.");
+        }
+
         // GitHub took the repository down (DMCA): the clone cannot work, whoever runs it.
         if (text.Contains("Repository unavailable due to DMCA", StringComparison.OrdinalIgnoreCase) ||
             (text.Contains("DMCA", StringComparison.OrdinalIgnoreCase) &&

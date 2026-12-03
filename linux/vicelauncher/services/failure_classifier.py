@@ -192,6 +192,17 @@ def classify(exit_code: int, output: str) -> FailureInfo:
             "try Proton Experimental or a newer Proton, and remember Whiplash asks for a high-end AMD card "
             "and 64 GB of RAM; an integrated GPU is below it.")
 
+    # Windows Application Control blocking cargo's build scripts (reported from a Windows host).
+    if "os error 4551" in text.lower() or "application control policy has blocked" in text.lower():
+        return _env(
+            "Windows blocked the build scripts the port uses",
+            "Windows Application Control refused to run the small programs cargo builds for its "
+            "dependencies (\"An Application Control policy has blocked this file\", os error 4551). "
+            "This is Windows Smart App Control, or a WDAC policy from work or school, and it is not a "
+            "problem with the port.",
+            "On a personal PC, turn off Smart App Control: Windows Security > App & browser control > "
+            "Smart App Control > Off, then press Retry install. On a managed PC the policy is set by IT.")
+
     # GitHub took the repository down (DMCA): git cannot clone it, whoever asks.
     if "repository unavailable due to dmca" in text.lower() or "dmca" in text.lower() and "takedown" in text.lower():
         return _env(
