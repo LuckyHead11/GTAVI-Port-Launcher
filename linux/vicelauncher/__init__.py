@@ -25,7 +25,7 @@ def _read_version() -> str:
         m = re.search(r"<Version>\s*([0-9][0-9.]*)\s*</Version>", text)
         if m:
             return m.group(1)
-    return "2.1.0"
+    return "2.1.1"
 
 
 VERSION = _read_version()

@@ -25,6 +25,14 @@ read the same `Recipes/*.json`, settings and state files.
 
 ## What's new
 
+### 2.1.1
+
+- Vice-Tay and hyphen now download their source from the board's own server, so the taken-down
+  GitHub repositories and the mirror's DNS/TLS problems no longer stop an install.
+- VIctory xmem clones GitHub directly again.
+- Clearer errors for a DMCA takedown, Windows Application Control blocking a build, an empty
+  repository, and Whiplash's Direct3D 12 shader-model check.
+
 ### 2.1.0
 
 - A large batch of Linux fixes, and much more Linux support: native Linux builds, automatic install

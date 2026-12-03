@@ -3,11 +3,11 @@
   "repo": "fxceless/victory-fork",
   "branch": "main",
   "gpuEnv": "VICTORY_D3D12_ADAPTER",
-  "clone": "https://git.gtahub.st/github/fxceless--victory-fork.git",
   "homepage": "https://git.gtahub.st/github/fxceless--victory-fork",
   "source": {
-    "type": "git",
-    "asset": "*",
+    "type": "url",
+    "url": "https://vice.kirbybirdies.com/downloads/mirrors/hyphen-main.zip",
+    "sha256": "adaee21b2e6b68bf90098de3fafe4e11a5be7347f75c9815faa32c89bfb08074",
     "dest": "app"
   },
   "prep": {
