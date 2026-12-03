@@ -111,7 +111,12 @@ public static class Score
         var progress = Clamp(e.Percent / 100.0, 0, 1) * 100;
 
         var fit = 0.38 * gpu + 0.26 * fps + 0.12 * stability + 0.08 * story + 0.16 * progress;
-        return (int)Math.Round(fit);
+
+        // A build tuned for a small card is the one that keeps inside it: that tuning is why it does
+        // not crash from a full card there. A card well above that size gains nothing from it.
+        var vram = e.Vram > 0 && rig.VramGb > 0 && rig.VramGb <= e.Vram + 2 ? 15 : 0;
+
+        return Math.Min(100, (int)Math.Round(fit + vram));
     }
 
     public static string FitLabel(int fit) => fit switch
@@ -139,6 +144,8 @@ public static class Score
 
         var reason = $"{vendor} · {pace}";
         if (e.Percent > 0) reason += $" · {e.Percent:0}% of the way";
+        if (e.Vram > 0 && rig.VramGb > 0 && rig.VramGb <= e.Vram + 2)
+            reason += $" · tuned for a {e.Vram} GB card";
         var note = HardwareCheck.Note(rig);
         return note is null ? reason : reason + " · " + note;
     }

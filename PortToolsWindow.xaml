@@ -147,6 +147,14 @@
         <TextBlock x:Name="CheckText" Style="{StaticResource Meta}" FontSize="11.5"
                    TextWrapping="Wrap" Margin="0,8,0,0"/>
 
+        <Border x:Name="LinksDivider" Style="{StaticResource Divider}" Visibility="Collapsed"/>
+        <StackPanel x:Name="LinksPanel" Visibility="Collapsed">
+          <TextBlock Text="DOWNLOADS" Style="{StaticResource H2}"/>
+          <StackPanel x:Name="LinksRow" Orientation="Horizontal"/>
+          <TextBlock x:Name="LinksNote" Style="{StaticResource Meta}" FontSize="11" Margin="0,8,0,0"
+                     TextWrapping="Wrap"/>
+        </StackPanel>
+
 
       </StackPanel>
     </ScrollViewer>

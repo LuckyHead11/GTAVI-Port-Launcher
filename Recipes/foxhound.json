@@ -63,5 +63,11 @@
     "exe": "",
     "args": ""
   },
-  "notes": "NVIDIA tuned fork of VIctory with DLSS. Foxhound.exe is its launcher: on the first start it asks for the game folder and remembers it. The layer itself is victory.exe in the same folder."
+  "notes": "NVIDIA tuned fork of VIctory with DLSS. Foxhound.exe is its launcher: on the first start it asks for the game folder and remembers it. The layer itself is victory.exe in the same folder.",
+  "links": [
+    {
+      "label": "Download Streamline",
+      "url": "https://github.com/NVIDIA-RTX/Streamline/releases/latest"
+    }
+  ]
 }

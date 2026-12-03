@@ -74,6 +74,9 @@ public sealed class Effort
     /// <summary>Filled by TrackerClient: the tracker's own 0-100 score.</summary>
     public double Percent { get; set; }
 
+    /// <summary>GB of video memory this build is tuned for, from its recipe; 0 when unknown.</summary>
+    public int Vram { get; set; }
+
     /// <summary>Filled by the window once the machine is detected: 0-100 fit for this rig.</summary>
     public int Fit { get; set; }
 

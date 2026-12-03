@@ -111,6 +111,7 @@ public static class RunnerCatalog
                 entry.Recipe.Writable ??= new List<string>();
                 entry.Recipe.Run ??= new RunSpec();
                 entry.Recipe.Presets ??= new List<LaunchPreset>();
+                entry.Recipe.Links ??= new List<RecipeLink>();
                 entry.Recipe.Repo ??= "";
                 if (string.IsNullOrWhiteSpace(entry.Recipe.Repo)) entry.Recipe.Repo = entry.Repo;
                 if (string.IsNullOrWhiteSpace(entry.Recipe.Branch)) entry.Recipe.Branch = entry.Branch;

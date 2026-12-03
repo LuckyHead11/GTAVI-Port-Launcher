@@ -308,7 +308,11 @@ public partial class MainWindow : Window
             // Build Watch does not publish star counts, so they come from GitHub, cached for a day.
             await StarCounts.ApplyAsync(candidates);
 
-            foreach (var effort in candidates) effort.Fit = Score.Fit(effort, _rig);
+            foreach (var effort in candidates)
+            {
+                effort.Vram = RecipeStore.TunedVram(effort.Id);
+                effort.Fit = Score.Fit(effort, _rig);
+            }
 
             // A hails port has no measurements of its own, so the site's ladder score is the only
             // quality figure there is; the row marks it as an estimate in its tooltip.
@@ -3802,7 +3806,11 @@ public partial class MainWindow : Window
         if (!string.Equals(before, _rig.GpuName, StringComparison.Ordinal))
             DebugLog.Write("system", "fit now uses " + _rig.GpuName + " · " + _rig.VramGb + " GB VRAM");
 
-        foreach (var row in _rows) row.Effort.Fit = Score.Fit(row.Effort, _rig);
+        foreach (var row in _rows)
+        {
+            row.Effort.Vram = RecipeStore.TunedVram(row.Effort.Id);
+            row.Effort.Fit = Score.Fit(row.Effort, _rig);
+        }
         ApplySort();
         PortList.Items.Refresh();
         if (_effort is not null) BuildDetail();

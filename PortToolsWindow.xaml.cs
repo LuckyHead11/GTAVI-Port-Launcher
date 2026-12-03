@@ -90,6 +90,8 @@ public partial class PortToolsWindow : Window
             ? $"The install records {state.Snapshot.Count} game files."
             : "This port has no recorded install snapshot.";
 
+        BuildLinks();
+
         if (!_locked) return;
 
         StatusText.Text = "Stop the port before changing presets, saves or shaders.";
@@ -260,6 +262,36 @@ public partial class PortToolsWindow : Window
             ImportZipBtn.IsEnabled = !_locked;
             ImportFolderBtn.IsEnabled = !_locked;
         }
+    }
+
+    /// <summary>Buttons for the files a port asks for but does not ship (Streamline, FidelityFX).</summary>
+    private void BuildLinks()
+    {
+        var links = _recipe.Links.Where(l => !string.IsNullOrWhiteSpace(l.Url)).ToList();
+        if (links.Count == 0) return;
+
+        foreach (var link in links)
+        {
+            var button = new Button
+            {
+                Content = string.IsNullOrWhiteSpace(link.Label) ? link.Url : link.Label,
+                Style = (Style)FindResource("Secondary"),
+                Tag = link.Url,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            button.Click += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo((string)button.Tag) { UseShellExecute = true }); }
+                catch (Exception ex) { StatusText.Text = "Could not open the page: " + ex.Message; }
+            };
+            LinksRow.Children.Add(button);
+        }
+
+        LinksNote.Text = links.Count == 1
+            ? "Opens the page for a file this port asks for but does not ship."
+            : "Pages for the files this port asks for but does not ship.";
+        LinksPanel.Visibility = Visibility.Visible;
+        LinksDivider.Visibility = Visibility.Visible;
     }
 
     private void ChangeRepo_Click(object sender, RoutedEventArgs e)

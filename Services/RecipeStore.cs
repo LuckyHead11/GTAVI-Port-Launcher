@@ -23,6 +23,13 @@ public static class RecipeStore
 
     public static bool ShippedExists(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
 
+    /// <summary>The card size a build was tuned for, in GB; 0 when its recipe does not say.</summary>
+    public static int TunedVram(string id)
+    {
+        try { return Load(id).Vram; }
+        catch { return 0; }
+    }
+
     private static System.Collections.Generic.Dictionary<string, string>? _byRepo;
     private static System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>? _byBuildWatch;
 

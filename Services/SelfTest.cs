@@ -190,6 +190,25 @@ public static class SelfTest
             Score.Fit(later, rig) > Score.Fit(early, rig) + 4,
             $"{Score.Fit(later, rig)} vs {Score.Fit(early, rig)}");
 
+        // A build tuned for a 6 GB card must win on one, and must not gain on a card far above it.
+        var small = new Rig { GpuVendor = "NVIDIA", GpuName = "test card", VramGb = 6 };
+        var lowmem = new Effort
+        {
+            Fps = 16, Stability = 0.85, Story = 0.2, Gpu = new[] { "NVIDIA" },
+            Playable = 1, Percent = 68, Vram = 6
+        };
+        var untuned = new Effort
+        {
+            Fps = 16, Stability = 0.85, Story = 0.2, Gpu = new[] { "NVIDIA" },
+            Playable = 1, Percent = 68
+        };
+        Check("a build tuned for a 6 GB card fits one better",
+            Score.Fit(lowmem, small) >= Score.Fit(untuned, small) + 10,
+            $"{Score.Fit(lowmem, small)} vs {Score.Fit(untuned, small)}");
+        Check("and gains nothing on a card far above it",
+            Score.Fit(lowmem, rig) == Score.Fit(untuned, rig),
+            $"{Score.Fit(lowmem, rig)} vs {Score.Fit(untuned, rig)}");
+
         var kelv = new Effort
         {
             Loads = 1, Boots = 1, Menu = 1, World = 1, Playable = 1,

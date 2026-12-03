@@ -287,6 +287,8 @@ class Recipe(JsonModel):
     shader_prep: ShaderPrepSpec = field(default_factory=ShaderPrepSpec)
     saves: str = ""
     presets: list = field(default_factory=list)
+    links: list = field(default_factory=list)   # [{label, url}] pages for files the port needs
+    vram: int = 0   # GB of video memory the build is tuned for; 0 when it does not say
     _extra: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -413,6 +415,7 @@ class Effort:
     rank: int = 0
     percent: float = 0
     fit: int = 0
+    vram: int = 0                    # GB the build is tuned for, from its recipe; 0 unknown
     from_hails: bool = False
     from_buildwatch: bool = False   # carried by buildwatch.online, whose numbers win
     verified: bool = False          # buildwatch.online has run this build itself

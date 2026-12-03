@@ -27,6 +27,13 @@ public sealed class RecipeFile
     public string Text { get; set; } = "";
 }
 
+/// <summary>A page the port needs a file from, opened in the browser.</summary>
+public sealed class RecipeLink
+{
+    public string Label { get; set; } = "";
+    public string Url { get; set; } = "";
+}
+
 public sealed class SourceSpec
 {
     public string Type { get; set; } = "git";
@@ -130,6 +137,13 @@ public sealed class Recipe
 
     /// <summary>Presets shipped with the recipe, beyond the user's own.</summary>
     public List<LaunchPreset> Presets { get; set; } = new();
+
+    /// <summary>Pages to open for files the port asks for but does not ship.</summary>
+    public List<RecipeLink> Links { get; set; } = new();
+
+    /// <summary>GB of video memory the build is tuned for; 0 when it does not say. A build tuned
+    /// for a small card scores higher on one, because that tuning is why it stays inside it.</summary>
+    public int Vram { get; set; }
 
     /// <summary>
     /// A port normally lives on GitHub as "owner/name". A full URL is used as it is, which is how a

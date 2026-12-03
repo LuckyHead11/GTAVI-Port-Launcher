@@ -152,5 +152,355 @@
       ]
     },
     "linuxFit": 96
+  },
+  {
+    "id": "darner",
+    "name": "Darner",
+    "repo": "tyr0nsur/Darner",
+    "branch": "main",
+    "approach": "Compatibility layer",
+    "gpu": [
+      "NVIDIA"
+    ],
+    "fps": 26,
+    "render": 0.85,
+    "story": 0.2,
+    "stability": 0.75,
+    "percent": 78,
+    "verified": true,
+    "notes": "VIctory's NVIDIA build as its own program: one darner.exe beside game_scarlett_master.exe in your dump, settings menu on F1, F3 for the stats. Visual parity is rated very good and frame drops are far fewer than the older forks. Its official repository is gone; this is the hourly mirror, and the launcher downloads the official v2026.12.02.02 exe (SHA-256 checked). Needs Windows 11, an RTX card and 32 GB of RAM; Windows 10 also wants Microsoft's newer Direct3D 12 runtime, which the program fetches itself.",
+    "recipe": {
+      "id": "darner",
+      "repo": "tyr0nsur/Darner",
+      "branch": "main",
+      "homepage": "https://codefloe.com/TrustNo1/Darner",
+      "gpuEnv": "DARNER_ADAPTER",
+      "readme": "README.md",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/tyr0nsur/Darner/releases/download/v2026.12.02.02/darner.exe",
+        "sha256": "8997fdb3da56bde89e185d268859de2f59ba8b1c314ff3dc9c740ed719efa6d1",
+        "dest": "game"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "game\\darner.exe",
+        "args": "play \"{gameExe}\"",
+        "workingDir": "game"
+      },
+      "flags": [
+        {
+          "key": "--preload",
+          "label": "Prepare shaders first",
+          "desc": "Translates every shader and builds the pipelines earlier runs drew with before the game starts, so it stutters far less while you play. Takes a while. The F1 menu's PRELOAD SHADERS does the same, and a new build needs it again.",
+          "kind": "Switch",
+          "section": "Before the game starts"
+        },
+        {
+          "key": "--series-s",
+          "label": "Series S profile",
+          "desc": "Runs the lighter Series S build: a 1280x720 scene inside, softer and faster.",
+          "kind": "Switch",
+          "section": "Picture"
+        },
+        {
+          "key": "--res {value}",
+          "label": "Output size",
+          "desc": "1440 (2560x1440 output and scene), 1080to1440 (a 1080p scene the game upscales to 1440p, faster) or 4k (the stock 3840x2160 output).",
+          "kind": "Value",
+          "section": "Picture",
+          "default": "1440",
+          "value": "1440"
+        },
+        {
+          "key": "--dlss {value}",
+          "label": "DLSS mode",
+          "desc": "off, dlaa, quality, balanced, performance or ultraperformance. Needs NVIDIA's DLSS files, which the first start offers to download (about 70 MB).",
+          "kind": "Value",
+          "section": "Picture",
+          "default": "quality",
+          "value": "quality"
+        },
+        {
+          "key": "--framegen {value}",
+          "label": "DLSS frame generation",
+          "desc": "2 to 6: frames shown for each one the game draws. RTX 40 cards do 2x; more needs an RTX 50 (or the MFG Unlocker mod on RTX 20 and 30). Off when left empty.",
+          "kind": "Value",
+          "section": "Frame generation",
+          "default": "",
+          "value": "2"
+        },
+        {
+          "key": "--fg-type {value}",
+          "label": "Frame generation type",
+          "desc": "auto (DLSS frame generation where the card has it, else AMD FSR 3), dlss, fsr, or fsr4 (experimental, 2x at most). FSR 3 needs DLSS upscaling on and AMD's FidelityFX files, which the first start offers to download (about 30 MB).",
+          "kind": "Value",
+          "section": "Frame generation",
+          "default": "auto",
+          "value": "auto"
+        },
+        {
+          "key": "--fps {value}",
+          "label": "Frame rate cap",
+          "desc": "30 to 1000; 30 is the game's own rate and 1000 means no cap. A cap cannot raise the frame rate, it only keeps pacing even.",
+          "kind": "Value",
+          "section": "Frame generation",
+          "default": "1000",
+          "value": "60"
+        },
+        {
+          "key": "DARNER_HOME",
+          "label": "Data folder",
+          "desc": "Where settings, saves, caches and logs go. Empty keeps %LOCALAPPDATA%\\darner. It has to be an absolute path outside the game folder.",
+          "kind": "Env",
+          "section": "Files and input",
+          "default": ""
+        },
+        {
+          "key": "DARNER_PROMPTS",
+          "label": "Button prompts",
+          "desc": "xbox (the default), keyboard, playstation, or auto to follow the pad that is plugged in.",
+          "kind": "Env",
+          "section": "Files and input",
+          "default": ""
+        }
+      ],
+      "writable": [
+        "*.log",
+        "*.cfg",
+        "D3D12/**",
+        "fidelityfx/**"
+      ],
+      "shaderPrep": {
+        "exe": "game\\darner.exe",
+        "args": "preload \"{game}\" --used"
+      }
+    }
+  },
+  {
+    "id": "victory-lowmem",
+    "name": "VIctory lowmem",
+    "repo": "lmaoroflexe/victory-lowmem",
+    "branch": "main",
+    "approach": "Compatibility layer",
+    "gpu": [
+      "NVIDIA"
+    ],
+    "fps": 16,
+    "render": 0.84,
+    "story": 0.2,
+    "stability": 0.85,
+    "percent": 68,
+    "verified": true,
+    "notes": "A fork of VIctory-NVIDIA for a 6 GB card and 16 GB of RAM: less stutter, no freeze when the world loads and fewer crashes from a full card, at about the same frame rate. It has no releases, so the launcher builds it from source with Rust (the first install takes a while). Its own Play-lowmem.cmd settings are a preset in Tools; a plain start is the fork with its always-on fixes only. Settings, saves and caches stay under %LOCALAPPDATA%\\victory. Scored higher here on a 6 GB or 8 GB NVIDIA card than on a bigger one: the memory tuning is what keeps it inside a card that size.",
+    "recipe": {
+      "id": "victory-lowmem",
+      "repo": "lmaoroflexe/victory-lowmem",
+      "branch": "main",
+      "gpuEnv": "VICTORY_D3D12_ADAPTER",
+      "readme": "README.md",
+      "source": {
+        "type": "git",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "cargo",
+        "args": "--locked -p victory"
+      },
+      "run": {
+        "exe": "app\\target\\release\\victory.exe",
+        "args": "play \"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "flags": [
+        {
+          "key": "--preload",
+          "label": "Prepare shaders first",
+          "desc": "Translates every shader and builds the pipelines earlier runs drew with before the game starts, so it stutters far less while you play. Takes a while.",
+          "kind": "Switch",
+          "section": "Before the game starts"
+        },
+        {
+          "key": "--series-s",
+          "label": "Series S profile",
+          "desc": "Runs the lighter Series S build: a 1280x720 scene inside, softer and faster. What the fork was tested on.",
+          "kind": "Switch",
+          "section": "Picture"
+        },
+        {
+          "key": "--res {value}",
+          "label": "Output size",
+          "desc": "1440 (2560x1440 output and scene), 1080to1440 (a 1080p scene the game upscales to 1440p) or 4k (the stock 3840x2160 output).",
+          "kind": "Value",
+          "section": "Picture",
+          "default": "1440",
+          "value": "1440"
+        },
+        {
+          "key": "--dlss {value}",
+          "label": "DLSS mode",
+          "desc": "off, dlaa, quality, balanced or performance. Needs NVIDIA's DLSS files, which the first start offers to download.",
+          "kind": "Value",
+          "section": "Picture",
+          "default": "quality",
+          "value": "quality"
+        },
+        {
+          "key": "--framegen {value}",
+          "label": "DLSS frame generation",
+          "desc": "2 to 6: frames shown for each one the game draws. RTX 40 cards do 2x; more needs an RTX 50 (or the MFG Unlocker mod on RTX 20 and 30). Off when left empty.",
+          "kind": "Value",
+          "section": "Frame generation",
+          "default": "",
+          "value": "2"
+        },
+        {
+          "key": "--fg-type {value}",
+          "label": "Frame generation type",
+          "desc": "auto (DLSS frame generation where the card has it, else AMD FSR 3), dlss or fsr. FSR 3 needs DLSS upscaling on and AMD's FidelityFX files, which the first start offers to download.",
+          "kind": "Value",
+          "section": "Frame generation",
+          "default": "auto",
+          "value": "auto"
+        },
+        {
+          "key": "--fps {value}",
+          "label": "Frame rate cap",
+          "desc": "30 to 1000; 30 is the game's own rate and 1000 means no cap.",
+          "kind": "Value",
+          "section": "Frame generation",
+          "default": "1000",
+          "value": "60"
+        },
+        {
+          "key": "--set VICTORY_POOL_SMALL={value}",
+          "label": "Small texture blocks",
+          "desc": "1 packs textures of 64 KB or less in 4 KB steps: about 800 MB less video memory and 10 to 13 fps more on the author's 6 GB card, but trees flashed in and out there. 0 keeps the normal packing.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "0",
+          "value": "1"
+        },
+        {
+          "key": "--set VICTORY_BLOCK_ROOM_MB={value}",
+          "label": "Room counted in texture blocks (MB)",
+          "desc": "Of the empty space inside texture blocks only this much counts as room for new textures. 192 kept the author's 6 GB card at its budget after teleports and long play.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "",
+          "value": "192"
+        },
+        {
+          "key": "--set VICTORY_TRIM={value}",
+          "label": "Hand unused memory back",
+          "desc": "1 hands memory the title has not touched back to Windows when free RAM falls below the line set next to it, never while pipelines are being made.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "0",
+          "value": "1"
+        },
+        {
+          "key": "--set VICTORY_TRIM_MB={value}",
+          "label": "Free RAM line for the trim (MB)",
+          "desc": "The trim fires when free RAM drops under this. 1200 was better than the default line of about 3 GB on the author's 16 GB PC.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "",
+          "value": "1200"
+        },
+        {
+          "key": "--set VICTORY_PIPELINE_WAIT_MS={value}",
+          "label": "A frame's wait for a shader (ms)",
+          "desc": "25 has a frame wait at most this long for a shader that is still compiling, which smooths hitches when new effects appear.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "",
+          "value": "25"
+        },
+        {
+          "key": "--set VICTORY_PIPELINE_LOWEST={value}",
+          "label": "Compile threads at high priority",
+          "desc": "0 runs the shader compile threads at a higher priority. Aimed at the same hitches.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "",
+          "value": "0"
+        },
+        {
+          "key": "--set VICTORY_SLOT_EVICT={value}",
+          "label": "Slot eviction scan",
+          "desc": "1 keeps the once-a-second scan that frees texture slots. 0 turns it off: it freed nothing in this title.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "0",
+          "value": "0"
+        },
+        {
+          "key": "--set VICTORY_PREFETCH_COLD={value}",
+          "label": "Prefetch swapped-out memory",
+          "desc": "1 has the fork fetch memory that was swapped out in one go before a copy. 0 turns it off: it showed more hitches than gain in its one test.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "",
+          "value": "0"
+        },
+        {
+          "key": "--set VICTORY_LEVELS_ON_DEMAND={value}",
+          "label": "Texture levels on demand",
+          "desc": "1 copies only the detail levels the game has loaded, which uses 2 to 3 GB less video memory at the cost of picture quality. Auto suits cards up to 8 GB.",
+          "kind": "Value",
+          "section": "Memory",
+          "default": "auto",
+          "value": "1"
+        },
+        {
+          "key": "VICTORY_MNK",
+          "label": "Mouse and keyboard",
+          "desc": "1 turns on mouse and keyboard control. Bindings come from bindings.ini in the port folder.",
+          "kind": "Env",
+          "section": "Controls",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_MOUSE_CAPTURE",
+          "label": "Capture the mouse",
+          "desc": "1 keeps the mouse inside the game window while it is focused.",
+          "kind": "Env",
+          "section": "Controls",
+          "default": ""
+        },
+        {
+          "key": "VICTORY_KEEP_AWAKE",
+          "label": "Keep Windows awake",
+          "desc": "1 stops Windows from sleeping while the game runs.",
+          "kind": "Env",
+          "section": "Controls",
+          "default": ""
+        }
+      ],
+      "writable": [
+        "*.log",
+        "*.json",
+        "*.cfg",
+        "target/**"
+      ],
+      "shaderPrep": {
+        "exe": "app\\target\\release\\victory.exe",
+        "args": "warm --used"
+      },
+      "presets": [
+        {
+          "name": "Low-memory build (6 GB / 16 GB)",
+          "args": "--set VICTORY_PIPELINE_WAIT_MS=25 --set VICTORY_PIPELINE_LOWEST=0 --set VICTORY_SLOT_EVICT=0 --set VICTORY_POOL_SMALL=1 --set VICTORY_PREFETCH_COLD=0 --set VICTORY_BLOCK_ROOM_MB=192 --set VICTORY_TRIM=1 --set VICTORY_TRIM_MB=1200"
+        },
+        {
+          "name": "Low-memory + lower graphics",
+          "args": "--set VICTORY_PIPELINE_WAIT_MS=25 --set VICTORY_PIPELINE_LOWEST=0 --set VICTORY_SLOT_EVICT=0 --set VICTORY_POOL_SMALL=1 --set VICTORY_PREFETCH_COLD=0 --set VICTORY_BLOCK_ROOM_MB=192 --set VICTORY_TRIM=1 --set VICTORY_TRIM_MB=1200 --set VICTORY_LOW_SHADOWS=2 --set VICTORY_LOW_VOLUMETRIC=1 --set VICTORY_LOD_SCALE=0.35 --set VICTORY_SMALL_CULL=2 --set VICTORY_GRASS_SHADOWS=0 --set VICTORY_SHADOW_EXTRAS=0 --set VICTORY_TREE_TESS=0 --set VICTORY_TESS_LOW=1 --set VICTORY_VOLUMETRIC_QUALITY=0 --set VICTORY_TREE_QUALITY=0 --set VICTORY_GAME_SETTINGS=6c=0,7c=0,88=0,8c=0,a4=0,b0=0,b8=0,110=0,118=0,12c=0,130=0,15c=0,168=0,19c=0,214=0"
+        }
+      ],
+      "vram": 6
+    }
   }
 ]

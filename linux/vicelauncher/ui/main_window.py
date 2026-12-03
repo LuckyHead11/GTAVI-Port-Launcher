@@ -495,6 +495,10 @@ class MainWindow(Gtk.ApplicationWindow):
         stars.apply(ordered)
 
         for e in ordered:
+            try:
+                e.vram = int(recipe_store.load(e.id).vram or 0)
+            except Exception:  # noqa: BLE001 - a missing or broken recipe just leaves the fit alone
+                e.vram = 0
             e.fit = score.fit(e, self.rig)
 
         # A hails port has no measurements of its own: the site's ladder score is the only figure.

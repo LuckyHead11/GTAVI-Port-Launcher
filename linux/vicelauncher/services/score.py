@@ -95,7 +95,11 @@ def fit(e: Effort, rig: Rig) -> int:
     # goes nowhere: the project's own progress is a fifth of the score.
     progress = clamp(e.percent / 100.0, 0, 1) * 100
     value = 0.38 * gpu + 0.26 * fps + 0.12 * stability + 0.08 * story + 0.16 * progress
-    return int(round(value))
+    # A build tuned for a small card is the one that keeps inside it: that tuning is why it does
+    # not crash from a full card there. A card well above that size gains nothing from it.
+    if e.vram > 0 and rig.vram_gb > 0 and rig.vram_gb <= e.vram + 2:
+        value += 15
+    return min(100, int(round(value)))
 
 
 def fit_label(f: int) -> str:
@@ -124,4 +128,6 @@ def fit_reason(e: Effort, rig: Rig, f: int) -> str:
         pace = f"{fmt0(e.fps)} fps, far from playable speed"
     if e.percent > 0:
         pace += f" · {fmt0(e.percent)}% of the way"
+    if e.vram > 0 and rig.vram_gb > 0 and rig.vram_gb <= e.vram + 2:
+        pace += f" · tuned for a {e.vram} GB card"
     return f"{vendor} · {pace}"
