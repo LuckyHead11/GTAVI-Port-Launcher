@@ -637,9 +637,9 @@ class InstallEngine:
             toolchain.ensure_pkgconfig(self.recipe.setup_pkgconfig, log, cancel)
             # Rustup's cargo honours the project's rust-toolchain.toml (and installs the pinned
             # toolchain); a distribution cargo on PATH would ignore it.
-            cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
-            if os.path.isdir(cargo_bin):
-                env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", os.environ.get("PATH", ""))
+            extra = [os.path.join(os.path.expanduser("~"), ".cargo", "bin")]
+            extra += [folder for folder in toolchain.portable_bins() if os.path.isdir(folder)]
+            env["PATH"] = os.pathsep.join(extra + [env.get("PATH", os.environ.get("PATH", ""))])
             tokens = shlex.split(self.recipe.prep.args or "")
             subs = {"{game}": game_dir, "{gameExe}": game_exe or "", "{port}": self.port_dir}
             args = []

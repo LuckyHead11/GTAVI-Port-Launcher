@@ -139,6 +139,25 @@ def mingw_home() -> str:
     return os.path.join(paths.local_root(), "toolchain", "llvm-mingw")
 
 
+def arch_home() -> str:
+    """Where packages extracted for an immutable image live (SteamOS, Bazzite)."""
+    return os.path.join(paths.local_root(), "toolchain", "arch")
+
+
+def portable_bins() -> List[str]:
+    return [os.path.join(mingw_home(), "bin"), os.path.join(arch_home(), "usr", "bin")]
+
+
+def _find_tool(tool: str) -> Optional[str]:
+    if os.sep in tool:
+        return tool if os.path.isfile(tool) and os.access(tool, os.X_OK) else None
+    for folder in portable_bins():
+        candidate = os.path.join(folder, tool)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return which(tool)
+
+
 def _portable_mingw() -> Optional[str]:
     gcc = os.path.join(mingw_home(), "bin", MINGW_GCC)
     return gcc if os.path.isfile(gcc) and os.access(gcc, os.X_OK) else None
@@ -159,6 +178,17 @@ def install_portable_mingw(log: Callable[[str], None],
     dest = mingw_home()
     archive = os.path.join(os.path.dirname(dest), "llvm-mingw.tar.xz")
     staging = dest + ".new"
+
+    already = _portable_mingw()
+    if already is not None:
+        clang_cl = os.path.join(dest, "bin", "clang-cl")
+        if not os.path.exists(clang_cl) and os.path.isfile(os.path.join(dest, "bin", "clang")):
+            try:
+                os.symlink("clang", clang_cl)
+            except OSError:
+                pass
+        return already
+
     try:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         log("Downloading a portable MinGW into your home (about 84 MB, once)…")
@@ -181,6 +211,10 @@ def install_portable_mingw(log: Callable[[str], None],
             os.remove(archive)
         except OSError:
             pass
+        bin_dir = os.path.join(dest, "bin")
+        clang_cl = os.path.join(bin_dir, "clang-cl")
+        if os.path.isfile(os.path.join(bin_dir, "clang")) and not os.path.exists(clang_cl):
+            os.symlink("clang", clang_cl)
         log(f"MinGW is installed in {dest}.")
         return _portable_mingw()
     except Exception as ex:  # noqa: BLE001 - fall back to the distribution package
@@ -640,7 +674,7 @@ INSTALL_PREFIX = {
 def ensure_setup_tools(tools, log: Callable[[str], None],
                        cancel: Optional[CancelToken] = None) -> None:
     """Install the commands a project's setup script names, with the distribution's package."""
-    missing = [tool for tool in tools or [] if which(tool) is None]
+    missing = [tool for tool in tools or [] if _find_tool(tool) is None]
     if not missing:
         return
 
@@ -657,6 +691,36 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
         missing.remove("cargo-xwin")
         if not missing:
             return
+
+    # The tools that a portable copy can provide: LLVM and MinGW come from llvm-mingw (which carries
+    # clang, lld-link, llvm-lib and the MinGW wrappers), glslang and widl from Arch packages.
+    llvm_tools = {"clang-cl", "lld-link", "llvm-lib", "x86_64-w64-mingw32-gcc",
+                  "x86_64-w64-mingw32-g++", "x86_64-w64-mingw32-strip"}
+    arch_packages = []
+    if any(tool in llvm_tools for tool in missing):
+        if install_portable_mingw(log, cancel) is None:
+            log("The portable LLVM/MinGW could not be installed.")
+    if "glslangValidator" in missing:
+        arch_packages.append("glslang")
+    if "widl" in missing:
+        arch_packages.append("mingw-w64-tools")
+    if arch_packages:
+        install_arch_packages(arch_packages, log, cancel)
+        # Some distributions name the Wine IDL compiler with the target prefix.
+        arch_bin = os.path.join(arch_home(), "usr", "bin")
+        prefixed = os.path.join(arch_bin, "x86_64-w64-mingw32-widl")
+        plain = os.path.join(arch_bin, "widl")
+        if os.path.isfile(prefixed) and not os.path.exists(plain):
+            try:
+                os.symlink("x86_64-w64-mingw32-widl", plain)
+            except OSError:
+                pass
+
+    still = [tool for tool in missing if _find_tool(tool) is None]
+    if not still:
+        log("The tools this build needs are installed in your home folder.")
+        return
+    missing = still
 
     family = _family()
     packages = sorted({TOOL_PACKAGES.get(tool, {}).get(family, "") for tool in missing} - {""})
@@ -678,10 +742,33 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
 
     log("Installing the tools this build needs: " + " ".join(packages) + " (one password prompt)…")
     code = run(argv, os.path.expanduser("~"), None, log, cancel)
-    still = [tool for tool in missing if which(tool) is None]
+    still = [tool for tool in missing if _find_tool(tool) is None]
     if still:
         raise RuntimeError(f"Could not install {', '.join(still)} (exit {code}). Install them with: "
                            + prefix + " " + " ".join(packages))
+
+
+ARCH_PACKAGE_URL = "https://archlinux.org/packages/extra/x86_64/{name}/download/"
+
+
+def install_arch_packages(names, log: Callable[[str], None],
+                          cancel: Optional[CancelToken] = None) -> bool:
+    """Extract Arch packages into the user's home: SteamOS and Bazzite are Arch underneath."""
+    if not names:
+        return True
+    root = arch_home()
+    archive_dir = os.path.join(root, "packages")
+    os.makedirs(archive_dir, exist_ok=True)
+    for name in names:
+        archive = os.path.join(archive_dir, name + ".pkg.tar.zst")
+        try:
+            log(f"Fetching {name} into your home folder…")
+            http.download(ARCH_PACKAGE_URL.format(name=name), archive, 0, None, cancel, timeout=120)
+            run(["tar", "-xf", archive, "-C", root], archive_dir, None, log, cancel)
+        except Exception as ex:  # noqa: BLE001
+            log(f"{name} could not be fetched ({ex}).")
+            return False
+    return True
 
 
 def ensure_pkgconfig(modules, log: Callable[[str], None],
