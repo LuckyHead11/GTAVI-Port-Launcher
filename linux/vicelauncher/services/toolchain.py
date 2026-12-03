@@ -158,6 +158,12 @@ def _find_tool(tool: str) -> Optional[str]:
     return which(tool)
 
 
+def _runs(tool: str) -> bool:
+    """True when the tool starts and prints something: the build reads its version line."""
+    path = _find_tool(tool)
+    return bool(path) and bool(run_capture([path, "--version"]))
+
+
 def _portable_mingw() -> Optional[str]:
     gcc = os.path.join(mingw_home(), "bin", MINGW_GCC)
     return gcc if os.path.isfile(gcc) and os.access(gcc, os.X_OK) else None
@@ -638,6 +644,10 @@ TOOL_PACKAGES = {
                                "arch": "mingw-w64-gcc", "suse": "cross-x86_64-w64-mingw32-gcc-c++"},
     "widl": {"fedora": "wine-devel", "debian": "mingw-w64-tools", "arch": "mingw-w64-tools",
              "suse": "mingw64-tools"},
+    "ninja": {"fedora": "ninja-build", "debian": "ninja-build", "arch": "ninja", "suse": "ninja"},
+    "make": {"fedora": "make", "debian": "make", "arch": "make", "suse": "make"},
+    "flex": {"fedora": "flex", "debian": "flex", "arch": "flex", "suse": "flex"},
+    "bison": {"fedora": "bison", "debian": "bison", "arch": "bison", "suse": "bison"},
 }
 
 # pkg-config module -> the development package that provides it.
@@ -713,6 +723,18 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
         if os.path.isfile(prefixed) and not os.path.exists(plain):
             try:
                 os.symlink("x86_64-w64-mingw32-widl", plain)
+            except OSError:
+                pass
+
+    # A glslang taken from an Arch package needs Arch's libraries: without them it prints nothing
+    # at all, and mesa's build stops on that empty version line (#86). Drop it, so the
+    # distribution's own package is installed below instead.
+    if "glslangValidator" in missing and not _runs("glslangValidator"):
+        broken = _find_tool("glslangValidator")
+        if broken:
+            try:
+                os.replace(broken, broken + ".unusable")
+                log("The portable glslangValidator does not run here; using the distribution's own.")
             except OSError:
                 pass
 

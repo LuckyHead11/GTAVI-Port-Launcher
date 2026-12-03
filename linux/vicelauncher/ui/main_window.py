@@ -1913,6 +1913,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         flag_env = launcher.build_env(self.flags)
 
+        state.runs += 1
         self.running = True
         self.launch_owner = effort
         board.set_playing(effort.id, effort.name, "/".join(effort.gpu or []))
@@ -2087,6 +2088,25 @@ class MainWindow(Gtk.ApplicationWindow):
 
         if attempt is not None and star.due(attempt.elapsed, self.settings.star_asked):
             self._ask_for_star()
+        if (attempt is not None and attempt.elapsed >= 60 and state.runs > 2
+                and not state.review_asked and self.settings.share_data is True):
+            state.review_asked = True
+            port_store.save_state(self.settings, effort.id, state)
+            self._ask_for_review(effort, state)
+
+    def _ask_for_review(self, effort: Effort, state: PortState) -> None:
+        """After the third run of a port, ask once whether to review it; a review is public, so
+        only when sharing is on, the same rule the review button follows."""
+        def answer(yes: bool) -> None:
+            if not yes:
+                return
+            from .review_dialog import ReviewDialog
+            ReviewDialog(self.get_application(), self.settings, effort.id, effort.name,
+                         state.installed_ref, lambda _ok: self.build_detail()).present()
+
+        confirm(self, f"You have run {effort.name} {state.runs} times.",
+                "Want to say how it ran? A review is one per port per day, and it shows the machine it ran on.",
+                "Review it", answer)
 
     def _ask_for_star(self) -> None:
         self.settings.star_asked = True

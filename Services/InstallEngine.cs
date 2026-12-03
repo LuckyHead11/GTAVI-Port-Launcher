@@ -57,6 +57,10 @@ public sealed class InstallEngine
                                               Action<string> log, CancellationToken ct)
     {
         var id = _effort.Id;
+        if (string.Equals(_effort.Platform, "linux", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "This build is native to Linux, so it cannot be installed or run from Windows. " +
+                "Use ViceLauncher on Linux for it.");
         var gameRoot = _settings.GameFolder;
         if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
             throw new InvalidOperationException("No GTA VI folder selected.");
@@ -116,18 +120,23 @@ public sealed class InstallEngine
         await PrepAsync(progress, log, ct);
 
         // A port that rewrote one of the linked game files did so through the link: report it once, here.
-        // Other programs write to the game folder too — a frame-generation mod keeps .ini and .json
-        // state next to the game — so only a game archive or executable counts as damage.
+        // The installer only links the game folder, and a port that has not run cannot write through a
+        // link, so a change here came from outside it: the game open in another port, a backup tool, or
+        // a script the user ran. It is reported rather than failing the install (#81, #82).
         var changed = VerifyGameFolder(state);
-        var damaged = changed.Where(IsGameAsset).ToList();
-        if (damaged.Count > 0)
-            throw new InvalidOperationException(
-                $"The installer changed {damaged.Count} of your game files: {string.Join(", ", damaged.Take(3))}.");
-
         if (changed.Count > 0)
-            log($"Note: {changed.Count} other file(s) in the game folder changed while installing " +
-                $"({string.Join(", ", changed.Take(3))}). None is a game archive or executable, so this is " +
-                "another program writing there, usually a mod.");
+        {
+            var names = string.Join(", ", changed.Take(3));
+            if (_recipe.Prep.Type == "setup-cmd")
+                throw new InvalidOperationException(
+                    $"The port's own setup changed {changed.Count} of your game files: {names}. " +
+                    "Check them in your game folder before playing.");
+
+            log($"WARNING: {changed.Count} game file(s) changed while installing ({names}). The launcher " +
+                "only links the game files, so another program wrote them: the game running in another " +
+                "port, a backup or antivirus tool, or a script you ran. Check them if that was not you.");
+            state.Snapshot = Hardlinker.Snapshot(state.GameRoot!);
+        }
 
         state.Exe = ResolveExe(_recipe.Run.Exe);
         state.WorkDir = ResolveExe(_recipe.Run.WorkingDir);
@@ -395,9 +404,11 @@ public sealed class InstallEngine
         switch (_recipe.Prep.Type)
         {            case "cargo":
             {
-                var cargoArgs = string.IsNullOrWhiteSpace(_recipe.Prep.Args)
-                    ? "build --release"
-                    : "build --release " + _recipe.Prep.Args;
+                // A recipe that names its own profile cannot also be given --release: cargo refuses both.
+                var extra = _recipe.Prep.Args.Trim();
+                var profile = extra.Contains("--profile", StringComparison.Ordinal) ? "" : "--release ";
+                var cargoArgs = "build " + profile + extra;
+                if (cargoArgs.Trim() == "build") cargoArgs = "build --release";
                 progress.Report(new InstallProgress(Phase.Building, null, "Checking Rust"));
                 await Runner.CheckAsync("cargo", "--version", ct);
                 progress.Report(new InstallProgress(Phase.Building, null, "Building with cargo"));

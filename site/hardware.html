@@ -31,7 +31,7 @@
   <div class="list-head" style="margin-top:26px">
     <div>
       <h1>Hardware</h1>
-      <p class="lede">What the machines behind the reviews actually are, and which of them run the most ports.</p>
+      <p class="lede">What the machines running the launchers actually are, and which of them run the most ports.</p>
     </div>
     <div class="right">
       <a class="btn" href="index.html">Back to the board</a>
@@ -39,22 +39,29 @@
   </div>
 
   <div class="statgrid">
-    <div class="panel stat"><span class="k">Reviews with hardware</span><span class="v" id="hw-reviews">—</span></div>
+    <div class="panel stat"><span class="k">Launchers reporting hardware</span><span class="v" id="hw-machines">—</span></div>
     <div class="panel stat"><span class="k">Distinct GPUs</span><span class="v" id="hw-gpus">—</span></div>
     <div class="panel stat"><span class="k">Distinct CPUs</span><span class="v" id="hw-cpus">—</span></div>
     <div class="panel stat"><span class="k">Most common RAM</span><span class="v" id="hw-ram-top">—</span></div>
   </div>
 
+  <section class="panel" style="margin-top:18px">
+    <h2>What the numbers say</h2>
+    <div class="rank" id="hw-insights"></div>
+    <p class="note" style="margin-top:12px">From the reviews that carried a frame rate or a verdict.
+      Small samples, so read them as hints rather than benchmarks.</p>
+  </section>
+
   <div class="hw-cols">
     <section class="panel">
-      <h2>GPUs by reviews</h2>
+      <h2>GPUs by launchers</h2>
       <div class="rank" id="hw-gpu"></div>
-      <p class="note" style="margin-top:12px">Hover a row for the ports it ran and its average verdict.</p>
+      <p class="note" style="margin-top:12px">Hover a row for the ports it ran and the mean verdict of its reviews.</p>
     </section>
     <section class="panel">
-      <h2>CPUs by reviews</h2>
+      <h2>CPUs by launchers</h2>
       <div class="rank" id="hw-cpu"></div>
-      <p class="note" style="margin-top:12px">Hover a row for the ports it ran and its average verdict.</p>
+      <p class="note" style="margin-top:12px">Hover a row for the ports it ran and the mean verdict of its reviews.</p>
     </section>
   </div>
 
@@ -72,21 +79,31 @@
   <section class="panel" style="margin-top:18px">
     <h2>Memory</h2>
     <div class="rank" id="hw-ram"></div>
-    <p class="note" style="margin-top:12px">How much RAM the machines that reviewed a port reported.</p>
+    <p class="note" style="margin-top:12px">How much RAM the launchers reported.</p>
+  </section>
+
+  <section class="panel" style="margin-top:18px">
+    <h2>Card and processor together</h2>
+    <div class="hw-scroll">
+      <div class="hw-table" id="hw-pairs">
+        <p class="note">Reading the hardware…</p>
+      </div>
+    </div>
   </section>
 
   <section class="panel" style="margin-top:18px">
     <h2>Port by port</h2>
     <div class="hw-scroll">
       <div class="hw-table" id="hw-ports">
-        <p class="note">Reading the reviews…</p>
+        <p class="note">Reading the launchers…</p>
       </div>
     </div>
   </section>
 
   <p class="note" style="margin-top:18px">
-    Counted across every review on the board. Hardware names are what the launcher sent: one card or CPU
-    can appear under more than one spelling, and a machine only counts once per port it reviewed.
+    Counted across every launcher that shares, not only the ones that left a review. A launcher counts
+    once per port it ran. Hardware names are what the launcher sent, so one card or CPU can appear under
+    more than one spelling.
   </p>
 
 </main>

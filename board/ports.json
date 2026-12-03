@@ -1,5 +1,176 @@
 [
   {
+    "id": "victory-xmem",
+    "name": "VIctory-xmem",
+    "gpu": "AMD",
+    "repo": "lobomfz/VIctory-xmem",
+    "score": 84,
+    "verified": false,
+    "source": "buildwatch"
+  },
+  {
+    "id": "revictory",
+    "name": "ReVIctory",
+    "gpu": "AMD",
+    "repo": "ReTerryDavis/ReVIctory",
+    "score": 83,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "darner",
+    "name": "Darner",
+    "gpu": "NVIDIA",
+    "repo": "tyr0nsur/Darner",
+    "score": 82,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "vesper",
+    "name": "Vesper",
+    "gpu": "AMD",
+    "repo": "monte-alt/vesper",
+    "score": 80,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "jaxe",
+    "name": "JAXE",
+    "gpu": "NVIDIA",
+    "repo": "eikkapine/jaxe",
+    "score": 80,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "mandy",
+    "name": "mandy",
+    "gpu": "NVIDIA",
+    "repo": "ProjectLeonida/mandy",
+    "score": 74,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "victory-ma",
+    "name": "VIctory-MA",
+    "gpu": "NVIDIA",
+    "repo": "MahanYTT/VIctory-MA",
+    "score": 73,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "foxhound",
+    "name": "foxhound",
+    "gpu": "NVIDIA",
+    "repo": "readmet3xt-lab/foxhound",
+    "score": 73,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "leila",
+    "name": "Leila",
+    "gpu": "NVIDIA",
+    "repo": "tshadofr/Leila",
+    "score": 70,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "vividia",
+    "name": "VIvidia",
+    "gpu": "NVIDIA",
+    "repo": "RedLightDOWN/VIvidia",
+    "score": 69,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "victory-lowmem",
+    "name": "victory-lowmem",
+    "gpu": "NVIDIA",
+    "repo": "lmaoroflexe/victory-lowmem",
+    "score": 68,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "miranda",
+    "name": "Miranda",
+    "gpu": "NVIDIA",
+    "repo": "OBERON-gg/miranda",
+    "score": 65,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "klbf-lab",
+    "name": "KLBF Lab",
+    "gpu": "NVIDIA",
+    "repo": "PastiiJay/klbf-lab",
+    "score": 64,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "project-echidna",
+    "name": "Project Echidna",
+    "gpu": "NVIDIA",
+    "repo": "fauxn9/Project-Echidna",
+    "score": 63,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "victory-bogdy",
+    "name": "VIctory Bogdy",
+    "gpu": "AMD",
+    "repo": "ByBogdy/victory-bogdy",
+    "score": 60,
+    "verified": false,
+    "source": "buildwatch"
+  },
+  {
+    "id": "hyphen",
+    "name": "hyphen",
+    "gpu": "NVIDIA",
+    "repo": "fxceless/victory-fork",
+    "score": 60,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "victory-rtx3050-4gb",
+    "name": "VIctory-RTX3050-4gb",
+    "gpu": "NVIDIA",
+    "repo": "ImTaneax/VIctory-RTX3050-4gb",
+    "score": 54,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "dexnom",
+    "name": "DexNom",
+    "gpu": "NVIDIA",
+    "repo": "DexNom/VIctory",
+    "score": 47,
+    "verified": false,
+    "source": "buildwatch"
+  },
+  {
+    "id": "kelvaroq",
+    "name": "Kelvaroq",
+    "gpu": "NVIDIA",
+    "repo": "stellarr-studio/kelvaroq",
+    "score": 42,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
     "id": "whiplash-amd",
     "name": "Whiplash (AMD)",
     "gpu": "AMD",
@@ -58,144 +229,11 @@
     "source": "buildwatch"
   },
   {
-    "id": "victory-amd",
-    "name": "VIctory-AMD",
-    "gpu": "AMD",
-    "repo": "eikkapine/victory-amd",
-    "score": 84,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "vesper",
-    "name": "Vesper",
-    "gpu": "AMD",
-    "repo": "monte-alt/vesper",
-    "score": 80,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "revictory",
-    "name": "ReVIctory",
-    "gpu": "AMD",
-    "repo": "ReTerryDavis/ReVIctory",
-    "score": 75,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "victory-nvidia",
-    "name": "VIctory-NVIDIA",
-    "gpu": "NVIDIA",
-    "repo": "trustno1-coder/VIctory-NVIDIA",
-    "score": 70,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "foxhound",
-    "name": "foxhound",
-    "gpu": "NVIDIA",
-    "repo": "readmet3xt-lab/foxhound",
-    "score": 70,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "miranda",
-    "name": "Miranda",
-    "gpu": "NVIDIA",
-    "repo": "OBERON-gg/miranda",
-    "score": 65,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "klbf-lab",
-    "name": "KLBF Lab",
-    "gpu": "NVIDIA",
-    "repo": "PastiiJay/klbf-lab",
-    "score": 64,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "victory-gta6",
-    "name": "hyphen",
-    "gpu": "NVIDIA",
-    "repo": "fxceless/victory-fork",
-    "score": 60,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "victory-rtx3050-4gb",
-    "name": "VIctory-RTX3050-4gb",
-    "gpu": "NVIDIA",
-    "repo": "ImTaneax/VIctory-RTX3050-4gb",
-    "score": 54,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "vividia",
-    "name": "VIvidia",
-    "gpu": "NVIDIA",
-    "repo": "RedLightDOWN/VIvidia",
-    "score": 50,
-    "verified": false,
-    "source": "buildwatch"
-  },
-  {
-    "id": "dexnom",
-    "name": "DexNom",
-    "gpu": "NVIDIA",
-    "repo": "DexNom/VIctory",
-    "score": 47,
-    "verified": false,
-    "source": "buildwatch"
-  },
-  {
-    "id": "kelvaroq",
-    "name": "Kelvaroq",
-    "gpu": "NVIDIA",
-    "repo": "stellarr-studio/kelvaroq",
-    "score": 42,
-    "verified": true,
-    "source": "buildwatch"
-  },
-  {
-    "id": "marvis",
-    "name": "VIctory",
-    "gpu": "AMD",
-    "repo": "Marvisak/VIctory",
-    "score": null,
-    "verified": false
-  },
-  {
-    "id": "vitoriabr",
-    "name": "Uilian",
-    "gpu": "NVIDIA",
-    "repo": "uiliannn/VItoriaBr",
-    "score": null,
-    "verified": false
-  },
-  {
     "id": "vice-tay",
     "name": "Vice-Tay",
     "gpu": "NVIDIA",
     "repo": "DesignWithTommy/vice-tay",
     "score": null,
     "verified": false
-  },
-  {
-    "id": "mandy",
-    "name": "Mandy",
-    "gpu": "NVIDIA",
-    "repo": "ProjectLeonida/mandy",
-    "score": 72,
-    "verified": true,
-    "source": "buildwatch"
   }
 ]

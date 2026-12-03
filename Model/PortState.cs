@@ -110,6 +110,12 @@ public sealed class PortState
 
     public List<FileStamp> Snapshot { get; set; } = new();
 
+    /// <summary>How many times this port has been started from the launcher.</summary>
+    public int Runs { get; set; }
+
+    /// <summary>The "you have run this three times, review it?" question was asked, either way.</summary>
+    public bool ReviewAsked { get; set; }
+
     public bool IsReady => Phase is "Ready" or "Running" or "Stopped";
     public bool CanLaunch => IsReady && !string.IsNullOrEmpty(Exe) && System.IO.File.Exists(Exe);
 }

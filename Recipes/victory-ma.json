@@ -1,0 +1,140 @@
+{
+  "id": "victory-ma",
+  "repo": "MahanYTT/VIctory-MA",
+  "branch": "main",
+  "gpuEnv": "VICTORY_D3D12_ADAPTER",
+  "source": {
+    "type": "release",
+    "asset": "victory.exe",
+    "dest": "game"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "game\\victory.exe",
+    "args": "play \"{gameExe}\"",
+    "workingDir": "game"
+  },
+  "flags": [
+    {
+      "key": "--preload",
+      "label": "Prepare shaders first",
+      "desc": "Translates every shader and builds the pipelines earlier runs drew with before the game starts, so it stutters far less while you play. Takes a while.",
+      "kind": "Switch",
+      "section": "Before the game starts"
+    },
+    {
+      "key": "--series-s",
+      "label": "Series S profile",
+      "desc": "Runs the lighter Series S build: a 1280x720 scene inside, softer and faster.",
+      "kind": "Switch",
+      "section": "Picture"
+    },
+    {
+      "key": "--res {value}",
+      "label": "Output size",
+      "desc": "1440 (2560x1440 output and scene), 3440 (ultrawide), 1080to1440 (a 1080p scene the game upscales to 1440p) or 4k (the stock 3840x2160 output).",
+      "kind": "Value",
+      "default": "1440",
+      "value": "1440",
+      "section": "Picture"
+    },
+    {
+      "key": "--dlss {value}",
+      "label": "DLSS mode",
+      "desc": "off, dlaa, quality, balanced, performance or ultraperformance. Needs NVIDIA's DLSS files, which the first start offers to download.",
+      "kind": "Value",
+      "default": "quality",
+      "value": "quality",
+      "section": "Picture"
+    },
+    {
+      "key": "--fsr {value}",
+      "label": "AMD FSR upscaler",
+      "desc": "AMD's own upscaler in place of DLSS and the title's: native, quality, balanced, performance or ultraperformance. Runs on any GPU; with FSR, AMD FSR 3 frame generation needs no DLSS. auto picks quality on cards without DLSS once AMD's files are present.",
+      "kind": "Value",
+      "default": "auto",
+      "value": "quality",
+      "section": "Picture"
+    },
+    {
+      "key": "--framegen {value}",
+      "label": "DLSS frame generation",
+      "desc": "2 to 6: frames shown for each one the game draws. RTX 40 cards do 2x; more needs an RTX 50 (or the MFG Unlocker mod on RTX 20 and 30). Off when left empty.",
+      "kind": "Value",
+      "default": "",
+      "value": "2",
+      "section": "Frame generation"
+    },
+    {
+      "key": "--fg-type {value}",
+      "label": "Frame generation type",
+      "desc": "auto (DLSS frame generation where the card has it, else AMD FSR 3), dlss, fsr or experimental fsr4. FSR 3 needs DLSS upscaling on and AMD's FidelityFX files, which the first start offers to download.",
+      "kind": "Value",
+      "default": "auto",
+      "value": "auto",
+      "section": "Frame generation"
+    },
+    {
+      "key": "--fps {value}",
+      "label": "Frame rate cap",
+      "desc": "30 to 1000; 30 is the game's own rate and 1000 means no cap.",
+      "kind": "Value",
+      "default": "1000",
+      "value": "60",
+      "section": "Frame generation"
+    },
+    {
+      "key": "VICTORY_KEEP_AWAKE",
+      "label": "Keep Windows awake",
+      "desc": "1 stops Windows from sleeping while the game runs.",
+      "kind": "Env",
+      "default": "",
+      "section": "Controls"
+    },
+    {
+      "key": "VICTORY_FRONT_SIFT",
+      "label": "Parallel refresh sifting",
+      "desc": "1 (the default) sifts changed memory ranges across worker threads before the game waits on them; 0 goes back to the serial path. This fork's main stutter fix.",
+      "kind": "Env",
+      "default": "1",
+      "section": "This fork's switches"
+    },
+    {
+      "key": "VICTORY_SWEEP_AHEAD",
+      "label": "Background idle sweeps",
+      "desc": "1 (the default) retires idle buffers and textures asynchronously; 0 drains the pipeline synchronously every few seconds, the old behaviour.",
+      "kind": "Env",
+      "default": "1",
+      "section": "This fork's switches"
+    },
+    {
+      "key": "VICTORY_CARD_STEPS_JOIN",
+      "label": "Joined staging copies",
+      "desc": "256 merges adjacent constant-buffer rings into fewer card copies; 0 sends them one by one.",
+      "kind": "Env",
+      "default": "256",
+      "section": "This fork's switches"
+    },
+    {
+      "key": "VICTORY_NAN_SCRUB",
+      "label": "Scrub HDR flashes",
+      "desc": "1 scrubs the NaN flashes this fork found in HDR frame generation; 0 leaves them.",
+      "kind": "Env",
+      "default": "1",
+      "section": "This fork's switches"
+    }
+  ],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "fidelityfx/**",
+    "D3D12/**"
+  ],
+  "shaderPrep": {
+    "exe": "game\\victory.exe",
+    "args": "warm --used"
+  },
+  "notes": "A VIctory-NVIDIA fork that carries Darner's stability, speed and memory work plus fixes from Mandy and Neo, with DLSS, DLSS and FSR frame generation, an F1 settings menu and an F3 panel. It ships a ready victory.exe in its releases, so the install downloads it and updates the port when a new release is out. Ray tracing is off by default. Needs Windows 10 or 11 with an AVX2 CPU, an NVIDIA RTX card and 32 GB of RAM."
+}

@@ -34,6 +34,8 @@ public static partial class BoardClient
     private static string? _portId;
     private static string? _portName;
     private static string? _portGpu;
+    private static Rig? _rig;
+    private static string? _rigAdapter;
 
     public static string Version =>
         (typeof(BoardClient).Assembly.GetName().Version ?? new Version(1, 2, 0)).ToString(3);
@@ -103,11 +105,22 @@ public static partial class BoardClient
 
     private static async Task SendAsync(Settings s, string? port, string? name, string? gpu, CancellationToken ct)
     {
+        // Every sharing launcher reports its machine, not only the ones that leave a review, so the
+        // board's hardware page counts all of them. Detected once per adapter choice.
+        if (_rig is null || !string.Equals(_rigAdapter, s.GpuAdapter, StringComparison.Ordinal))
+        {
+            _rig = SystemInfo.Detect(s.GpuAdapter);
+            _rigAdapter = s.GpuAdapter;
+        }
+
         var body = new Dictionary<string, object?>
         {
             ["install"] = InstallId(s),
             ["version"] = Version,
-            ["os"] = "windows"
+            ["os"] = "windows",
+            ["cpu"] = _rig.Cpu,
+            ["ram_gb"] = _rig.RamGb,
+            ["pc_gpu"] = _rig.GpuName
         };
         if (!string.IsNullOrWhiteSpace(port))
         {

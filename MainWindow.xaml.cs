@@ -2782,6 +2782,7 @@ public partial class MainWindow : Window
         SetRowRunning(effort.Id, true);
         _runCts = new CancellationTokenSource();
         var startedAt = DateTime.UtcNow;
+        state.Runs++;
         if (_settings.MinimiseOnLaunch) WindowState = WindowState.Minimized;
 
         if (_settings.ShowConsole)
@@ -2944,6 +2945,7 @@ public partial class MainWindow : Window
             }
 
             MaybeAskForStar(DateTime.UtcNow - startedAt);
+            MaybeAskForReview(effort, state, DateTime.UtcNow - startedAt);
         }
     }
 
@@ -3917,6 +3919,26 @@ public partial class MainWindow : Window
             "Open the repository and leave one?",
             "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.None, MessageBoxResult.No);
         if (answer == MessageBoxResult.Yes) OpenPath(StarAsk.Url);
+    }
+
+    /// <summary>After the third real session with a port, ask once whether to review it. A review is
+    /// public, so this only appears when sharing is on, the same rule the Review button follows.</summary>
+    private void MaybeAskForReview(Effort effort, PortState state, TimeSpan ran)
+    {
+        if (ran < TimeSpan.FromMinutes(1)) return;
+        if (state.Runs <= 2 || state.ReviewAsked || _settings.ShareData != true) return;
+        state.ReviewAsked = true;
+        PortStore.SaveState(_settings, effort.Id, state);
+
+        var answer = MessageBox.Show(this,
+            $"You have run {effort.Name} {state.Runs} times.\n\n" +
+            "Want to say how it ran? A review is one per port per day, and it shows the machine it ran on.",
+            "Review " + effort.Name, MessageBoxButton.YesNo, MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        var fresh = PortStore.LoadState(_settings, effort.Id);
+        new ReviewWindow(_settings, effort, fresh.InstalledRef) { Owner = this }.ShowDialog();
     }
 
     private void OpenPath(string path)

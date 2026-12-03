@@ -526,7 +526,7 @@ function drawHardware(hostId, rows, suffix) {
   if (!host) return;
   host.replaceChildren();
   if (!rows || !rows.length) {
-    host.append(el("span", "note", "no reviews yet"));
+    host.append(el("span", "note", "no machines yet"));
     return;
   }
   const most = Math.max(...rows.map((row) => row.count), 1);

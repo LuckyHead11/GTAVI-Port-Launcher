@@ -1,0 +1,100 @@
+{
+  "id": "project-echidna",
+  "repo": "fauxn9/Project-Echidna",
+  "branch": "main",
+  "gpuEnv": "LEONIDA_ADAPTER",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": "--locked --profile diag -p leonida --features diagnostics,mimalloc"
+  },
+  "run": {
+    "exe": "app\\target\\diag\\leonida.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [
+    {
+      "key": "--console {value}",
+      "label": "Series S profile",
+      "desc": "series-s runs the lighter Series S profile (a 720p scene, faster); series-x is the full 4K profile. Left unchecked the game runs the Series X profile.",
+      "kind": "Value",
+      "default": "series-x",
+      "value": "series-s",
+      "section": "Console"
+    },
+    {
+      "key": "LEONIDA_UPSCALE",
+      "label": "Upscaler",
+      "desc": "dlss uses NVIDIA's DLSS files (run Get-NVIDIA-DLSS.cmd in the port folder once), stretch leaves the picture scaled to the screen. Empty keeps the build's own choice.",
+      "kind": "Env",
+      "default": "",
+      "value": "dlss",
+      "section": "Picture"
+    },
+    {
+      "key": "LEONIDA_RENDER_SCALE",
+      "label": "Render scale",
+      "desc": "The share of the output the game draws before the upscaler: 0.6667 is quality, 0.5 performance, 0.3333 ultra performance.",
+      "kind": "Env",
+      "default": "",
+      "section": "Picture"
+    },
+    {
+      "key": "LEONIDA_OUTPUT",
+      "label": "Output size",
+      "desc": "The picture handed to the screen, for example 2560x1440 or 3840x2160. Empty keeps the build's own choice.",
+      "kind": "Env",
+      "default": "",
+      "section": "Picture"
+    },
+    {
+      "key": "LEONIDA_FRAME_GEN",
+      "label": "DLSS frame generation",
+      "desc": "2 to 6 frames shown for each one the game draws; needs DLSS and an RTX 40 or later for more than 2x. Empty leaves it off.",
+      "kind": "Env",
+      "default": "",
+      "value": "2",
+      "section": "Frame generation"
+    },
+    {
+      "key": "LEONIDA_ASPECT",
+      "label": "Window shape",
+      "desc": "16:9, 21:9, 32:9 or W:H. The game still draws 16:9.",
+      "kind": "Env",
+      "default": "",
+      "section": "Picture"
+    },
+    {
+      "key": "LEONIDA_BVH_BUILDER",
+      "label": "Ray tracing",
+      "desc": "1 builds the title's ray-tracing structures. Shaders build for minutes the first time, and frame generation is left off with it.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "LEONIDA_WINDOWS_BAR_MB",
+      "label": "Mapped memory window (MB)",
+      "desc": "The most title memory kept in CPU-mapped video memory. The build picks 3072 on PCs under 24 GB of RAM, 0 otherwise; 0 turns the window off.",
+      "kind": "Env",
+      "default": "",
+      "section": "Memory"
+    }
+  ],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "*.toml",
+    "target/**"
+  ],
+  "shaderPrep": {
+    "exe": "app\\target\\diag\\leonida.exe",
+    "args": "shaders \"{game}\""
+  },
+  "notes": "A performance fork of the Leonida Direct3D 12 runtime, tuned for a 6 GB RTX 2060 with 16 GB of RAM and a steady 30 fps on the Series S profile. It has no releases, so the install builds it from source with Rust (several minutes); the author's play scripts use the diag profile, which this recipe builds. Settings menu on F1, F3 for the numbers. DLSS needs NVIDIA's files: run Get-NVIDIA-DLSS.cmd in the port's app folder once, then Build again. Needs Windows 10 or 11, an AVX2 CPU and a Direct3D 12 card with shader model 6.6."
+}

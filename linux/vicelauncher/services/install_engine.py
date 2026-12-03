@@ -609,7 +609,9 @@ class InstallEngine:
         if kind == "cargo":
             extra = shlex.split(self.recipe.prep.args or "")
             progress(InstallProgress("Building", None, "Building with cargo"))
-            code = build_or_clear(["build", "--release", *extra, *target_args])
+            # A recipe that names its own profile cannot also be given --release: cargo refuses both.
+            build = ["build"] if any(part == "--profile" for part in extra) else ["build", "--release"]
+            code = build_or_clear([*build, *extra, *target_args])
             if code != 0:
                 raise RuntimeError(f"cargo exited with {code}. See the log.")
             if windows:

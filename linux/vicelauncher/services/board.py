@@ -79,8 +79,12 @@ def _tick() -> None:
         return
     _sent = time.time()
 
+    # Every sharing launcher reports its machine with the heartbeat, not only a review, so the
+    # board's hardware page counts all of them.
+    rig = system_info.detect()
     body = {"install": install_id(settings), "version": VERSION, "os": "linux",
-            "distro": system_info.os_name()}
+            "distro": system_info.os_name(), "cpu": rig.cpu, "ram_gb": rig.ram_gb,
+            "pc_gpu": rig.gpu_name}
     if playing:
         body.update({"port": playing[0], "name": playing[1], "gpu": playing[2]})
 

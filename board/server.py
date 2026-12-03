@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "2.1.2"
+VERSION = "2.1.3"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
@@ -40,22 +40,26 @@ try:
         SHIPPED = json.load(_f)
 except (OSError, ValueError):
     SHIPPED = []
-SHIPPED_IDS = {port["id"] for port in SHIPPED}
 
 # The site's own scores, read live from buildwatch.online and cached for ten minutes. ports.json
-# keeps the last copy, so this failing only means the numbers are a little older.
+# keeps the last copy, so this failing only means the numbers are a little older. The live list also
+# names every project the tracker carries, so a port it publishes appears here without a release.
 DOWNLOADS_BASE = "https://vice.kirbybirdies.com/downloads/whiplash/"
 BUILDWATCH_URL = "https://buildwatch.online/builds.js"
 BUILDWATCH_TTL = 600
-_bw = {"at": 0.0, "scores": {}, "checked": 0.0}
+_bw = {"at": 0.0, "projects": [], "by_repo": {}, "checked": 0.0}
 
 
-def buildwatch_scores() -> dict:
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+
+
+def buildwatch() -> dict:
     now = time.time()
-    if _bw["scores"] and now - _bw["at"] < BUILDWATCH_TTL:
-        return _bw["scores"]
+    if _bw["projects"] and now - _bw["at"] < BUILDWATCH_TTL:
+        return _bw
     if now - _bw["checked"] < 60:          # a dead source must not cost every request
-        return _bw["scores"]
+        return _bw
     _bw["checked"] = now
     try:
         request = urllib.request.Request(BUILDWATCH_URL, headers={"User-Agent": "viceboard/1.2"})
@@ -63,24 +67,65 @@ def buildwatch_scores() -> dict:
             text = response.read().decode("utf-8", "replace")
         start, end = text.find("{"), text.rfind("}")
         data = json.loads(text[start:(end + 1)])
-        scores = {}
+        projects, by_repo = [], {}
         for project in data.get("projects") or []:
+            name = (project.get("name") or "").strip()
+            if not name:
+                continue
+            repo = ""
             url = project.get("url") or ""
-            if not url.startswith("https://github.com/"):
-                continue
-            parts = [part for part in url[len("https://github.com/"):].strip("/").split("/") if part]
-            if len(parts) < 2:
-                continue
-            scores[(parts[0] + "/" + parts[1]).lower()] = {
+            if url.startswith("https://github.com/"):
+                parts = [part for part in url[len("https://github.com/"):].strip("/").split("/") if part]
+                if len(parts) >= 2:
+                    repo = parts[0] + "/" + parts[1]
+            vendor = project.get("vendor")
+            if isinstance(vendor, list):
+                vendor = vendor[0] if vendor else ""
+            vendor = str(vendor or "").lower()
+            item = {
+                "id": slug(name),
+                "name": name,
+                "gpu": "AMD" if vendor == "amd" else "NVIDIA" if vendor == "nvidia" else "",
+                "repo": repo,
                 "score": project.get("score"),
                 "verified": bool(project.get("verified")),
             }
-        if scores:
-            _bw["scores"] = scores
-            _bw["at"] = now
+            projects.append(item)
+            if repo:
+                by_repo[repo.lower()] = item
+        if projects:
+            _bw["projects"], _bw["by_repo"], _bw["at"] = projects, by_repo, now
     except Exception as ex:  # noqa: BLE001 - the snapshot in ports.json is the fallback
         sys.stderr.write("buildwatch: %r\n" % (ex,))
-    return _bw["scores"]
+    return _bw
+
+
+def catalogue() -> list[dict]:
+    """Every port the launcher lists: the shipped snapshot, updated and topped up from Build Watch."""
+    live = buildwatch()
+    by_repo = live.get("by_repo") or {}
+    out: list[dict] = []
+    seen_ids: set[str] = set()
+    for port in SHIPPED:
+        item = dict(port)
+        row = by_repo.get((port.get("repo") or "").lower())
+        if row:
+            item["name"] = row["name"] or item["name"]
+            item["gpu"] = row["gpu"] or item.get("gpu", "")
+            if row["score"] is not None:
+                item["score"] = row["score"]
+            item["verified"] = row["verified"]
+        out.append(item)
+        seen_ids.add(item["id"])
+    for row in live.get("projects") or []:
+        # Whiplash is shipped as its AMD and NVIDIA entries, not as the tracker's one row.
+        if not row["repo"] or row["id"] in seen_ids or row["id"] == "whiplash":
+            continue
+        out.append({"id": row["id"], "name": row["name"], "gpu": row["gpu"], "repo": row["repo"],
+                    "score": row["score"], "verified": row["verified"], "source": "buildwatch"})
+        seen_ids.add(row["id"])
+    return out
+
 MAX_BODY = 8 * 1024
 
 # The things these ports actually do: they run, but badly. Taken from the ports' own
@@ -103,9 +148,21 @@ CREATE TABLE IF NOT EXISTS install (
   os            TEXT NOT NULL,
   app_version   TEXT NOT NULL,
   playing_port  TEXT,
-  playing_since INTEGER
+  playing_since INTEGER,
+  cpu           TEXT NOT NULL DEFAULT '',
+  ram_gb        INTEGER NOT NULL DEFAULT 0,
+  gpu           TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS install_seen ON install(last_seen);
+
+CREATE TABLE IF NOT EXISTS install_port (
+  install_id TEXT NOT NULL,
+  port       TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen  INTEGER NOT NULL,
+  PRIMARY KEY (install_id, port)
+);
+CREATE INDEX IF NOT EXISTS install_port_port ON install_port(port);
 
 CREATE TABLE IF NOT EXISTS port (
   id         TEXT PRIMARY KEY,
@@ -191,6 +248,24 @@ def init_db(path: str) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(review)")}
         if "reached" not in columns:
             conn.execute("ALTER TABLE review ADD COLUMN reached TEXT")
+        # The hardware a launcher reports with its heartbeat, so every sharing launcher counts, not
+        # only the ones that left a review.
+        install_columns = {row[1] for row in conn.execute("PRAGMA table_info(install)")}
+        for name, kind in (("cpu", "TEXT NOT NULL DEFAULT ''"),
+                           ("ram_gb", "INTEGER NOT NULL DEFAULT 0"),
+                           ("gpu", "TEXT NOT NULL DEFAULT ''")):
+            if name not in install_columns:
+                conn.execute(f"ALTER TABLE install ADD COLUMN {name} {kind}")
+        # A launcher that reviewed before the heartbeat carried hardware still has its machine on
+        # the board: fill the install's empty fields from its newest review.
+        conn.execute(
+            "UPDATE install SET"
+            " cpu = CASE WHEN cpu = '' THEN COALESCE((SELECT r.cpu FROM review r"
+            "   WHERE r.install_id = install.id ORDER BY r.created_at DESC LIMIT 1), '') ELSE cpu END,"
+            " ram_gb = CASE WHEN ram_gb = 0 THEN COALESCE((SELECT r.ram_gb FROM review r"
+            "   WHERE r.install_id = install.id ORDER BY r.created_at DESC LIMIT 1), 0) ELSE ram_gb END,"
+            " gpu = CASE WHEN gpu = '' THEN COALESCE((SELECT r.gpu FROM review r"
+            "   WHERE r.install_id = install.id ORDER BY r.created_at DESC LIMIT 1), '') ELSE gpu END")
 
 
 # ---------------------------------------------------------------- validation
@@ -239,6 +314,7 @@ def prune(conn: sqlite3.Connection, now: int) -> None:
         _last_prune = now
     conn.execute("DELETE FROM install WHERE last_seen < ?", (now - PRUNE_AFTER,))
     conn.execute("DELETE FROM port_distro WHERE install_id NOT IN (SELECT id FROM install)")
+    conn.execute("DELETE FROM install_port WHERE install_id NOT IN (SELECT id FROM install)")
     conn.commit()
 
 
@@ -256,6 +332,12 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     version = text(body.get("version"), 20, "version")
     # Linux only: which distribution ran it. Windows sends nothing here, and nothing is invented.
     distro = text(body.get("distro"), 40, "distro")
+    # The hardware every sharing launcher reports, so the board counts more than the reviewers.
+    cpu = text(body.get("cpu"), 64, "cpu")
+    gpu = text(body.get("pc_gpu"), 64, "pc_gpu")
+    ram_gb = 0
+    if body.get("ram_gb") not in (None, ""):
+        ram_gb = number(body.get("ram_gb"), "ram_gb", 1, 4096)
 
     port = body.get("port")
     port_id = ident(port, "port") if port else None
@@ -273,13 +355,18 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO port_distro (install_id, port, distro, first_seen)"
                 " VALUES (?, ?, ?, ?)", (install, port_id, distro, now))
+        # Which machine ran which port, so the port page can show the hardware behind it.
+        conn.execute(
+            "INSERT INTO install_port (install_id, port, first_seen, last_seen) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(install_id, port) DO UPDATE SET last_seen = excluded.last_seen",
+            (install, port_id, now, now))
 
     row = conn.execute("SELECT playing_port FROM install WHERE id = ?", (install,)).fetchone()
     if row is None:
         conn.execute(
-            "INSERT INTO install (id, created_at, last_seen, os, app_version, playing_port, playing_since)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (install, now, now, os_name, version, port_id, playing_since),
+            "INSERT INTO install (id, created_at, last_seen, os, app_version, playing_port,"
+            " playing_since, cpu, ram_gb, gpu) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (install, now, now, os_name, version, port_id, playing_since, cpu, ram_gb, gpu),
         )
     else:
         keep_since = playing_since
@@ -289,8 +376,12 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
             ).fetchone()[0]
         conn.execute(
             "UPDATE install SET last_seen = ?, os = ?, app_version = ?,"
-            " playing_port = ?, playing_since = ? WHERE id = ?",
-            (now, os_name, version, port_id, keep_since, install),
+            " playing_port = ?, playing_since = ?,"
+            " cpu = CASE WHEN ? <> '' THEN ? ELSE cpu END,"
+            " ram_gb = CASE WHEN ? > 0 THEN ? ELSE ram_gb END,"
+            " gpu = CASE WHEN ? <> '' THEN ? ELSE gpu END WHERE id = ?",
+            (now, os_name, version, port_id, keep_since,
+             cpu, cpu, ram_gb, ram_gb, gpu, gpu, install),
         )
     conn.commit()
     prune(conn, now)
@@ -393,65 +484,82 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             for offset in range(13, -1, -1)
         ]
 
-    scores = buildwatch_scores()
+    # Hardware per port from every sharing launcher that ran it; reviews cover launchers that sent
+    # their hardware only with a review before this was moved to the heartbeat.
+    def top_installs(column: str) -> dict[str, list[dict]]:
+        found: dict[str, dict[str, int]] = {}
+        for row in conn.execute(
+                f"SELECT ip.port AS port, i.{column} AS value, count(DISTINCT i.id) AS n"
+                f" FROM install_port ip JOIN install i ON i.id = ip.install_id"
+                f" WHERE i.{column} <> '' GROUP BY ip.port, i.{column}"):
+            found.setdefault(row["port"], {})[str(row["value"])] = row["n"]
+        return {key: [{"name": name, "count": n}
+                      for name, n in sorted(values.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+                for key, values in found.items()}
 
-    def entry(port_id: str, name: str, gpu: str) -> dict:
-        shipped = next((p for p in SHIPPED if p["id"] == port_id), {})
+    install_gpu = top_installs("gpu")
+    install_cpu = top_installs("cpu")
+    install_ram = top_installs("ram_gb")
+
+    def hardware_of(port_id: str) -> dict:
+        return {
+            "gpu": install_gpu.get(port_id) or hardware_gpu.get(port_id, []),
+            "cpu": install_cpu.get(port_id) or hardware_cpu.get(port_id, []),
+            "ram": install_ram.get(port_id) or hardware_ram.get(port_id, []),
+        }
+
+    def entry(port: dict) -> dict:
+        port_id = port["id"]
         downloads = [
             {"label": item.get("label") or item.get("file"),
              "url": DOWNLOADS_BASE + item["file"],
              "bytes": item.get("bytes") or 0,
              "sha256": item.get("sha256") or ""}
-            for item in (shipped.get("downloads") or [])
+            for item in (port.get("downloads") or [])
         ]
-        live = scores.get((shipped.get("repo") or "").lower(), {})
-        score = live.get("score", shipped.get("score"))
-        verified = bool(live.get("verified", shipped.get("verified")))
         row = found.get(port_id)
+        base = {
+            "id": port_id,
+            "name": port.get("name") or port_id,
+            "gpu": port.get("gpu", ""),
+            "online": 0,
+            "playing": 0,
+            "reviews": 0,
+            "verdict": None,
+            "issues": {},
+            "shipped": True,
+            "score": port.get("score"),
+            "verified": bool(port.get("verified")),
+            "last_review": None,
+            "avg_fps": None,
+            "stages": stages.get(port_id, {}),
+            "downloads": downloads,
+            "source": port.get("source") or "",
+            "distros": distros.get(port_id, []),
+            "hardware": hardware_of(port_id),
+            "players": {"windows": players.get(port_id, {}).get("windows", 0),
+                        "linux": players.get(port_id, {}).get("linux", 0)},
+            "days": port_days.get(port_id, []),
+        }
         if row is None:
-            return {"id": port_id, "name": name, "gpu": gpu, "online": 0, "playing": 0,
-                    "reviews": 0, "verdict": None, "issues": {}, "shipped": True,
-                    "score": score, "verified": verified, "last_review": None,
-                    "avg_fps": None, "stages": stages.get(port_id, {}), "downloads": downloads,
-                    "source": shipped.get("source") or "", "distros": distros.get(port_id, []),
-                    "hardware": {"gpu": hardware_gpu.get(port_id, []),
-                                 "cpu": hardware_cpu.get(port_id, []),
-                                 "ram": hardware_ram.get(port_id, [])},
-                    "players": {"windows": players.get(port_id, {}).get("windows", 0),
-                                "linux": players.get(port_id, {}).get("linux", 0)},
-                    "days": port_days.get(port_id, [])}
-        return {
-            "id": row["id"],
-            "name": row["name"],
-            "gpu": row["gpu"],
+            return base
+        base.update({
             "online": row["online"],
             "playing": row["playing"],
             "reviews": row["reviews"],
             "verdict": round(row["recent_verdict"] if row["recent_verdict"] is not None
                              else row["verdict"], 1)
             if (row["recent_verdict"] is not None or row["verdict"] is not None) else None,
-            "issues": issues.get(row["id"], {}),
-            "shipped": row["id"] in SHIPPED_IDS,
-            "score": score,
-            "verified": verified,
-            "last_review": last_review.get(row["id"]),
-            "avg_fps": round(avg_fps[row["id"]], 1) if row["id"] in avg_fps else None,
-            "stages": stages.get(row["id"], {}),
-            "downloads": downloads,
-            "source": shipped.get("source") or "",
-            "distros": distros.get(row["id"], []),
-            "hardware": {"gpu": hardware_gpu.get(row["id"], []),
-                         "cpu": hardware_cpu.get(row["id"], []),
-                         "ram": hardware_ram.get(row["id"], [])},
-            "players": {"windows": players.get(row["id"], {}).get("windows", 0),
-                        "linux": players.get(row["id"], {}).get("linux", 0)},
-            "days": port_days.get(row["id"], []),
-        }
+            "issues": issues.get(port_id, {}),
+            "last_review": last_review.get(port_id),
+            "avg_fps": round(avg_fps[port_id], 1) if port_id in avg_fps else None,
+        })
+        return base
 
-    # Only the ports the launcher ships, in the order it ships them. A runner somebody made up
-    # is counted while it runs, but it is not a port of ours: it is not listed, and it cannot be
+    # Every port the launcher lists, in the order it lists them. A runner somebody made up is
+    # counted while it runs, but it is not a port of ours: it is not listed, and it cannot be
     # reviewed. Its name is the user's own text, and this page is public.
-    ports = [entry(port["id"], port["name"], port.get("gpu", "")) for port in SHIPPED]
+    ports = [entry(port) for port in catalogue()]
 
     return {
         "generated_at": now,
@@ -494,50 +602,158 @@ def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
     ]
 
 
-def hardware(conn: sqlite3.Connection) -> dict:
-    """The machines behind the reviews: which GPU and CPU run the most ports, and how they did."""
-    rows = conn.execute(
-        "SELECT port, gpu, cpu, ram_gb, verdict, fps FROM review").fetchall()
-    total = len(rows)
+def _mean(values: list) -> float:
+    return sum(values) / len(values) if values else 0.0
 
-    def aggregate(field: str) -> list[dict]:
+
+def hardware_insights(rows: list) -> list[str]:
+    """Plain sentences from the reviews: which cards report better frames and verdicts."""
+    out: list[str] = []
+    by_gpu: dict[str, dict] = {}
+    by_port: dict[str, dict] = {}
+    for row in rows:
+        card = (row["gpu"] or "").strip()
+        if not card:
+            continue
+        item = by_gpu.setdefault(card, {"verdicts": [], "fps": []})
+        item["verdicts"].append(row["verdict"] or 0)
+        if row["fps"] and row["fps"] > 1:
+            item["fps"].append(row["fps"])
+            port = by_port.setdefault(row["port"], {}).setdefault(card, [])
+            port.append(row["fps"])
+
+    rated = [(card, _mean(v["verdicts"]), len(v["verdicts"]))
+             for card, v in by_gpu.items() if len(v["verdicts"]) >= 2]
+    if rated:
+        card, average, n = max(rated, key=lambda item: (item[1], item[2]))
+        out.append(f"{card} reports the best verdict so far: {average:.1f} of 5 over {n} reviews.")
+
+    fast = [(card, _mean(v["fps"]), len(v["fps"]))
+            for card, v in by_gpu.items() if v["fps"]]
+    if fast:
+        card, average, n = max(fast, key=lambda item: (item[1], item[2]))
+        out.append(f"{card} reports the highest frame rate so far: {average:.0f} fps"
+                   + (f" across {n} reviews." if n > 1 else "."))
+
+    def family(name: str) -> str:
+        found = re.search(r"\b(RTX|GTX)\s*(\d{4})", name.upper())
+        if not found:
+            return ""
+        series = int(found.group(2)[:2])
+        if found.group(1) == "GTX":
+            return "gtx"
+        return "40" if series in (40, 50) else "20" if series in (20, 30) else ""
+
+    tiers: dict[str, list[int]] = {"40": [], "20": []}
+    for row in rows:
+        if not row["fps"]:
+            continue
+        tier = family(row["gpu"] or "")
+        if tier in tiers:
+            tiers[tier].append(row["fps"])
+    if len(tiers["40"]) >= 2 and len(tiers["20"]) >= 2:
+        new, old = _mean(tiers["40"]), _mean(tiers["20"])
+        out.append(f"RTX 40 and 50 cards average {new:.0f} fps across {len(tiers['40'])} reviews; "
+                   f"RTX 20 and 30 cards, {old:.0f} across {len(tiers['20'])}.")
+
+    # The port with the clearest spread between cards, if any port has two cards reporting fps.
+    spreads = []
+    for port, cards in by_port.items():
+        means = sorted(((card, _mean(fps), len(fps)) for card, fps in cards.items()), key=lambda x: -x[1])
+        if len(means) >= 2:
+            spreads.append((means[0][1] - means[-1][1], port, means[0], means[-1]))
+    if spreads:
+        _, port, best, worst = max(spreads, key=lambda item: item[0])
+        out.append(f"On {port}, {best[0]} reports {best[1]:.0f} fps against {worst[1]:.0f} for {worst[0]}.")
+    return out
+
+
+def hardware(conn: sqlite3.Connection) -> dict:
+    """Every sharing launcher's machine: which GPU and CPU run the most ports, and how they did."""
+    machines = conn.execute(
+        "SELECT id, cpu, ram_gb, gpu FROM install WHERE gpu <> '' OR cpu <> ''").fetchall()
+
+    machine_ports: dict[str, set[str]] = {}
+    for row in conn.execute("SELECT install_id, port FROM install_port"):
+        machine_ports.setdefault(row["install_id"], set()).add(row["port"])
+
+    reviews = conn.execute("SELECT port, gpu, cpu, verdict, fps FROM review").fetchall()
+
+    def review_stats(field: str) -> dict:
         found: dict[str, dict] = {}
-        for row in rows:
+        for row in reviews:
             name = (row[field] or "").strip()
             if not name:
                 continue
-            item = found.setdefault(name, {"name": name, "reviews": 0, "ports": set(),
-                                           "verdict": 0, "fps": []})
-            item["reviews"] += 1
-            item["ports"].add(row["port"])
-            item["verdict"] += row["verdict"] or 0
+            item = found.setdefault(name, {"n": 0, "sum": 0, "fps": []})
+            item["n"] += 1
+            item["sum"] += row["verdict"] or 0
             if row["fps"]:
                 item["fps"].append(row["fps"])
+        return found
+
+    def aggregate(field: str) -> list[dict]:
+        stats = review_stats(field)
+        found: dict[str, dict] = {}
+        for machine in machines:
+            name = (machine[field] or "").strip()
+            if not name:
+                continue
+            item = found.setdefault(name, {"name": name, "machines": 0, "ports": set()})
+            item["machines"] += 1
+            item["ports"] |= machine_ports.get(machine["id"], set())
+
         out = []
         for item in found.values():
+            stat = stats.get(item["name"], {})
+            n = stat.get("n") or 0
             out.append({
                 "name": item["name"],
-                "reviews": item["reviews"],
+                "machines": item["machines"],
                 "ports": len(item["ports"]),
-                "verdict": round(item["verdict"] / item["reviews"], 1),
-                "fps": round(sum(item["fps"]) / len(item["fps"]), 1) if item["fps"] else None,
+                "verdict": round(stat["sum"] / n, 1) if n else None,
+                "fps": round(sum(stat["fps"]) / len(stat["fps"]), 1) if stat.get("fps") else None,
             })
-        return sorted(out, key=lambda x: (-x["reviews"], -x["ports"], x["name"]))
+        return sorted(out, key=lambda x: (-x["machines"], -x["ports"], x["name"]))
 
     gpus = aggregate("gpu")
     cpus = aggregate("cpu")
 
     ram_counts: dict[int, int] = {}
-    for row in rows:
-        if row["ram_gb"]:
-            ram_counts[row["ram_gb"]] = ram_counts.get(row["ram_gb"], 0) + 1
+    for machine in machines:
+        if machine["ram_gb"]:
+            ram_counts[machine["ram_gb"]] = ram_counts.get(machine["ram_gb"], 0) + 1
     ram = [{"name": gb, "count": n}
            for gb, n in sorted(ram_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
-    names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM port")}
+    # Which card and processor sit together in the same machine.
+    pairs: dict[tuple[str, str], int] = {}
+    for machine in machines:
+        card = (machine["gpu"] or "").strip()
+        processor = (machine["cpu"] or "").strip()
+        if card and processor:
+            pairs[(card, processor)] = pairs.get((card, processor), 0) + 1
+    pair_rows = [
+        {"gpu": card, "cpu": processor, "machines": count}
+        for (card, processor), count in sorted(
+            pairs.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))[:20]
+    ]
+
+    names = {port["id"]: port["name"] for port in catalogue()}
     per_port: dict[str, list] = {}
-    for row in rows:
+    for row in conn.execute(
+            "SELECT ip.port AS port, i.gpu AS gpu, i.cpu AS cpu"
+            " FROM install_port ip JOIN install i ON i.id = ip.install_id"
+            " WHERE i.gpu <> '' OR i.cpu <> ''"):
         per_port.setdefault(row["port"], []).append(row)
+
+    # Before the heartbeat carried hardware, only reviews knew it; fall back to them per port.
+    review_port: dict[str, list] = {}
+    for row in conn.execute("SELECT port, gpu, cpu FROM review WHERE gpu <> '' OR cpu <> ''"):
+        review_port.setdefault(row["port"], []).append(row)
+
+    fps_by_port = {row["port"]: row["fps"] for row in conn.execute(
+        "SELECT port, avg(fps) AS fps FROM review WHERE fps IS NOT NULL GROUP BY port")}
 
     def top_of(items: list, field: str) -> str:
         counts: dict[str, int] = {}
@@ -548,27 +764,30 @@ def hardware(conn: sqlite3.Connection) -> dict:
         return max(counts, key=counts.get) if counts else ""
 
     ports = []
-    for port_id, items in per_port.items():
-        fps = [item["fps"] for item in items if item["fps"]]
+    for port_id in sorted(set(per_port) | set(review_port)):
+        items = per_port.get(port_id) or review_port.get(port_id) or []
         ports.append({
             "id": port_id,
             "name": names.get(port_id, port_id),
-            "reviews": len(items),
+            "machines": len(items),
             "gpu": top_of(items, "gpu"),
             "cpu": top_of(items, "cpu"),
-            "fps": round(sum(fps) / len(fps), 1) if fps else None,
+            "fps": round(fps_by_port[port_id], 1) if port_id in fps_by_port else None,
         })
-    ports.sort(key=lambda x: (-x["reviews"], x["name"]))
+    ports.sort(key=lambda x: (-x["machines"], x["name"]))
 
     return {
-        "reviews": total,
+        "machines": len(machines),
+        "reviews": conn.execute("SELECT count(*) FROM review").fetchone()[0],
         "gpus": len(gpus),
         "cpus": len(cpus),
         "gpu": gpus[:20],
         "cpu": cpus[:20],
-        "gpu_ports": sorted(gpus, key=lambda x: (-x["ports"], -x["reviews"], x["name"]))[:10],
-        "cpu_ports": sorted(cpus, key=lambda x: (-x["ports"], -x["reviews"], x["name"]))[:10],
+        "gpu_ports": sorted(gpus, key=lambda x: (-x["ports"], -x["machines"], x["name"]))[:10],
+        "cpu_ports": sorted(cpus, key=lambda x: (-x["ports"], -x["machines"], x["name"]))[:10],
         "ram": ram,
+        "pairs": pair_rows,
+        "insights": hardware_insights(reviews),
         "ports": ports,
     }
 
@@ -614,7 +833,7 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     seen = conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone()
     if seen is None:
         raise Bad(422, "the board has not seen this launcher yet")
-    if port not in SHIPPED_IDS:
+    if port not in {item["id"] for item in catalogue()}:
         raise Bad(422, "the board only carries ViceLauncher's own ports")
     known = conn.execute("SELECT 1 FROM port WHERE id = ?", (port,)).fetchone()
     if known is None:
@@ -665,7 +884,7 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
 
 
 def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
-    if port not in SHIPPED_IDS:
+    if port not in {item["id"] for item in catalogue()}:
         return {"port": port, "reviews": []}
     rows = conn.execute(
         "SELECT port, verdict, fps, resolution, issues, cpu, ram_gb, gpu, os,"

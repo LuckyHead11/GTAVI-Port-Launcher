@@ -160,6 +160,8 @@ class PortState(JsonModel):
     shaders_prepared_for: Optional[str] = None   # the installed build the warm-up was last run for
     shaders_prepared_at: Optional[str] = None    # ISO-8601 UTC
     snapshot: list = field(default_factory=list)
+    runs: int = 0                          # times this port was started from the launcher
+    review_asked: bool = False             # the "you have run this three times" question was asked
     _extra: dict = field(default_factory=dict, repr=False)
 
     _computed = ("is_ready", "can_launch")

@@ -40,12 +40,18 @@ def fresh() -> "server.sqlite3.Connection":
 
 
 def beat(conn, now, install="install-aaaaaa", port=None, name=None, gpu=None, os_name="windows",
-         distro=None):
+         distro=None, cpu=None, ram_gb=None, pc_gpu=None):
     body = {"install": install, "version": "1.2.0", "os": os_name}
     if port:
         body.update({"port": port, "name": name or port, "gpu": gpu or ""})
     if distro:
         body["distro"] = distro
+    if cpu:
+        body["cpu"] = cpu
+    if ram_gb:
+        body["ram_gb"] = ram_gb
+    if pc_gpu:
+        body["pc_gpu"] = pc_gpu
     server.heartbeat(conn, body, now)
 
 
@@ -71,16 +77,16 @@ def main() -> int:
     got = server.board(conn, now)
     check("one heartbeat is one online install", got["online"] == 1 and got["installs"] == 1)
 
-    beat(conn, now + 5 * 60, port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA")
+    beat(conn, now + 5 * 60, port="darner", name="Darner", gpu="NVIDIA")
     got = server.board(conn, now + 5 * 60)
     check("a playing install is counted as playing", got["playing"] == 1, str(got["playing"]))
-    row = port_row(got, "victory-nvidia")
-    check("the port carries its name and family", row["name"] == "VIctory-NVIDIA" and row["gpu"] == "NVIDIA")
+    row = port_row(got, "darner")
+    check("the port carries its name and family", row["name"] == "Darner" and row["gpu"] == "NVIDIA")
     check("the port's playing count follows", row["playing"] == 1 and row["online"] == 1)
 
-    beat(conn, now + 6 * 60, port="victory-nvidia", name="Renamed By A Stranger", gpu="AMD")
-    row = port_row(server.board(conn, now + 6 * 60), "victory-nvidia")
-    check("the first name wins", row["name"] == "VIctory-NVIDIA", row["name"])
+    beat(conn, now + 6 * 60, port="darner", name="Renamed By A Stranger", gpu="AMD")
+    row = port_row(server.board(conn, now + 6 * 60), "darner")
+    check("the first name wins", row["name"] == "Darner", row["name"])
     check("so does the first family", row["gpu"] == "NVIDIA", row["gpu"])
 
     systems = server.board(conn, now + 6 * 60)["systems"]
@@ -94,24 +100,36 @@ def main() -> int:
 
     # a Linux report carries its distribution, and one machine counts once
     beat(conn, now + 6 * 60, install="install-bbbbbb", os_name="linux",
-         port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA", distro="Arch Linux")
-    row = port_row(server.board(conn, now + 6 * 60), "victory-nvidia")
+         port="darner", name="Darner", gpu="NVIDIA", distro="Arch Linux")
+    row = port_row(server.board(conn, now + 6 * 60), "darner")
     check("a Linux report names its distribution once",
           row["distros"] == [{"name": "Arch Linux", "count": 1}], str(row["distros"]))
     beat(conn, now + 6 * 60, install="install-bbbbbb", os_name="linux",
-         port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA", distro="Arch Linux")
-    row = port_row(server.board(conn, now + 6 * 60), "victory-nvidia")
+         port="darner", name="Darner", gpu="NVIDIA", distro="Arch Linux")
+    row = port_row(server.board(conn, now + 6 * 60), "darner")
     check("the same machine is still one report",
           row["distros"] == [{"name": "Arch Linux", "count": 1}], str(row["distros"]))
+
+    # The hardware is sent with every heartbeat, so a launcher that never reviewed still counts.
+    beat(conn, now + 6 * 60, install="install-cccccc", port="darner", name="Darner",
+         gpu="NVIDIA", cpu="Ryzen 9 7900", ram_gb=32, pc_gpu="RTX 5070")
+    row = port_row(server.board(conn, now + 6 * 60), "darner")
+    check("a heartbeat puts its hardware on the port",
+          row["hardware"]["gpu"][:1] == [{"name": "RTX 5070", "count": 1}], str(row["hardware"]))
+    hw = server.hardware(conn)
+    check("the hardware page counts every machine with hardware",
+          hw["machines"] == 1 and hw["gpus"] == 1 and hw["cpus"] == 1, str(hw["machines"]))
+    check("and lists the card behind the machines",
+          hw["gpu"][0]["name"] == "RTX 5070" and hw["gpu"][0]["machines"] == 1, str(hw["gpu"][:1]))
 
     later = now + 17 * 60  # eleven minutes after the last heartbeat, which was at +6
     got = server.board(conn, later)
     check("a heartbeat older than ten minutes is offline", got["online"] == 0)
     check("and no longer playing", got["playing"] == 0)
-    check("the installs still count as known", got["installs"] == 2)
+    check("the installs still count as known", got["installs"] == 3)
 
     # --- reviews ---
-    body = {"install": "install-aaaaaa", "port": "victory-nvidia", "verdict": 4,
+    body = {"install": "install-aaaaaa", "port": "darner", "verdict": 4,
             "fps": 58, "resolution": "1920x1080", "issues": "stutter,crash,banana",
             "cpu": "Ryzen 7 5800X", "ram_gb": 32, "gpu": "RTX 3070", "os": "windows",
             "version": "1.2.0", "build": "abc123", "reached": "ingame"}
@@ -121,7 +139,7 @@ def main() -> int:
           answer["next_allowed"] == server.next_day_epoch(now + 7 * 60),
           str(answer["next_allowed"]))
 
-    got = port_row(server.board(conn, now + 7 * 60), "victory-nvidia")
+    got = port_row(server.board(conn, now + 7 * 60), "darner")
     check("the review counts on the port", got["reviews"] == 1)
     check("the mean verdict is one decimal", got["verdict"] == 4.0, str(got["verdict"]))
     check("only known issues are tallied",
@@ -153,7 +171,7 @@ def main() -> int:
         conn, {"install": "install-aaaaaa", "os": "amiga"}, now), 400)
     check("an unknown os is refused", problem == "", problem)
 
-    got = server.reviews(conn, "victory-nvidia")
+    got = server.reviews(conn, "darner")
     check("reviews come back newest first",
           [r["at"] for r in got["reviews"]] == sorted((r["at"] for r in got["reviews"]), reverse=True))
     check("a review never carries the install id",
@@ -168,7 +186,7 @@ def main() -> int:
     check("a snapshot writes one point", made)
     check("the same quarter hour is not written twice",
           server.snapshot(conn, now + 30 * 60) is False)
-    beat(conn, now + 44 * 60, port="victory-nvidia", name="VIctory-NVIDIA", gpu="NVIDIA")
+    beat(conn, now + 44 * 60, port="darner", name="Darner", gpu="NVIDIA")
     server.snapshot(conn, now + 45 * 60)
 
     got = server.history(conn, now + 45 * 60, 2)
@@ -178,7 +196,7 @@ def main() -> int:
     check("the newest slot carries the count", got["online"][-1] == 1, str(got["online"][-1]))
     check("the window starts where asked",
           got["at"][-1] - got["at"][0] == 8 * server.SNAPSHOT_STEP)
-    port = next(p for p in got["ports"] if p["id"] == "victory-nvidia")
+    port = next(p for p in got["ports"] if p["id"] == "darner")
     check("the port series says who was in it", port["playing"][-1] == 1, str(port["playing"]))
     check("uptime is the share of slots someone was in it",
           port["uptime"] == 0.333, str(port["uptime"]))
