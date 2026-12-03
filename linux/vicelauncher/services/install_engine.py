@@ -396,7 +396,13 @@ class InstallEngine:
 
         app = paths.app_dir(self.settings, self.effort.id)
         os.makedirs(app, exist_ok=True)
+        if not (self.recipe.repo or "").strip():
+            raise RuntimeError(
+                "This port has no repository to clone. Open its page, or set a repository link in Tools.")
         url = self.recipe.clone_url
+        if url.rstrip("/").endswith("github.com/.git"):
+            raise RuntimeError(
+                "This port has no repository to clone. Open its page, or set a repository link in Tools.")
         # A clone that died halfway leaves a .git without HEAD; treating that as a checkout makes every
         # later attempt run "git pull" and fail instead of cloning.
         has_git = os.path.isdir(os.path.join(app, ".git")) and os.path.isfile(os.path.join(app, ".git", "HEAD"))
