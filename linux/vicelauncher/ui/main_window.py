@@ -341,6 +341,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         actions = box(False, 9)
         actions.set_halign(Gtk.Align.CENTER)
+        balance = box(False)
+        balance.set_size_request(44, -1)
+        actions.append(balance)
         self.play_button = PrimaryButton("Play", self._play_primary, big=True)
         actions.append(self.play_button.widget)
         self.recent_menu = Gtk.MenuButton()

@@ -92,7 +92,7 @@
           </Rectangle.Fill>
         </Rectangle>
 
-        <Grid Margin="48,24,48,22">
+        <Grid Margin="48,24,48,22" MaxWidth="1180" HorizontalAlignment="Stretch">
           <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -107,6 +107,7 @@
             <TextBlock x:Name="PlayStatus" Text="" Style="{StaticResource Meta}" FontSize="12.5"
                        Margin="0,10,0,0" TextAlignment="Center"/>
             <StackPanel Orientation="Horizontal" Margin="0,26,0,0" HorizontalAlignment="Center">
+              <Border Width="44" Visibility="Hidden"/>
               <Button x:Name="PlayNowButton" Style="{StaticResource Primary}" FontSize="15"
                       Padding="28,11" MinWidth="180" Content="Play" Click="PlayNow_Click"/>
               <Button x:Name="PlayCaretButton" Style="{StaticResource Ghost}" Content="▾"
