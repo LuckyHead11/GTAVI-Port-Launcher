@@ -12,7 +12,7 @@ from ..model import Effort
 from . import flag_scanner, fs_util, install_engine, launcher, paths, port_store, proton, recipe_store, runners
 from .cancel import CancelToken
 
-COMMANDS = {"--list", "--install", "--update", "--run", "--help", "-h", "--version"}
+COMMANDS = {"--list", "--install", "--update", "--run", "--shortcut", "--help", "-h", "--version"}
 
 
 def wants(argv) -> bool:
@@ -84,20 +84,104 @@ def _run(settings, pid: str) -> int:
     if not exe or not os.path.isfile(exe):
         print(f"{pid} is not installed. Run --install {pid} first.", file=sys.stderr)
         return 1
-    if proton.needs_proton(exe, "auto"):
-        print(f"{pid} is a Windows build and needs Proton; start it from the app so the prefix is set up.",
-              file=sys.stderr)
-        return 1
-
     game = paths.game_dir(settings, pid)
     flags = flag_scanner.merge(recipe.flags, port_store.load_flag_cache(settings, pid))
     argv = launcher.build_argv(recipe, flags, game, install_engine.find_game_exe(game))
+    flag_env = launcher.build_env(flags)
+    work = (install_engine.resolve_path(settings, pid, recipe.run.working_dir)
+            or state.work_dir or paths.port_dir(settings, pid))
+
+    if proton.needs_proton(exe, "auto"):
+        # The same plan the app uses: a private prefix, the port's flags, then the game.
+        plan = proton.build_proton_command(
+            exe, argv, settings=settings, port_dir=paths.port_dir(settings, pid), workdir=work,
+            game_folder=settings.game_folder, workspace_root=paths.workspace(settings),
+            flag_env=flag_env, protons=proton.discover_protons())
+        if plan.setup_argv:
+            setup = subprocess.run(plan.setup_argv, cwd=work, env=plan.env)
+            if setup.returncode != 0:
+                print("Proton could not prepare the prefix.", file=sys.stderr)
+                return 1
+        process = subprocess.run(plan.argv, cwd=work, env=plan.env)
+        return 0 if process.returncode == 0 else 1
+
     env = dict(os.environ)
-    env.update(launcher.build_env(flags))
-    work = install_engine.resolve_path(settings, pid, recipe.run.working_dir) or state.work_dir or paths.port_dir(settings, pid)
-    process = subprocess.run(argv, cwd=work, env=env)
+    env.update(flag_env)
+    process = subprocess.run([exe, *argv], cwd=work, env=env)
     return 0 if process.returncode == 0 else 1
 
+
+
+def _desktop_dir() -> str:
+    explicit = os.environ.get("XDG_DESKTOP_DIR")
+    if explicit:
+        return explicit
+    config = os.path.join(os.path.expanduser("~"), ".config", "user-dirs.dirs")
+    try:
+        with open(config, encoding="utf-8") as handle:
+            for line in handle:
+                if line.strip().startswith("XDG_DESKTOP_DIR="):
+                    value = line.split("=", 1)[1].strip().strip('"')
+                    return value.replace("$HOME", os.path.expanduser("~"))
+    except OSError:
+        pass
+    return os.path.join(os.path.expanduser("~"), "Desktop")
+
+
+def _launcher_path() -> str:
+    appimage = os.environ.get("APPIMAGE")
+    if appimage:
+        return appimage
+    from .. import REPO_ROOT
+    candidate = os.path.join(REPO_ROOT, "vicelauncher")
+    if os.path.isfile(candidate):
+        return candidate
+    import shutil
+    return shutil.which("vicelauncher") or os.path.realpath(sys.argv[0])
+
+
+def _shortcut(settings, pid: str, custom: Optional[str]) -> int:
+    if not recipe_store.has_recipe(pid):
+        print(f"No recipe for '{pid}' in this build. Try --list.", file=sys.stderr)
+        return 1
+    state = port_store.load_state(settings, pid)
+    if not state.is_ready:
+        print(f"{pid} is not installed. Run --install {pid} first.", file=sys.stderr)
+        return 1
+
+    entry = runners.find(pid)
+    name = (custom or ("Play " + (entry.name if entry else pid))).strip()
+    name = "".join(" " if ch in '/\\:*?"<>|' else ch for ch in name).strip() or ("ViceLauncher " + pid)
+
+    folder = _desktop_dir()
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as ex:
+        print(f"Could not create {folder}: {ex}", file=sys.stderr)
+        return 1
+
+    from .. import REPO_ROOT
+    launcher = _launcher_path()
+    logo = os.path.join(REPO_ROOT, "logo.png")
+    path = os.path.join(folder, name + ".desktop")
+    body = f"""[Desktop Entry]
+Type=Application
+Name={name}
+Comment=Play {entry.name if entry else pid} through ViceLauncher
+Exec="{launcher}" --run {pid}
+Icon={logo if os.path.isfile(logo) else "applications-games"}
+Terminal=false
+Categories=Game;
+"""
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.chmod(path, 0o755)
+    except OSError as ex:
+        print(f"Could not write {path}: {ex}", file=sys.stderr)
+        return 1
+    print(path)
+    return 0
 
 def _update(settings, pid: Optional[str], as_json: bool) -> int:
     targets = [pid] if pid else [r[0] for r in _ports(settings) if r[2]]
@@ -121,6 +205,7 @@ def run(argv) -> int:
   --install <id>             Install or reinstall one port, waiting for it to finish
   --update [id|--all]        Reinstall every installed port, or one of them
   --run <id>                 Start an installed native Linux port and wait for it to exit
+  --shortcut <id> [--name N] Put a desktop shortcut on the Desktop that runs the port
   --version                  Print the version
   --help                     This text
 
@@ -146,6 +231,12 @@ Exit codes: 0 ok, 1 failed, 2 usage.""")
 
     if command == "--run":
         return _run(settings, rest[0]) if len(rest) == 1 else 2
+
+    if command == "--shortcut":
+        if not rest:
+            return 2
+        name = " ".join(rest[2:]) if len(rest) > 2 and rest[1] == "--name" else None
+        return _shortcut(settings, rest[0], name)
 
     if command == "--update":
         target = rest[0] if rest and rest[0] != "--all" else None

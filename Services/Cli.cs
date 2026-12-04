@@ -16,7 +16,7 @@ public static class Cli
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(int processId);
 
-    private static readonly string[] Commands = { "--list", "--install", "--run", "--update", "--help", "--version", "-h" };
+    private static readonly string[] Commands = { "--list", "--install", "--run", "--update", "--shortcut", "--help", "--version", "-h" };
 
     public static bool Wants(string[] args) =>
         args.Length > 0 && Commands.Contains(args[0], StringComparer.OrdinalIgnoreCase);
@@ -40,6 +40,7 @@ public static class Cli
                 "--list" => List(settings, json),
                 "--install" => rest.Length == 1 ? Install(settings, rest[0]) : Usage("--install needs a port id"),
                 "--run" => rest.Length == 1 ? Launch(settings, rest[0]) : Usage("--run needs a port id"),
+                "--shortcut" => Shortcut(settings, rest),
                 "--update" => Update(settings, rest.FirstOrDefault(), json),
                 _ => Usage("Unknown command")
             };
@@ -65,6 +66,7 @@ public static class Cli
   --install <id>             Install or reinstall one port, waiting for it to finish
   --update [id|--all]        Reinstall every installed port, or one of them
   --run <id>                 Start an installed port and wait for it to exit
+  --shortcut <id> [--name N] Put a desktop shortcut on the Desktop that runs the port
   --version                  Print the version
   --help                     This text
 
@@ -95,6 +97,61 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
                 RunnerCatalog.Find(id)?.Name ?? id,
                 PortStore.PortExists(settings, id)))
             .ToList();
+    }
+
+
+    private static int Shortcut(Settings settings, string[] rest)
+    {
+        if (rest.Length == 0) return Usage("--shortcut needs a port id");
+        var id = rest[0];
+        var custom = rest.Length > 2 && rest[1].Equals("--name", StringComparison.OrdinalIgnoreCase)
+            ? string.Join(" ", rest.Skip(2))
+            : null;
+
+        var state = PortStore.LoadState(settings, id);
+        if (!state.IsReady && !state.CanLaunch)
+        {
+            Console.Error.WriteLine($"{id} is not installed. Run --install {id} first.");
+            return 1;
+        }
+
+        var name = string.IsNullOrWhiteSpace(custom)
+            ? "Play " + (RunnerCatalog.Find(id)?.Name ?? id)
+            : custom!;
+        foreach (var bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, ' ');
+        name = name.Trim();
+        if (name.Length == 0) name = "ViceLauncher " + id;
+
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrWhiteSpace(desktop) || !Directory.Exists(desktop))
+        {
+            Console.Error.WriteLine("No Desktop folder was found for this user.");
+            return 1;
+        }
+
+        var path = Path.Combine(desktop, name + ".lnk");
+        var target = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ViceLauncher.exe");
+        var icon = state.Exe is not null && File.Exists(state.Exe) ? state.Exe : target;
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null) { Console.Error.WriteLine("Windows Script Host is not available."); return 1; }
+            dynamic shell = Activator.CreateInstance(shellType)!;
+            dynamic link = shell.CreateShortcut(path);
+            link.TargetPath = target;
+            link.Arguments = "--run \"" + id + "\"";
+            link.WorkingDirectory = AppContext.BaseDirectory;
+            link.Description = "Play " + (RunnerCatalog.Find(id)?.Name ?? id) + " through ViceLauncher";
+            link.IconLocation = icon + ",0";
+            link.Save();
+            Console.WriteLine(path);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("could not make the shortcut: " + ex.Message);
+            return 1;
+        }
     }
 
     private static int List(Settings settings, bool json)
