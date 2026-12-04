@@ -94,6 +94,9 @@ class Settings(JsonModel):
     workspace_root: Optional[str] = None
     theme: str = "dark"
     selected_port: Optional[str] = None
+    favorite_port: Optional[str] = None   # the one port pinned to the Play screen
+    recent_ports: list = field(default_factory=list)  # newest first, the Play screen reads the first four
+    last_tab: str = "play"                # play, ports or settings
     check_interval_minutes: int = 60
     check_on_start: bool = True
     auto_update_ports: bool = False
@@ -161,6 +164,7 @@ class PortState(JsonModel):
     shaders_prepared_at: Optional[str] = None    # ISO-8601 UTC
     snapshot: list = field(default_factory=list)
     runs: int = 0                          # times this port was started from the launcher
+    last_run_utc: Optional[str] = None     # ISO-8601 UTC, set when the launcher starts it
     review_asked: bool = False             # the "you have run this three times" question was asked
     _extra: dict = field(default_factory=dict, repr=False)
 

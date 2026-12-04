@@ -34,6 +34,18 @@ def base_url(settings) -> str:
     return (getattr(settings, "board_url", None) or DEFAULT_URL).rstrip("/")
 
 
+def history(settings, hours: int = 48):
+    """The board's last hours: one value per quarter hour, None where nothing was recorded."""
+    try:
+        url = base_url(settings) + f"/api/history?hours={max(1, int(hours))}"
+        req = urllib.request.Request(url, headers={"User-Agent": f"ViceLauncher/{VERSION}"})
+        with urllib.request.urlopen(req, timeout=12) as res:
+            return json.loads(res.read().decode("utf-8", "replace"))
+    except Exception as ex:  # noqa: BLE001 - the play screen simply keeps its old chart
+        debug_log.write("board", f"history failed: {ex}")
+        return None
+
+
 def install_id(settings) -> str:
     """The random id this install is counted by. Made once, never derived from the machine."""
     if not getattr(settings, "install_id", None):

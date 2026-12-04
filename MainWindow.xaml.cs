@@ -61,6 +61,11 @@ public partial class MainWindow : Window
     private string? _recipeError;
     private bool _autoUpdating;
     private ConsoleWindow? _console;
+    private SettingsWindow? _settingsPage;
+    private PortRow? _playRow;
+    private BoardHistory? _history;
+    private DateTime _historyAt;
+    private bool _historyFetching;
 
     private ProgressBar? _bar;
     private TextBlock? _phaseText;
@@ -98,6 +103,7 @@ public partial class MainWindow : Window
         // The first filter chip raises Checked while InitializeComponent is still setting fields.
         _uiReady = true;
         UpdateSortHeads();
+        ShowTab(_settings.LastTab == "settings" ? "play" : _settings.LastTab);
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
@@ -602,6 +608,7 @@ public partial class MainWindow : Window
 
         if (keep is not null && show.Contains(keep)) PortList.SelectedItem = keep;
         FilterNote.Text = show.Count == _rows.Count ? "" : $"{show.Count} of {_rows.Count}";
+        if (IsLoaded) RefreshPlay();
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
@@ -810,10 +817,426 @@ public partial class MainWindow : Window
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
         RefreshButton.IsEnabled = false;
-        SettingsButton.IsEnabled = false;
         await LoadPortsAsync(true, notify: true);
         RefreshButton.IsEnabled = true;
-        SettingsButton.IsEnabled = true;
+    }
+
+    // ---------------------------------------------------------------- tabs
+
+    private void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady) return;
+        ShowTab((sender as RadioButton)?.Tag as string ?? "play");
+    }
+
+    private void SelectTab(string key)
+    {
+        switch (key)
+        {
+            case "ports": TabPorts.IsChecked = true; break;
+            case "settings": TabSettings.IsChecked = true; break;
+            default: TabPlay.IsChecked = true; break;
+        }
+    }
+
+    private void ShowTab(string key)
+    {
+        PlayPage.Visibility = key == "play" ? Visibility.Visible : Visibility.Collapsed;
+        PortsPage.Visibility = key == "ports" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = key == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_uiReady)
+        {
+            _settings.LastTab = key;
+            PortStore.SaveSettings(_settings);
+        }
+
+        if (key == "play") RefreshPlay();
+        else if (key == "settings") ShowSettingsPage();
+    }
+
+    // ---------------------------------------------------------------- play screen
+
+    private PortRow? RowById(string id) =>
+        _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The Play screen: last port played, the favorite beside it, and the two before it.</summary>
+    private void RefreshPlay()
+    {
+        if (PlayTitle is null) return;
+
+        _ = LoadHistoryAsync();
+
+        var recent = _settings.RecentPorts ?? new List<string>();
+        _playRow = recent.Select(RowById).FirstOrDefault(r => r is not null)
+                   ?? PortList.SelectedItem as PortRow
+                   ?? _rows.FirstOrDefault(r => r.IsInstalled)
+                   ?? _rows.FirstOrDefault();
+
+        if (_playRow is null)
+        {
+            PlayEyebrow.Text = "NO PORTS YET";
+            PlayTitle.Text = "Reading the trackers";
+            PlayStatus.Text = "The list appears here as soon as it arrives.";
+            PlayHint.Text = "";
+            PlayNowButton.Content = "Play";
+            PlayNowButton.IsEnabled = false;
+            PlayCaretButton.IsEnabled = false;
+            PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatRuns.Text = "\u2014";
+            FavoriteCard.Visibility = Visibility.Collapsed;
+            FavColumn.Width = new GridLength(0);
+            return;
+        }
+
+        PlayNowButton.IsEnabled = true;
+        PlayCaretButton.IsEnabled = true;
+
+        var e = _playRow.Effort;
+        var state = PortStore.LoadState(_settings, e.Id);
+
+        PlayEyebrow.Text = string.Equals(recent.FirstOrDefault(), e.Id, StringComparison.OrdinalIgnoreCase)
+            ? "LAST PLAYED"
+            : _playRow.IsInstalled ? "READY TO PLAY" : "BEST FIT ON THIS PC";
+        PlayTitle.Text = e.Name;
+
+        var facts = new List<string>();
+        facts.Add(state.IsReady ? "Installed" : "Not installed");
+        if (e.Percent > 0) facts.Add($"{e.Percent:0}% built");
+        if (e.BoardVerdict > 0) facts.Add($"{e.BoardVerdict:0.0} on the board");
+        if (e.BoardReviews > 0) facts.Add($"{e.BoardReviews} reviews");
+        PlayStatus.Text = string.Join("   \u00b7   ", facts);
+
+        var canRun = _playRow.IsInstalled;
+        PlayNowButton.Content = e.RepoGone ? "Open project" : canRun ? "Play " + e.Name : "Install " + e.Name;
+        PlayHint.Text = canRun
+            ? "Starts with the flags the port's own documentation gives. Settings and saves stay put."
+            : "Installs into your ports folder and links the game files, never copies them.";
+
+        PlayStatFit.Text = e.Fit > 0 ? e.Fit + " / 100" : "\u2014";
+        PlayStatBoard.Text = e.BoardVerdict > 0 ? $"{e.BoardVerdict:0.0} / 5" : "\u2014";
+        PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value.ToLocalTime());
+        PlayStatRuns.Text = state.Runs.ToString();
+
+        var fav = string.IsNullOrWhiteSpace(_settings.FavoritePort) ? null : RowById(_settings.FavoritePort!);
+        if (fav is null || ReferenceEquals(fav, _playRow))
+        {
+            FavoriteCard.Visibility = Visibility.Collapsed;
+            FavColumn.Width = new GridLength(0);
+        }
+        else
+        {
+            var favState = PortStore.LoadState(_settings, fav.Effort.Id);
+            FavoriteCard.Visibility = Visibility.Visible;
+            FavColumn.Width = new GridLength(300);
+            FavTitle.Text = fav.Effort.Name;
+            FavMeta.Text = (favState.IsReady ? "Installed" : "Not installed")
+                           + (fav.Effort.BoardVerdict > 0 ? $"   \u00b7   {fav.Effort.BoardVerdict:0.0} on the board" : "");
+            FavFit.Text = fav.Effort.Fit > 0 ? fav.Effort.Fit.ToString() : "\u2014";
+            FavBoard.Text = fav.Effort.BoardVerdict > 0 ? $"{fav.Effort.BoardVerdict:0.0}" : "\u2014";
+            FavRuns.Text = favState.Runs.ToString();
+            FavPlayButton.Content = favState.IsReady ? "Play " + fav.Effort.Name : "Install " + fav.Effort.Name;
+            FavPlayButton.Tag = fav;
+        }
+
+        BuildRecentMenu(e.Id);
+    }
+
+
+    // ---------------------------------------------------------------- board activity
+
+    private async Task LoadHistoryAsync()
+    {
+        if ((DateTime.UtcNow - _historyAt).TotalSeconds < 60 || _historyFetching) return;
+        _historyFetching = true;
+        try
+        {
+            var history = await BoardClient.HistoryAsync(_settings, 48);
+            if (history is null)
+            {
+                ActivityLine.Text = "the board cannot be reached right now";
+                return;
+            }
+            _history = history;
+            _historyAt = DateTime.UtcNow;
+            ActivityLine.Text = $"{history.LastOnline} online   ·   {history.LastPlaying} playing   ·   peak {history.PeakOnline}";
+            DrawActivity();
+            BuildTrending(history.Trending);
+        }
+        finally
+        {
+            _historyFetching = false;
+        }
+    }
+
+
+    /// <summary>Up to three ports gaining players over the last day; click one to open it.</summary>
+    private void BuildTrending(IReadOnlyList<BoardTrend> trends)
+    {
+        TrendingList.Children.Clear();
+        if (trends.Count == 0)
+        {
+            TrendingList.Children.Add(new TextBlock
+            {
+                Text = "No port is gaining players over the last day.",
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5
+            });
+            return;
+        }
+
+        var head = new TextBlock
+        {
+            Text = "TRENDING · LAST 24 HOURS",
+            Style = (Style)FindResource("ColHead"),
+            FontSize = 8.5,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        TrendingList.Children.Add(head);
+
+        foreach (var trend in trends)
+        {
+            var line = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(8, 5, 8, 5),
+                Background = Brushes.Transparent,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            grid.Children.Add(new TextBlock { Text = trend.Name, FontSize = 12, FontWeight = FontWeights.SemiBold });
+            var delta = new TextBlock
+            {
+                Text = $"+{trend.Delta} playing  ·  {trend.Playing} now",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 10,
+                Foreground = Brush("SuccessBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 2, 0)
+            };
+            Grid.SetColumn(delta, 1);
+            grid.Children.Add(delta);
+
+            line.Child = grid;
+            line.MouseEnter += (_, _) => line.Background = Brush("Panel2Brush");
+            line.MouseLeave += (_, _) => line.Background = Brushes.Transparent;
+            var id = trend.Id;
+            line.MouseLeftButtonUp += (_, _) =>
+            {
+                var row = RowById(id);
+                if (row is null) return;
+                PortList.SelectedItem = row;
+                SelectTab("ports");
+            };
+            TrendingList.Children.Add(line);
+        }
+    }
+
+    private void ActivityChart_SizeChanged(object sender, SizeChangedEventArgs e) => DrawActivity();
+
+    /// <summary>Two thin lines, no axes: online in the accent, playing in pink, over the last 48 hours.</summary>
+    private void DrawActivity()
+    {
+        if (ActivityChart is null) return;
+        ActivityChart.Children.Clear();
+        var width = ActivityChart.ActualWidth;
+        var height = ActivityChart.ActualHeight;
+        if (width < 30 || height < 20 || _history is null) return;
+
+        var peak = Math.Max(4, _history.PeakOnline);
+        for (var i = 1; i <= 2; i++)
+        {
+            var rule = new System.Windows.Shapes.Rectangle
+            {
+                Width = width,
+                Height = 1,
+                Fill = new SolidColorBrush(Color.FromRgb(0x23, 0x28, 0x2E))
+            };
+            Canvas.SetTop(rule, height * i / 3.0);
+            ActivityChart.Children.Add(rule);
+        }
+
+        DrawSeries(_history.Online, width, height, peak, Brush("AccentBrush"), 1.6);
+        DrawSeries(_history.Playing, width, height, peak, new SolidColorBrush(Color.FromRgb(0xF2, 0x50, 0x8C)), 1.2);
+    }
+
+    private void DrawSeries(IReadOnlyList<int?> values, double width, double height, int peak,
+                            Brush brush, double thickness)
+    {
+        var count = values.Count;
+        if (count < 2) return;
+
+        System.Windows.Shapes.Polyline? line = null;
+        for (var i = 0; i < count; i++)
+        {
+            var value = values[i];
+            if (value is null)
+            {
+                line = null;
+                continue;
+            }
+            var point = new Point(i / (double)(count - 1) * width, height - 4 - value.Value / (double)peak * (height - 8));
+            if (line is null)
+            {
+                line = new System.Windows.Shapes.Polyline { Stroke = brush, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round };
+                ActivityChart.Children.Add(line);
+            }
+            line.Points.Add(point);
+        }
+    }
+
+    private void BuildRecentMenu(string primaryId)
+    {
+        RecentList.Children.Clear();
+        var others = (_settings.RecentPorts ?? new List<string>())
+            .Where(id => !string.Equals(id, primaryId, StringComparison.OrdinalIgnoreCase))
+            .Select(RowById)
+            .Where(r => r is not null)
+            .Take(2)
+            .ToList();
+
+        if (others.Count == 0)
+        {
+            RecentList.Children.Add(new TextBlock
+            {
+                Text = "Nothing else yet. Play another port and it lands here.",
+                Style = (Style)FindResource("Meta"),
+                Margin = new Thickness(10, 6, 10, 8)
+            });
+            return;
+        }
+
+        foreach (var row in others)
+        {
+            var item = row!;
+            var state = PortStore.LoadState(_settings, item.Effort.Id);
+            var line = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8, 10, 8),
+                Background = Brushes.Transparent,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock { Text = item.Effort.Name, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(new TextBlock
+            {
+                Text = (state.IsReady ? "installed" : "not installed")
+                       + (state.LastRunUtc is null ? "" : "   \u00b7   " + Ago(state.LastRunUtc.Value.ToLocalTime())),
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5
+            });
+            grid.Children.Add(stack);
+
+            var play = new TextBlock
+            {
+                Text = state.IsReady ? "Play" : "Install",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 10.5,
+                Foreground = Brush("AccentBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(14, 0, 2, 0)
+            };
+            Grid.SetColumn(play, 1);
+            grid.Children.Add(play);
+
+            line.Child = grid;
+            line.MouseEnter += (_, _) => line.Background = Brush("Panel2Brush");
+            line.MouseLeave += (_, _) => line.Background = Brushes.Transparent;
+            line.MouseLeftButtonUp += (_, _) => PlayPort(item);
+            RecentList.Children.Add(line);
+        }
+    }
+
+    private void PlayCaret_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshPlay();
+        RecentPopup.IsOpen = true;
+    }
+
+    private void PlayNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playRow is null) { SelectTab("ports"); return; }
+        PlayPort(_playRow);
+    }
+
+    private void FavPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (FavPlayButton.Tag is PortRow row) PlayPort(row);
+    }
+
+    /// <summary>Load the port, then run the same install-or-launch path the card uses.</summary>
+    private async void PlayPort(PortRow row)
+    {
+        RecentPopup.IsOpen = false;
+        if (!ReferenceEquals(PortList.SelectedItem, row)) PortList.SelectedItem = row;
+        LoadPort(row);
+        await PrimaryInstallOrLaunch();
+    }
+
+    private void NoteRun(string id)
+    {
+        _settings.RecentPorts ??= new List<string>();
+        _settings.RecentPorts.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
+        _settings.RecentPorts.Insert(0, id);
+        while (_settings.RecentPorts.Count > 4) _settings.RecentPorts.RemoveAt(4);
+        PortStore.SaveSettings(_settings);
+        if (IsLoaded) RefreshPlay();
+    }
+
+    private void ToggleFavorite(string id)
+    {
+        _settings.FavoritePort = string.Equals(_settings.FavoritePort, id, StringComparison.OrdinalIgnoreCase)
+            ? null : id;
+        PortStore.SaveSettings(_settings);
+        BuildDetail();
+        RefreshPlay();
+    }
+
+    private void ShowSettingsPage()
+    {
+        if (_settingsPage is not null) return;
+        try
+        {
+            var page = new SettingsWindow(_settings, _rig, _scan, ApplyGameFolder, ApplyPortsFolder);
+            page.ThemeChanged = dark =>
+            {
+                ApplyTheme(dark);
+                ApplyWindowTheme();
+                if (_effort is not null) BuildDetail();
+            };
+            page.CheckNow = async () => await LoadPortsAsync(true, notify: true);
+            page.GpuChanged = () =>
+            {
+                ApplySelectedGpu();
+                if (_effort is not null) BuildDetail();
+                PortList.Items.Refresh();
+            };
+
+            // The settings window's own content becomes the tab: same controls, same handlers,
+            // no second window. Its footer only closed the dialog, so it goes.
+            if (page.Content is UIElement content)
+            {
+                page.Content = null;
+                SettingsHost.Content = content;
+            }
+            if (page.DoneButton is not null)
+            {
+                page.DoneButton.Click += (_, _) => SelectTab("play");
+                if (page.DoneButton.Parent is FrameworkElement footer) footer.Visibility = Visibility.Collapsed;
+            }
+            _settingsPage = page;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Settings could not open: " + ex.Message;
+        }
     }
 
     // ---------------------------------------------------------------- selection
@@ -1209,6 +1632,17 @@ public partial class MainWindow : Window
         };
         _cancel.Click += (_, _) => _installCts?.Cancel();
         row.Children.Add(_cancel);
+
+        // Pin this port to the Play screen; one port at a time.
+        var pin = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = string.Equals(_settings.FavoritePort, _effort?.Id, StringComparison.OrdinalIgnoreCase)
+                ? "\u2605 Pinned" : "\u2606 Pin to Play",
+            Margin = new Thickness(16, 0, 0, 0)
+        };
+        pin.Click += (_, _) => { if (_effort is not null) ToggleFavorite(_effort.Id); };
+        row.Children.Add(pin);
 
         // Right beside Launch: only for an installed port that documents a warm-up command.
         // There is nothing to warm before the port's own files exist.
@@ -2790,6 +3224,8 @@ public partial class MainWindow : Window
         _runCts = new CancellationTokenSource();
         var startedAt = DateTime.UtcNow;
         state.Runs++;
+        state.LastRunUtc = DateTime.UtcNow;
+        NoteRun(effort.Id);
         if (_settings.MinimiseOnLaunch) WindowState = WindowState.Minimized;
 
         if (_settings.ShowConsole)
@@ -3615,46 +4051,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var dialog = new SettingsWindow(_settings, _rig, _scan, ApplyGameFolder, ApplyPortsFolder)
-            {
-                Owner = this
-            };
-        dialog.ThemeChanged = dark =>
-        {
-            ApplyTheme(dark);
-            ApplyWindowTheme();
-            if (_effort is not null) BuildDetail();
-        };
-        dialog.CheckNow = async () => await LoadPortsAsync(true, notify: true);
-
-        dialog.ShowDialog();
-
-        // The chosen card changes both the fit score and the adapter a port is told to use.
-        ApplySelectedGpu();
-        BuildDetail();
-
-            PortStore.SaveSettings(_settings);
-            ApplyCheckTimer();
-            UpdateCheckText();
-            if (_effort is not null) BuildDetail();
-            PortList.Items.Refresh();
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = "Settings failed: " + ex.Message;
-            try
-            {
-                PathService.EnsureLocal();
-                File.AppendAllText(Path.Combine(PathService.LocalRoot, "crash.log"),
-                    DateTime.Now + " settings: " + ex + Environment.NewLine);
-            }
-            catch { }
-        }
-    }
+    private void Settings_Click(object sender, RoutedEventArgs e) => SelectTab("settings");
 
     private async void ApplyGameFolder(string folder)
     {

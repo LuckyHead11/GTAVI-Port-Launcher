@@ -19,10 +19,11 @@
       <RowDefinition Height="32"/>
     </Grid.RowDefinitions>
 
-    <!-- header -->
+    <!-- header: brand, the three tabs, what the app and the tracker are doing -->
     <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid Margin="18,0">
         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
@@ -39,235 +40,411 @@
           </StackPanel>
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="34,0,0,0">
+          <RadioButton x:Name="TabPlay" Style="{StaticResource Tab}" Content="Play"
+                       GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Tag="play"/>
+          <RadioButton x:Name="TabPorts" Style="{StaticResource Tab}" Content="Ports"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
+          <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="Settings"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="settings"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
           <StackPanel x:Name="CheckHost" VerticalAlignment="Center" Margin="0,0,14,0" Width="170">
             <TextBlock x:Name="CheckText" Text="" Style="{StaticResource Meta}" FontSize="11"
                        HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
             <ProgressBar x:Name="CheckBar" Style="{StaticResource Bar}" Height="3" Margin="0,4,0,0"
                          Visibility="Collapsed" IsIndeterminate="True"/>
           </StackPanel>
-
           <Button x:Name="AppUpdateButton" Style="{StaticResource Secondary}" Content="Update app"
-                  Visibility="Collapsed" Click="AppUpdate_Click" Margin="0,0,8,0"/>
-          <Button x:Name="SettingsButton" Style="{StaticResource Ghost}"
-                  Content="Settings" Click="Settings_Click"/>
-          <Button x:Name="SuggestButton" Style="{StaticResource Ghost}" Content="Suggest"
-                  Click="Suggest_Click" Margin="4,0,0,0" ToolTip="Suggest a feature, a fix or a port, in your browser"/>
-          <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Content="Refresh"
-                  Click="Refresh_Click" Margin="4,0,0,0"/>
+                  Visibility="Collapsed" Click="AppUpdate_Click"/>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- body: the port rail on the left, the selected port on the right -->
+    <!-- body: Play, the port list, or Settings. All three live here; one is visible -->
     <Grid Grid.Row="1">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="344" MinWidth="300"/>
-        <ColumnDefinition Width="1"/>
-        <ColumnDefinition Width="*" MinWidth="420"/>
-      </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-        <Grid>
+      <!-- ============================== PLAY ============================== -->
+      <Grid x:Name="PlayPage">
+        <Rectangle IsHitTestVisible="False">
+          <Rectangle.Fill>
+            <RadialGradientBrush Center="0.16,0.02" GradientOrigin="0.16,0.02" RadiusX="0.72" RadiusY="0.95">
+              <GradientStop Color="#3E7B5CFF" Offset="0"/>
+              <GradientStop Color="#007B5CFF" Offset="1"/>
+            </RadialGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle IsHitTestVisible="False">
+          <Rectangle.Fill>
+            <RadialGradientBrush Center="0.92,0.10" GradientOrigin="0.92,0.10" RadiusX="0.55" RadiusY="0.75">
+              <GradientStop Color="#22F2508C" Offset="0"/>
+              <GradientStop Color="#00F2508C" Offset="1"/>
+            </RadialGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle IsHitTestVisible="False">
+          <Rectangle.Fill>
+            <RadialGradientBrush Center="0.45,1.05" GradientOrigin="0.45,1.05" RadiusX="0.65" RadiusY="0.55">
+              <GradientStop Color="#12F6C67C" Offset="0"/>
+              <GradientStop Color="#00F6C67C" Offset="1"/>
+            </RadialGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+
+        <Grid Margin="48,24,48,22">
           <Grid.RowDefinitions>
-            <RowDefinition Height="28"/>
-            <RowDefinition Height="34"/>
-            <RowDefinition Height="36"/>
-            <RowDefinition Height="26"/>
-            <RowDefinition Height="28"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
 
-          <Grid Margin="16,0,10,0">
-            <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-              <TextBlock x:Name="PortCountText" Style="{StaticResource Mono}" FontSize="10.5"
-                         Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              <Button x:Name="InstallAllButton" Style="{StaticResource Ghost}" Content="Install all" Click="InstallAll_Click"
-                      Margin="12,0,0,0" Padding="6,2"/>
-              <Button x:Name="AddRunnerButton" Style="{StaticResource Ghost}" Content="+ Runner" Click="AddRunner_Click"
-                      Margin="10,0,0,0" Padding="6,2"/>
+          <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="780">
+            <TextBlock x:Name="PlayEyebrow" Style="{StaticResource ColHead}" Text="LAST PLAYED"
+                       HorizontalAlignment="Center"/>
+            <TextBlock x:Name="PlayTitle" Text="" FontSize="44" FontWeight="SemiBold"
+                       Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+            <TextBlock x:Name="PlayStatus" Text="" Style="{StaticResource Meta}" FontSize="12.5"
+                       Margin="0,10,0,0" TextAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" Margin="0,26,0,0" HorizontalAlignment="Center">
+              <Button x:Name="PlayNowButton" Style="{StaticResource Primary}" FontSize="15"
+                      Padding="28,11" MinWidth="180" Content="Play" Click="PlayNow_Click"/>
+              <Button x:Name="PlayCaretButton" Style="{StaticResource Ghost}" Content="▾"
+                      FontSize="12" Padding="10,10" Margin="8,0,0,0" MinWidth="36"
+                      Click="PlayCaret_Click" ToolTip="The last two ports you played"/>
             </StackPanel>
-          </Grid>
+            <TextBlock x:Name="PlayHint" Text="" Style="{StaticResource Meta}" FontSize="11"
+                       Margin="0,12,0,0" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="560"/>
+          </StackPanel>
 
-          <!-- search, the quick filters, and the sort: all three narrow the rail, none remove anything -->
-          <Grid Grid.Row="1" Margin="14,0,14,4">
-            <TextBox x:Name="SearchBox" Height="26" Padding="8,3" VerticalAlignment="Center"
-                     FontSize="12" TextChanged="Search_Changed"
-                     ToolTip="Search by port name or repository"/>
-            <TextBlock x:Name="SearchHint" Text="Search ports" IsHitTestVisible="False"
-                       Foreground="{DynamicResource MutedBrush}" FontSize="12"
-                       VerticalAlignment="Center" Margin="11,0,0,0"/>
-          </Grid>
+          <Grid Grid.Row="1" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition x:Name="FavColumn" Width="300"/>
+            </Grid.ColumnDefinitions>
 
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="14,5,14,0">
-            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
-              <StackPanel Orientation="Horizontal">
-                <RadioButton x:Name="FilterAll" Style="{StaticResource Segment}" Content="All"
-                             GroupName="filter" IsChecked="True" Checked="Filter_Click" Tag="all" Padding="7,2"/>
-                <RadioButton x:Name="FilterInstalled" Style="{StaticResource Segment}" Content="Installed"
-                             GroupName="filter" Checked="Filter_Click" Tag="installed" Padding="7,2"/>
-                <RadioButton x:Name="FilterUpdate" Style="{StaticResource Segment}" Content="Update"
-                             GroupName="filter" Checked="Filter_Click" Tag="update" Padding="7,2"/>
-                <RadioButton x:Name="FilterUntested" Style="{StaticResource Segment}" Content="Untested"
-                             GroupName="filter" Checked="Filter_Click" Tag="untested" Padding="7,2"/>
-              </StackPanel>
+            <Border Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="14,12">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel>
+                  <TextBlock Text="VICE BOARD · LAST 48 HOURS" Style="{StaticResource ColHead}"/>
+                  <TextBlock x:Name="ActivityLine" Text="reading the board…" Style="{StaticResource Meta}"
+                             FontSize="10.5" HorizontalAlignment="Right"/>
+                </DockPanel>
+                <Canvas x:Name="ActivityChart" Grid.Row="1" Height="92" Margin="0,10,0,0"
+                        Background="Transparent" SizeChanged="ActivityChart_SizeChanged" ClipToBounds="True"/>
+                <StackPanel x:Name="TrendingList" Grid.Row="2" Margin="0,10,0,0"/>
+              </Grid>
             </Border>
-          </StackPanel>
 
-          <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="14,4,14,0" VerticalAlignment="Center">
-            <TextBlock Text="SOURCES" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-            <CheckBox x:Name="SourceBuildWatch" Style="{StaticResource Check}" Content="Build Watch" FontSize="11"
-                      VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
-                      ToolTip="buildwatch.online — the source the launcher reads first, with scores it measured itself"/>
-            <CheckBox x:Name="SourcePortWatch" Style="{StaticResource Check}" Content="PortWatch" FontSize="11"
-                      Margin="14,0,0,0" VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
-                      ToolTip="portwatch-vi.xyz — the tracker, used for ports Build Watch does not carry"/>
-            <CheckBox x:Name="SourceHails" Style="{StaticResource Check}" Content="vi.hails.app" FontSize="11"
-                      Margin="14,0,0,0" VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
-                      ToolTip="Unverified ports from vi.hails.app. These are the only rows that carry a warning."/>
-          </StackPanel>
-
-          <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="14,6,14,0" VerticalAlignment="Center">
-            <TextBlock Text="SORT" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-            <Button x:Name="FitHead" Style="{StaticResource SortHead}" Content="FIT"
-                    Click="Sort_Click" Tag="fit" Margin="0,0,7,0"/>
-            <Button x:Name="SpeedHead" Style="{StaticResource SortHead}" Content="SPEED"
-                    Click="Sort_Click" Tag="speed" Margin="0,0,7,0"/>
-            <Button x:Name="GraphicsHead" Style="{StaticResource SortHead}" Content="GRAPHICS"
-                    Click="Sort_Click" Tag="graphics" Margin="0,0,7,0"/>
-            <Button x:Name="ProgressHead" Style="{StaticResource SortHead}" Content="PROGRESS"
-                    Click="Sort_Click" Tag="progress" Margin="0,0,7,0"/>
-            <Button x:Name="ReviewsHead" Style="{StaticResource SortHead}" Content="REVIEWS"
-                    Click="Sort_Click" Tag="reviews"/>
-            <TextBlock x:Name="FilterNote" Style="{StaticResource Meta}" FontSize="10.5"
-                       VerticalAlignment="Center" Margin="12,0,0,0"/>
-          </StackPanel>
-
-          <ListBox x:Name="PortList" Grid.Row="5" Style="{StaticResource PortList}"
-                   ItemContainerStyle="{StaticResource PortRow}"
-                   SelectionChanged="PortList_SelectionChanged">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Grid Height="54">
+            <Border x:Name="FavoriteCard" Grid.Column="1" VerticalAlignment="Stretch" Margin="12,0,0,0"
+                    Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="16">
+              <StackPanel VerticalAlignment="Center">
+                <DockPanel>
+                  <TextBlock Text="FAVORITE" Style="{StaticResource ColHead}"/>
+                  <TextBlock Text="★" FontSize="14" Foreground="{DynamicResource WarnBrush}"
+                             HorizontalAlignment="Right"/>
+                </DockPanel>
+                <TextBlock x:Name="FavTitle" Text="" FontSize="16" FontWeight="SemiBold"
+                           Margin="0,9,0,0" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="FavMeta" Text="" Style="{StaticResource Meta}" FontSize="10.5"
+                           Margin="0,3,0,0"/>
+                <Grid Margin="0,13,0,0">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
-
-                  <TextBlock Text="{Binding Rank}" Style="{StaticResource Mono}" FontSize="10"
-                             Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Top"
-                             Margin="0,7,0,0"/>
-
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock x:Name="nameText" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
-                                 MaxWidth="196" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                 VerticalAlignment="Center"/>
-                      <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}"
-                                 FontSize="10" Margin="5,0,0,0" VerticalAlignment="Center"
-                                 Visibility="{Binding TrendVisibility}" ToolTip="{Binding TrendTip}"/>
-                      <Path x:Name="warn" Data="M6,0 L12,11 L0,11 Z" Fill="{DynamicResource WarnBrush}"
-                            Width="10" Height="9" Stretch="Fill" Margin="6,0,0,0"
-                            VerticalAlignment="Center" Visibility="Collapsed"
-                            ToolTip="{Binding WarnTip}"/>
-                      <Border x:Name="upd" Style="{StaticResource RowChip}" Visibility="Collapsed"
-                              Margin="6,0,0,0">
-                        <TextBlock Text="UPDATE" FontSize="8" FontWeight="Bold"
-                                   Foreground="{DynamicResource WarnBrush}"/>
-                      </Border>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                      <Border x:Name="nv" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="0">
-                        <TextBlock Text="NVIDIA" FontSize="8.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource NvidiaBrush}"/>
-                      </Border>
-                      <Border x:Name="amd" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
-                        <TextBlock Text="AMD" FontSize="8.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AmdBrush}"/>
-                      </Border>
-                      <Border x:Name="linuxChip" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
-                        <TextBlock Text="NATIVE LINUX" FontSize="8" FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentBrush}"/>
-                      </Border>
-                      <Border x:Name="nuked" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0"
-                              ToolTip="{Binding NukedTip}">
-                        <TextBlock Text="☣ NUKED" FontSize="8" FontWeight="Bold"
-                                   Foreground="{DynamicResource DangerBrush}"/>
-                      </Border>
-                      <TextBlock Text="FIT" Style="{StaticResource Mono}" FontSize="9"
-                                 Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                 Margin="8,0,4,0"/>
-                      <TextBlock Text="{Binding FitText}" Style="{StaticResource Mono}" FontSize="11"
-                                 VerticalAlignment="Center" ToolTip="{Binding FitTip}"/>
-                      <TextBlock Text="{Binding PercentText}" Style="{StaticResource Mono}" FontSize="10.5"
-                                 Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                 Margin="10,0,0,0"/>
-                      <TextBlock Text="{Binding ReviewsText}" Style="{StaticResource Mono}" FontSize="9.5"
-                                 Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                 Margin="8,0,0,0" Visibility="{Binding ReviewsVisibility}"
-                                 ToolTip="Reviews on the Vice Board"/>
-                      <Ellipse Width="5" Height="5" Fill="{Binding DotBrush}" ToolTip="{Binding DotTip}"
-                               VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    </StackPanel>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="FavFit" Text="—" Style="{StaticResource Mono}" FontSize="17"/>
+                    <TextBlock Text="FIT" Style="{StaticResource ColHead}" FontSize="8.5" Margin="0,2,0,0"/>
                   </StackPanel>
-
-                  <!-- the install keeps its bar on the row, so clicking another port cannot hide it -->
-                  <ProgressBar Grid.Column="1" Height="2" VerticalAlignment="Bottom" Margin="0,0,10,0"
-                               Style="{StaticResource Bar}"
-                               Value="{Binding InstallPercent, Mode=OneWay}"
-                               IsIndeterminate="{Binding InstallIndeterminate, Mode=OneWay}"
-                               Visibility="{Binding InstallVisibility, Mode=OneWay}"
-                               ToolTip="{Binding InstallDetail, Mode=OneWay}"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="FavBoard" Text="—" Style="{StaticResource Mono}" FontSize="17"/>
+                    <TextBlock Text="BOARD" Style="{StaticResource ColHead}" FontSize="8.5" Margin="0,2,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock x:Name="FavRuns" Text="—" Style="{StaticResource Mono}" FontSize="17"/>
+                    <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="8.5" Margin="0,2,0,0"/>
+                  </StackPanel>
                 </Grid>
-                <DataTemplate.Triggers>
-                  <DataTrigger Binding="{Binding IsInstalled}" Value="False">
-                    <Setter TargetName="nameText" Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                    <Setter TargetName="nameText" Property="ToolTip" Value="Not installed: the card below has Install"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding IsNvidia}" Value="True">
-                    <Setter TargetName="nv" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding IsAmd}" Value="True">
-                    <Setter TargetName="amd" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding IsNativeLinux}" Value="True">
-                    <Setter TargetName="linuxChip" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding Nuked}" Value="True">
-                    <Setter TargetName="nuked" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding Nuked}" Value="True">
-                    <Setter TargetName="nuked" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding NeedsUpdate}" Value="True">
-                    <Setter TargetName="upd" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding Warned}" Value="True">
-                    <Setter TargetName="warn" Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                </DataTemplate.Triggers>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+                <Button x:Name="FavPlayButton" Style="{StaticResource Primary}" Content="Play"
+                        Margin="0,13,0,0" HorizontalAlignment="Stretch" Click="FavPlay_Click"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
+              <StackPanel>
+                <TextBlock Text="FIT FOR THIS PC" Style="{StaticResource ColHead}" FontSize="9"/>
+                <TextBlock x:Name="PlayStatFit" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
+              <StackPanel>
+                <TextBlock Text="BOARD RATING" Style="{StaticResource ColHead}" FontSize="9"/>
+                <TextBlock x:Name="PlayStatBoard" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
+              <StackPanel>
+                <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" FontSize="9"/>
+                <TextBlock x:Name="PlayStatLast" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="12,8">
+              <StackPanel>
+                <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="9"/>
+                <TextBlock x:Name="PlayStatRuns" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
+              </StackPanel>
+            </Border>
+          </Grid>
         </Grid>
-      </Border>
 
+        <Popup x:Name="RecentPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=PlayCaretButton}"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                  CornerRadius="10" Padding="7" MinWidth="330" Margin="0,6,0,0">
+            <StackPanel x:Name="RecentList"/>
+          </Border>
+        </Popup>
+      </Grid>
 
+      <!-- ============================== PORTS ============================== -->
+      <Grid x:Name="PortsPage" Visibility="Collapsed">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="344" MinWidth="300"/>
+          <ColumnDefinition Width="1"/>
+          <ColumnDefinition Width="*" MinWidth="420"/>
+        </Grid.ColumnDefinitions>
 
-      <ScrollViewer Grid.Column="2" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
-                    HorizontalScrollBarVisibility="Disabled" Padding="0">
-        <StackPanel x:Name="DetailPanel" Margin="28,16,28,24"/>
-      </ScrollViewer>
+        <Border Grid.Column="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="30"/>
+              <RowDefinition Height="34"/>
+              <RowDefinition Height="36"/>
+              <RowDefinition Height="26"/>
+              <RowDefinition Height="28"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid Margin="16,0,10,0">
+              <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock x:Name="PortCountText" Style="{StaticResource Mono}" FontSize="10.5"
+                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Content="Refresh" Click="Refresh_Click"
+                        Margin="10,0,0,0" Padding="4,2" FontSize="11"/>
+                <Button x:Name="InstallAllButton" Style="{StaticResource Ghost}" Content="Install all" Click="InstallAll_Click"
+                        Margin="8,0,0,0" Padding="4,2" FontSize="11"/>
+                <Button x:Name="AddRunnerButton" Style="{StaticResource Ghost}" Content="+ Runner" Click="AddRunner_Click"
+                        Margin="6,0,0,0" Padding="4,2" FontSize="11"/>
+              </StackPanel>
+            </Grid>
+
+            <!-- search, the quick filters, and the sort: all three narrow the rail, none remove anything -->
+            <Grid Grid.Row="1" Margin="14,0,14,4">
+              <TextBox x:Name="SearchBox" Height="26" Padding="8,3" VerticalAlignment="Center"
+                       FontSize="12" TextChanged="Search_Changed"
+                       ToolTip="Search by port name or repository"/>
+              <TextBlock x:Name="SearchHint" Text="Search ports" IsHitTestVisible="False"
+                         Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                         VerticalAlignment="Center" Margin="11,0,0,0"/>
+            </Grid>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="14,5,14,0">
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
+                <StackPanel Orientation="Horizontal">
+                  <RadioButton x:Name="FilterAll" Style="{StaticResource Segment}" Content="All"
+                               GroupName="filter" IsChecked="True" Checked="Filter_Click" Tag="all" Padding="7,2"/>
+                  <RadioButton x:Name="FilterInstalled" Style="{StaticResource Segment}" Content="Installed"
+                               GroupName="filter" Checked="Filter_Click" Tag="installed" Padding="7,2"/>
+                  <RadioButton x:Name="FilterUpdate" Style="{StaticResource Segment}" Content="Update"
+                               GroupName="filter" Checked="Filter_Click" Tag="update" Padding="7,2"/>
+                  <RadioButton x:Name="FilterUntested" Style="{StaticResource Segment}" Content="Untested"
+                               GroupName="filter" Checked="Filter_Click" Tag="untested" Padding="7,2"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="14,4,14,0" VerticalAlignment="Center">
+              <TextBlock Text="SOURCES" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <CheckBox x:Name="SourceBuildWatch" Style="{StaticResource Check}" Content="Build Watch" FontSize="11"
+                        VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
+                        ToolTip="buildwatch.online — the source the launcher reads first, with scores it measured itself"/>
+              <CheckBox x:Name="SourcePortWatch" Style="{StaticResource Check}" Content="PortWatch" FontSize="11"
+                        Margin="14,0,0,0" VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
+                        ToolTip="portwatch-vi.xyz — the tracker, used for ports Build Watch does not carry"/>
+              <CheckBox x:Name="SourceHails" Style="{StaticResource Check}" Content="vi.hails.app" FontSize="11"
+                        Margin="14,0,0,0" VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
+                        ToolTip="Unverified ports from vi.hails.app. These are the only rows that carry a warning."/>
+            </StackPanel>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="14,6,14,0" VerticalAlignment="Center">
+              <TextBlock Text="SORT" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <Button x:Name="FitHead" Style="{StaticResource SortHead}" Content="FIT"
+                      Click="Sort_Click" Tag="fit" Margin="0,0,7,0"/>
+              <Button x:Name="SpeedHead" Style="{StaticResource SortHead}" Content="SPEED"
+                      Click="Sort_Click" Tag="speed" Margin="0,0,7,0"/>
+              <Button x:Name="GraphicsHead" Style="{StaticResource SortHead}" Content="GRAPHICS"
+                      Click="Sort_Click" Tag="graphics" Margin="0,0,7,0"/>
+              <Button x:Name="ProgressHead" Style="{StaticResource SortHead}" Content="PROGRESS"
+                      Click="Sort_Click" Tag="progress" Margin="0,0,7,0"/>
+              <Button x:Name="ReviewsHead" Style="{StaticResource SortHead}" Content="REVIEWS"
+                      Click="Sort_Click" Tag="reviews"/>
+              <TextBlock x:Name="FilterNote" Style="{StaticResource Meta}" FontSize="10.5"
+                         VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+
+            <ListBox x:Name="PortList" Grid.Row="5" Style="{StaticResource PortList}"
+                     ItemContainerStyle="{StaticResource PortRow}"
+                     SelectionChanged="PortList_SelectionChanged">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid Height="54">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="26"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="{Binding Rank}" Style="{StaticResource Mono}" FontSize="10"
+                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Top"
+                               Margin="0,7,0,0"/>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="nameText" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                   MaxWidth="196" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}"
+                                   FontSize="10" Margin="5,0,0,0" VerticalAlignment="Center"
+                                   Visibility="{Binding TrendVisibility}" ToolTip="{Binding TrendTip}"/>
+                        <Path x:Name="warn" Data="M6,0 L12,11 L0,11 Z" Fill="{DynamicResource WarnBrush}"
+                              Width="10" Height="9" Stretch="Fill" Margin="6,0,0,0"
+                              VerticalAlignment="Center" Visibility="Collapsed"
+                              ToolTip="{Binding WarnTip}"/>
+                        <Border x:Name="upd" Style="{StaticResource RowChip}" Visibility="Collapsed"
+                                Margin="6,0,0,0">
+                          <TextBlock Text="UPDATE" FontSize="8" FontWeight="Bold"
+                                     Foreground="{DynamicResource WarnBrush}"/>
+                        </Border>
+                      </StackPanel>
+
+                      <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                        <Border x:Name="nv" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="0">
+                          <TextBlock Text="NVIDIA" FontSize="8.5" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource NvidiaBrush}"/>
+                        </Border>
+                        <Border x:Name="amd" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
+                          <TextBlock Text="AMD" FontSize="8.5" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource AmdBrush}"/>
+                        </Border>
+                        <Border x:Name="linuxChip" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
+                          <TextBlock Text="NATIVE LINUX" FontSize="8" FontWeight="Bold"
+                                     Foreground="{DynamicResource AccentBrush}"/>
+                        </Border>
+                        <Border x:Name="nuked" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0"
+                                ToolTip="{Binding NukedTip}">
+                          <TextBlock Text="☣ NUKED" FontSize="8" FontWeight="Bold"
+                                     Foreground="{DynamicResource DangerBrush}"/>
+                        </Border>
+                        <TextBlock Text="FIT" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                   Margin="8,0,4,0"/>
+                        <TextBlock Text="{Binding FitText}" Style="{StaticResource Mono}" FontSize="11"
+                                   VerticalAlignment="Center" ToolTip="{Binding FitTip}"/>
+                        <TextBlock Text="{Binding PercentText}" Style="{StaticResource Mono}" FontSize="10.5"
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                   Margin="10,0,0,0"/>
+                        <TextBlock Text="{Binding ReviewsText}" Style="{StaticResource Mono}" FontSize="9.5"
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                   Margin="8,0,0,0" Visibility="{Binding ReviewsVisibility}"
+                                   ToolTip="Reviews on the Vice Board"/>
+                        <Ellipse Width="5" Height="5" Fill="{Binding DotBrush}" ToolTip="{Binding DotTip}"
+                                 VerticalAlignment="Center" Margin="8,0,0,0"/>
+                      </StackPanel>
+                    </StackPanel>
+
+                    <!-- the install keeps its bar on the row, so clicking another port cannot hide it -->
+                    <ProgressBar Grid.Column="1" Height="2" VerticalAlignment="Bottom" Margin="0,0,10,0"
+                                 Style="{StaticResource Bar}"
+                                 Value="{Binding InstallPercent, Mode=OneWay}"
+                                 IsIndeterminate="{Binding InstallIndeterminate, Mode=OneWay}"
+                                 Visibility="{Binding InstallVisibility, Mode=OneWay}"
+                                 ToolTip="{Binding InstallDetail, Mode=OneWay}"/>
+                  </Grid>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsInstalled}" Value="False">
+                      <Setter TargetName="nameText" Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                      <Setter TargetName="nameText" Property="ToolTip" Value="Not installed: the card below has Install"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsNvidia}" Value="True">
+                      <Setter TargetName="nv" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsAmd}" Value="True">
+                      <Setter TargetName="amd" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsNativeLinux}" Value="True">
+                      <Setter TargetName="linuxChip" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Nuked}" Value="True">
+                      <Setter TargetName="nuked" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding NeedsUpdate}" Value="True">
+                      <Setter TargetName="upd" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Warned}" Value="True">
+                      <Setter TargetName="warn" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Column="2" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Padding="0">
+          <StackPanel x:Name="DetailPanel" Margin="28,16,28,24"/>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- ============================== SETTINGS ============================== -->
+      <Grid x:Name="SettingsPage" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <ContentControl x:Name="SettingsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      </Grid>
     </Grid>
 
     <!-- status bar -->
     <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid Margin="18,0">
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
-                   Margin="0,0,260,0" TextTrimming="CharacterEllipsis"/>
+                   Margin="0,0,300,0" TextTrimming="CharacterEllipsis"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="SuggestButton" Style="{StaticResource Ghost}" Content="Suggest" Click="Suggest_Click"
+                  Padding="7,2" Margin="0,0,10,0" FontSize="11.5"
+                  ToolTip="Suggest a feature, a fix or a port, in your browser"/>
           <Button x:Name="ViceBoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
                   Padding="7,2" Margin="0,0,12,0" Cursor="Hand"
                   ToolTip="Who is in each port right now, and what people said about how it ran">

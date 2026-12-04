@@ -187,6 +187,34 @@ window.vl .dot.danger {{ background: {p['danger']}; }}
 window.vl .dot.warn {{ background: {p['warn']}; }}
 window.vl .dot.muted {{ background: {p['muted']}; }}
 
+/* tabs */
+window.vl stackswitcher.tabs {{ margin: 0; }}
+window.vl stackswitcher.tabs button {{
+  background: transparent; color: {p['muted']}; border: none; border-radius: 7px;
+  padding: 6px 11px; font-size: 12.5px; font-weight: 500; box-shadow: none; min-height: 0; min-width: 0;
+}}
+window.vl stackswitcher.tabs button:hover {{ background: {p['panel2']}; }}
+window.vl stackswitcher.tabs button:checked {{ background: {p['panel2']}; color: {p['text']}; font-weight: 600; }}
+window.vl stackswitcher.tabs underline {{ background-image: linear-gradient(90deg, {prog}); }}
+
+/* play screen */
+window.vl .playpage {{
+  background-color: {p['window']};
+  background-image: linear-gradient(135deg, alpha({p['accent']}, 0.24), alpha({p['window']}, 0.0) 54%),
+                    linear-gradient(310deg, alpha({p['danger']}, 0.12), alpha({p['window']}, 0.0) 46%),
+                    linear-gradient(0deg, alpha({p['warn']}, 0.06), alpha({p['window']}, 0.0) 30%);
+}}
+window.vl .playtitle {{ font-size: 42px; font-weight: 600; letter-spacing: -1.2px; }}
+window.vl .playeyebrow {{ font-size: 9.5px; font-weight: 700; color: {p['muted']}; }}
+window.vl .playstat {{
+  background: alpha({p['panel']}, 0.72); border: 1px solid {p['line']};
+  border-radius: 8px; padding: 10px 12px;
+}}
+window.vl .favcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 16px; }}
+window.vl .chartcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 12px 14px; }}
+window.vl button.smallbtn {{ font-size: 11px; padding: 3px 8px; }}
+
+
 /* detail pane */
 window.vl .divider {{ background: {p['line']}; min-height: 1px; }}
 window.vl .vdivider {{ background: {p['line']}; min-width: 1px; }}

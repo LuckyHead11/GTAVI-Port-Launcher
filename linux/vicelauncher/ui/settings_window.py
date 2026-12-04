@@ -33,6 +33,7 @@ class SettingsWindow(Gtk.Window):
         self.theme_changed: Optional[Callable[[bool], None]] = None
         self.check_now: Optional[Callable[[Callable[[], None]], None]] = None
         self.protons_changed: Optional[Callable[[list], None]] = None
+        self.changed: Optional[Callable[[], None]] = None
         self.protons = protons
         self._ready = False
 
@@ -55,6 +56,8 @@ class SettingsWindow(Gtk.Window):
         def save():
             if self._ready:
                 port_store.save_settings(self.settings)
+                if self.changed is not None:
+                    self.changed()
 
         # appearance
         section("APPEARANCE")

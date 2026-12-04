@@ -129,6 +129,10 @@ class PrimaryButton:
     def set_visible(self, on: bool) -> None:
         self.ring.set_visible(on)
 
+    def set_tooltip_text(self, text: str) -> None:
+        self.ring.set_tooltip_text(text)
+        self.button.set_tooltip_text(text)
+
     def grab_focus(self) -> None:
         self.button.grab_focus()
 

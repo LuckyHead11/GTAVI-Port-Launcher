@@ -105,6 +105,22 @@ def run_smoke(app, main, seconds: int) -> None:
                 main._sort_clicked("speed")
                 main._toggle_log()
         step("detail pane", detail)
+
+        def tabs():
+            if not hasattr(main, "stack"):
+                return
+            main.stack.set_visible_child_name("ports")
+
+            def shot_ports():
+                if shots:
+                    snapshot(main, os.path.join(shots, "main-ports.png"))
+                return False
+            GLib.timeout_add(700, shot_ports)
+            GLib.timeout_add(900, lambda: (main.stack.set_visible_child_name("settings"), False)[1])
+            if shots:
+                GLib.timeout_add(1800, lambda: (snapshot(main, os.path.join(shots, "main-settings.png")), False)[1])
+            GLib.timeout_add(2100, lambda: (main.stack.set_visible_child_name("play"), False)[1])
+        step("tabs", tabs)
         return False
 
     if shots:

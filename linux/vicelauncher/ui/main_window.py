@@ -156,12 +156,8 @@ class MainWindow(Gtk.ApplicationWindow):
         brand.append(names)
         header.pack_start(brand)
 
-        self.install_all_button = button("Install all", "secondary", self._install_all_clicked, )
-        self.install_all_button.set_margin_start(14)
-        header.pack_start(self.install_all_button)
+        self.install_all_button = button("Install all", "ghost", self._install_all_clicked)
         self.runner_button = button("+ Runner", "ghost", self._add_runner_clicked)
-        self.runner_button.set_margin_start(8)
-        header.pack_start(self.runner_button)
 
         self.refresh_button = button("Refresh", "ghost", self._refresh_clicked)
         self.settings_button = button("Settings", "ghost", self._settings_clicked)
@@ -179,11 +175,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self.check_bar.set_visible(False)
         check_host.append(self.check_text)
         check_host.append(self.check_bar.widget)
-        header.pack_end(self.refresh_button)
-        header.pack_end(self.settings_button)
-        header.pack_end(self.suggest_button)
         header.pack_end(self.app_update_button)
         header.pack_end(check_host)
+        self.tab_host = box(False, 0)
+        self.tab_host.set_margin_start(30)
+        header.pack_start(self.tab_host)
         self.set_titlebar(header)
 
         root = box(True)
@@ -200,6 +196,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.port_count = label("", "mono", "muted", "tiny", xalign=1)
         top.append(self.port_count)
         table.append(top)
+
+        rail_actions = box(False, 8)
+        rail_actions.set_halign(Gtk.Align.END)
+        margins(rail_actions, left=14, right=10)
+        for extra in (self.refresh_button, self.install_all_button, self.runner_button):
+            extra.add_css_class("smallbtn")
+            rail_actions.append(extra)
+        table.append(rail_actions)
 
         # search and the quick filters; typing narrows the rail without hiding anything for good
         find = box(False, 0)
@@ -265,8 +269,10 @@ class MainWindow(Gtk.ApplicationWindow):
         table.append(list_scroll)
 
         self.detail = margins(box(True, 0), 16, 28, 24, 28)
-        self.detail_scroll = scrolled(self.detail)
+        self.detail_scroll = scrolled(self.detail, h=True)
         self.detail_scroll.set_vexpand(True)
+        self._narrow_body = None
+        GLib.timeout_add(350, self._watch_detail_width)
 
         # A drag grip between the board and the port below it, so either can be given more room.
         self.paned = Gtk.Paned.new(Gtk.Orientation.HORIZONTAL)
@@ -277,13 +283,35 @@ class MainWindow(Gtk.ApplicationWindow):
         self.paned.set_resize_end_child(True)
         self.paned.set_shrink_start_child(False)
         self.paned.set_position(int(self.settings.table_height) if (self.settings.table_height or 0) > 280 else 344)
-        root.append(self.paned)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_vexpand(True)
+        self.stack.set_hhomogeneous(False)
+        self.stack.set_vhomogeneous(False)
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(140)
+        self.stack.add_titled(self._build_play_page(), "play", "Play")
+        self.stack.add_titled(self.paned, "ports", "Ports")
+        self.stack.add_titled(self._build_settings_page(), "settings", "Settings")
+
+        switcher = Gtk.StackSwitcher(stack=self.stack)
+        switcher.add_css_class("tabs")
+        switcher.set_halign(Gtk.Align.START)
+        switcher.set_hexpand(False)
+        self.tab_host.set_hexpand(False)
+        self.tab_host.append(switcher)
+        self.stack.connect("notify::visible-child-name", self._tab_changed)
+        start = self.settings.last_tab if self.settings.last_tab in ("play", "ports", "settings") else "play"
+        self.stack.set_visible_child_name(start)
+        root.append(self.stack)
 
         status = box(False, 0, "statusbar")
         self.status_text = label("", "meta", ellipsize=True)
         self.status_text.set_hexpand(True)
         self.status_text.set_margin_end(140)
         status.append(self.status_text)
+        status.append(button("Suggest", "ghost", self._suggest_clicked,
+                             "Suggest a feature, a fix or a port, in your browser"))
         status.append(button("Vice Board", "star",
                              lambda: open_uri(self, board.WEBSITE),
                              "Who is in each port right now, and what people said about how it ran"))
@@ -292,6 +320,404 @@ class MainWindow(Gtk.ApplicationWindow):
         self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)
         status.append(self.tracker_text)
         root.append(status)
+
+
+    # ---------------------------------------------------------------------------------- play & tabs
+
+    def _tab_changed(self, stack, _p) -> None:
+        name = stack.get_visible_child_name() or "play"
+        if name not in ("play", "ports", "settings"):
+            return
+        self.settings.last_tab = name
+        port_store.save_settings(self.settings)
+        if name == "play":
+            self._refresh_play()
+
+    def _build_play_page(self) -> Gtk.Widget:
+        page = box(True, 0, "playpage")
+        page.set_vexpand(True)
+        inner = margins(box(True, 0), 30, 46, 22, 46)
+        inner.set_vexpand(True)
+        page.append(inner)
+
+        hero = box(True, 0)
+        hero.set_vexpand(True)
+        hero.set_valign(Gtk.Align.CENTER)
+        hero.set_halign(Gtk.Align.FILL)
+        self.play_eyebrow = label("LAST PLAYED", "playeyebrow", xalign=0.5)
+        self.play_title = label("", "playtitle", xalign=0.5)
+        self.play_status = label("", "meta", xalign=0.5)
+        self.play_hint = label("", "meta", "small", wrap=True, xalign=0.5)
+        hero.append(self.play_eyebrow)
+        hero.append(margins(self.play_title, top=8))
+        hero.append(margins(self.play_status, top=8))
+
+        actions = box(False, 9)
+        actions.set_halign(Gtk.Align.CENTER)
+        self.play_button = PrimaryButton("Play", self._play_primary, big=True)
+        actions.append(self.play_button.widget)
+        self.recent_menu = Gtk.MenuButton()
+        self.recent_menu.add_css_class("secondary")
+        self.recent_menu.set_label("\u25be")
+        pop = Gtk.Popover()
+        self.recent_list = box(True, 2)
+        self.recent_list.set_size_request(320, -1)
+        pop.set_child(margins(self.recent_list, 6, 7, 6, 7))
+        self.recent_menu.set_popover(pop)
+        actions.append(self.recent_menu)
+        hero.append(margins(actions, top=24))
+        hero.append(margins(self.play_hint, top=10))
+        inner.append(hero)
+
+        mid = box(False, 12)
+        mid.set_vexpand(False)
+        chart = box(True, 0, "chartcard")
+        chart.set_hexpand(True)
+        ch = box(False, 0)
+        ch.append(label("VICE BOARD \u00b7 LAST 48 HOURS", "colhead"))
+        self.activity_line = label("reading the board\u2026", "meta", "tiny", xalign=1)
+        self.activity_line.set_hexpand(True)
+        ch.append(self.activity_line)
+        chart.append(ch)
+        self.activity_area = Gtk.DrawingArea()
+        self.activity_area.set_content_height(92)
+        self.activity_area.set_draw_func(self._draw_activity)
+        chart.append(margins(self.activity_area, top=10))
+        self.trending_box = box(True, 2)
+        chart.append(margins(self.trending_box, top=10))
+        mid.append(chart)
+
+        self.fav_card = box(True, 0, "favcard")
+        self.fav_card.set_size_request(280, -1)
+        fh = box(False, 0)
+        fh.append(label("FAVORITE", "playeyebrow"))
+        star = label("\u2605", "warn-text")
+        star.set_hexpand(True)
+        star.set_xalign(1)
+        fh.append(star)
+        self.fav_card.append(fh)
+        self.fav_title = label("", "h-big")
+        self.fav_card.append(margins(self.fav_title, top=7))
+        self.fav_meta = label("", "meta", "tiny")
+        self.fav_card.append(margins(self.fav_meta, top=2))
+        fstats = box(False, 18)
+        self.fav_fit = self._play_stat(fstats, "FIT")
+        self.fav_board = self._play_stat(fstats, "BOARD")
+        self.fav_runs = self._play_stat(fstats, "RUNS")
+        self.fav_card.append(margins(fstats, top=13))
+        self.fav_play = PrimaryButton("Play", self._play_favorite)
+        self.fav_card.append(margins(self.fav_play.widget, top=13))
+        mid.append(self.fav_card)
+        inner.append(margins(mid, top=18))
+
+        bottom = box(False, 10)
+        self.stat_fit = self._play_stat(bottom, "FIT FOR THIS PC", tile=True)
+        self.stat_board = self._play_stat(bottom, "BOARD RATING", tile=True)
+        self.stat_last = self._play_stat(bottom, "LAST PLAYED", tile=True)
+        self.stat_runs = self._play_stat(bottom, "RUNS", tile=True)
+        inner.append(margins(bottom, top=14))
+        return page
+
+    def _load_history(self) -> None:
+        if getattr(self, "_history_at", 0) and time.time() - self._history_at < 60:
+            return
+        if getattr(self, "_history_busy", False):
+            return
+        self._history_busy = True
+
+        def work():
+            return board.history(self.settings, 48)
+
+        def done(data):
+            self._history_busy = False
+            self._history_at = time.time()
+            self.history = data
+            if not data:
+                self.activity_line.set_text("the board cannot be reached right now")
+                return
+            online = data.get("online") or []
+            playing = data.get("playing") or []
+            last = next((v for v in reversed(online) if v is not None), 0)
+            live = next((v for v in reversed(playing) if v is not None), 0)
+            peak = max([v for v in online if v is not None] or [0])
+            self.activity_line.set_text(f"{last} online   \u00b7   {live} playing   \u00b7   peak {peak}")
+            self.activity_area.queue_draw()
+            self._build_trending(data)
+        background(work, done)
+
+
+    def _build_trending(self, data) -> None:
+        child = self.trending_box.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.trending_box.remove(child)
+            child = nxt
+
+        step = int(data.get("step") or 900)
+        back = max(1, 24 * 3600 // step)
+        rising = []
+        for port in data.get("ports") or []:
+            values = port.get("playing") or []
+            last = next((i for i in range(len(values) - 1, -1, -1) if values[i] is not None), -1)
+            if last < 0:
+                continue
+            prior = max(0, last - back)
+            while prior > 0 and values[prior] is None:
+                prior -= 1
+            now = values[last]
+            before = values[prior] if values[prior] is not None else now
+            if now - before > 0:
+                rising.append((now - before, now, port.get("name") or port.get("id"), port.get("id")))
+        rising.sort(reverse=True)
+        rising = rising[:3]
+
+        if not rising:
+            self.trending_box.append(label("No port is gaining players over the last day.", "meta", "tiny"))
+            return
+
+        self.trending_box.append(margins(label("TRENDING \u00b7 LAST 24 HOURS", "colhead"), bottom=4))
+        for delta, now, name, pid in rising:
+            b = Gtk.Button()
+            b.add_css_class("ghost")
+            line = box(False, 12)
+            nm = label(name, "semibold", ellipsize=True, max_chars=28)
+            nm.set_hexpand(True)
+            line.append(nm)
+            line.append(label(f"+{delta} playing   \u00b7   {now} now", "mono", "success-text", "tiny"))
+            b.set_child(line)
+            b.connect("clicked", lambda _b, pid=pid: self._open_trending(pid))
+            self.trending_box.append(b)
+
+    def _open_trending(self, pid: str) -> None:
+        row = self._play_row_by(pid)
+        if row is None:
+            return
+        self.port_list.select_row(row.row)
+        self.stack.set_visible_child_name("ports")
+
+    def _draw_activity(self, area, cr, width: int, height: int) -> None:
+        data = getattr(self, "history", None)
+        if not data:
+            return
+        online = data.get("online") or []
+        playing = data.get("playing") or []
+        if len(online) < 2:
+            return
+        peak = max(4, max([v for v in online if v is not None] or [0]))
+
+        cr.set_line_width(1)
+        cr.set_source_rgba(1, 1, 1, 0.06)
+        for i in (1, 2):
+            y = height * i / 3
+            cr.move_to(0, y)
+            cr.line_to(width, y)
+            cr.stroke()
+
+        for values, colour, thickness in ((online, (0.482, 0.361, 1.0), 1.6),
+                                          (playing, (0.949, 0.314, 0.549), 1.2)):
+            cr.set_source_rgb(*colour)
+            cr.set_line_width(thickness)
+            started = False
+            for i, value in enumerate(values):
+                if value is None:
+                    started = False
+                    continue
+                x = i / (len(values) - 1) * width
+                y = height - 4 - value / peak * (height - 8)
+                if not started:
+                    cr.move_to(x, y)
+                    started = True
+                else:
+                    cr.line_to(x, y)
+            cr.stroke()
+
+    @staticmethod
+    def _play_stat(host: Gtk.Box, caption: str, tile: bool = False) -> Gtk.Label:
+        cell = box(True, 2, "playstat") if tile else box(True, 1)
+        if tile:
+            cell.set_hexpand(True)
+        cell.append(label(caption, "colhead"))
+        value = label("\u2014", "mono12")
+        cell.append(value)
+        host.append(cell)
+        return value
+
+    def _play_row_by(self, pid: Optional[str]):
+        if not pid:
+            return None
+        return next((r for r in self.rows if r.effort.id == pid), None)
+
+    def _refresh_play(self) -> None:
+        if not hasattr(self, "play_title"):
+            return
+        recent = list(self.settings.recent_ports or [])
+        primary = self._play_row_by(recent[0]) if recent else None
+        if primary is None:
+            primary = self.row or next((r for r in self.rows if r.installed), None) or (self.rows[0] if self.rows else None)
+        if primary is None:
+            self._load_history()
+            self.play_eyebrow.set_text("NO PORTS YET")
+            self.play_title.set_text("Reading the trackers")
+            self.play_status.set_text("The list appears here as soon as it arrives.")
+            self.play_hint.set_text("")
+            self.play_button.button.set_label("Play")
+            self.play_button.button.set_sensitive(False)
+            self.stat_fit.set_text("\u2014")
+            self.stat_board.set_text("\u2014")
+            self.stat_last.set_text("\u2014")
+            self.stat_runs.set_text("\u2014")
+            self.fav_card.set_visible(False)
+            self._play_row = None
+            return
+
+        self._load_history()
+        e = primary.effort
+        state = port_store.load_state(self.settings, e.id)
+        self._play_row = primary
+        self.play_button.button.set_sensitive(True)
+
+        last = recent[0] if recent else None
+        self.play_eyebrow.set_text("LAST PLAYED" if last == e.id else
+                                   ("READY TO PLAY" if primary.installed else "BEST FIT ON THIS PC"))
+        self.play_title.set_text(e.name)
+
+        facts = ["Installed" if state.is_ready else "Not installed"]
+        if e.percent > 0:
+            facts.append(f"{e.percent:0.0f}% built")
+        if e.board_verdict > 0:
+            facts.append(f"{e.board_verdict:0.1f} on the board")
+        if e.board_reviews > 0:
+            facts.append(f"{e.board_reviews} reviews")
+        self.play_status.set_text("   \u00b7   ".join(facts))
+
+        can_run = primary.installed
+        self.play_button.button.set_label(("Play " if can_run else "Install ") + e.name)
+        self.play_hint.set_text("Starts with the flags the port's own documentation gives. Settings and saves stay put."
+                                if can_run else
+                                "Installs into your ports folder and links the game files, never copies them.")
+        self.stat_fit.set_text(f"{e.fit} / 100" if e.fit > 0 else "\u2014")
+        self.stat_board.set_text(f"{e.board_verdict:0.1f} / 5" if e.board_verdict > 0 else "\u2014")
+        self.stat_last.set_text("never" if not state.last_run_utc else ago(parse_utc(state.last_run_utc)))
+        self.stat_runs.set_text(str(state.runs))
+
+        fav = self._play_row_by(self.settings.favorite_port)
+        if fav is None or fav is primary:
+            self.fav_card.set_visible(False)
+            self._fav_row = None
+        else:
+            fs = port_store.load_state(self.settings, fav.effort.id)
+            self._fav_row = fav
+            self.fav_card.set_visible(True)
+            self.fav_title.set_text(fav.effort.name)
+            self.fav_meta.set_text(("Installed" if fs.is_ready else "Not installed")
+                                   + (f"   \u00b7   {fav.effort.board_verdict:0.1f} on the board"
+                                      if fav.effort.board_verdict > 0 else ""))
+            self.fav_fit.set_text(str(fav.effort.fit) if fav.effort.fit > 0 else "\u2014")
+            self.fav_board.set_text(f"{fav.effort.board_verdict:0.1f}" if fav.effort.board_verdict > 0 else "\u2014")
+            self.fav_runs.set_text(str(fs.runs))
+            self.fav_play.button.set_label(("Play " if fs.is_ready else "Install ") + fav.effort.name)
+
+        self._build_recent_menu(e.id)
+
+    def _build_recent_menu(self, primary_id: str) -> None:
+        child = self.recent_list.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.recent_list.remove(child)
+            child = nxt
+        others = [self._play_row_by(pid) for pid in (self.settings.recent_ports or [])
+                  if pid != primary_id]
+        others = [r for r in others if r is not None][:2]
+        if not others:
+            self.recent_list.append(margins(label("Nothing else yet. Play another port and it lands here.",
+                                                 "meta", "small", wrap=True), 6, 10, 8, 10))
+            return
+        for r in others:
+            st = port_store.load_state(self.settings, r.effort.id)
+            b = Gtk.Button()
+            b.add_css_class("ghost")
+            line = box(False, 12)
+            text = box(True, 0)
+            text.append(label(r.effort.name, "semibold"))
+            text.append(label(("installed" if st.is_ready else "not installed")
+                              + (f"   \u00b7   {ago(parse_utc(st.last_run_utc))}" if st.last_run_utc else ""),
+                              "meta", "tiny"))
+            line.append(text)
+            hint = label("Play" if st.is_ready else "Install", "mono", "accent-text")
+            line.append(hint)
+            b.set_child(line)
+            b.connect("clicked", lambda _b, r=r: self._play_port(r))
+            self.recent_list.append(b)
+
+    def _play_primary(self) -> None:
+        row = getattr(self, "_play_row", None)
+        if row is None:
+            self.stack.set_visible_child_name("ports")
+            return
+        self._play_port(row)
+
+    def _play_favorite(self) -> None:
+        row = getattr(self, "_fav_row", None)
+        if row is not None:
+            self._play_port(row)
+
+    def _play_port(self, row) -> None:
+        if self.port_list.get_selected_row() is not row.row:
+            self.port_list.select_row(row.row)
+        self._select(row)
+        self._primary_install_or_launch()
+
+    def _note_run(self, pid: str) -> None:
+        recent = [x for x in (self.settings.recent_ports or []) if x != pid]
+        recent.insert(0, pid)
+        self.settings.recent_ports = recent[:4]
+        port_store.save_settings(self.settings)
+        self._refresh_play()
+
+    def _toggle_favorite(self, pid: str) -> None:
+        self.settings.favorite_port = None if self.settings.favorite_port == pid else pid
+        port_store.save_settings(self.settings)
+        self.build_detail()
+        self._refresh_play()
+
+    def _build_settings_page(self) -> Gtk.Widget:
+        host = box(True, 0)
+        try:
+            win = SettingsWindow(self, self.settings, self.rig, self.scan,
+                                 self._apply_game_folder, self._apply_ports_folder, self.protons)
+            win.set_modal(False)
+            win.theme_changed = lambda dark: (theme.install(dark),
+                                              self.build_detail() if self.effort is not None else None)
+
+            def protons_changed(found):
+                self.protons = found
+                self._update_runtime_badge()
+
+            win.protons_changed = protons_changed
+            win.check_now = lambda finished: self.load_ports(True, True, finished)
+            win.changed = self._settings_changed
+            outer = win.get_child()
+            if outer is not None:
+                win.set_child(None)
+                outer.unparent()
+                footer = outer.get_last_child()
+                if footer is not None:
+                    footer.set_visible(False)
+                host.append(outer)
+                outer.set_vexpand(True)
+            self.settings_window = win
+        except Exception as ex:  # noqa: BLE001
+            host.append(label("Settings could not open: " + str(ex), "meta"))
+            debug_log.write("error", "settings page: " + repr(ex))
+        return host
+
+    def _settings_changed(self) -> None:
+        self._apply_check_timer()
+        self._update_check_text()
+        if self.effort is not None and not self.busy:
+            self.build_detail()
+        for r in self.rows:
+            r.refresh()
 
     def _maybe_check_setup(self) -> bool:
         """Once per install: prove the folders and the tools before the first install has to."""
@@ -683,6 +1109,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 shown += 1
         if self.filter_note is not None:
             self.filter_note.set_text("" if shown == len(self.rows) else f"{shown} of {len(self.rows)}")
+        self._refresh_play()
 
     def _update_sort_heads(self) -> None:
         arrow = " ▾" if self.sort_desc else " ▴"
@@ -922,6 +1349,18 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_log_box()
         GLib.idle_add(lambda: (self.detail_scroll.get_vadjustment().set_value(0), False)[1])
 
+    def _watch_detail_width(self) -> bool:
+        """One column below ~980px: the side card goes under the text instead of being cut off."""
+        width = self.detail.get_width()
+        if width <= 0:
+            return True
+        narrow = width < 980
+        if self._narrow_body is None or narrow != self._narrow_body:
+            self._narrow_body = narrow
+            if self.effort is not None and not self.busy:
+                self.build_detail()
+        return True
+
     def _build_header(self, e: Effort) -> Gtk.Widget:
         stack = margins(box(True, 0), bottom=10)
         row = box(False, 0)
@@ -1025,7 +1464,7 @@ class MainWindow(Gtk.ApplicationWindow):
         row.append(spacer)
         badge = box(False, 0, "runtime-chip")
         badge.set_valign(Gtk.Align.CENTER)
-        self.runtime_badge = label("", "text")
+        self.runtime_badge = label("", "text", ellipsize=True, max_chars=26)
         badge.append(self.runtime_badge)
         badge.set_tooltip_text("How this port runs on Linux. Change it under Options → Runtime.")
         row.append(badge)
@@ -1054,7 +1493,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_progress(self) -> Gtk.Widget:
         stack = margins(box(True, 0), bottom=10)
-        stack.set_size_request(720, -1)
+        stack.set_size_request(480, -1)
         stack.set_halign(Gtk.Align.START)
         self.bar = Bar()
         self.bar.set_visible(False)
@@ -1072,7 +1511,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     0, 0, 1, 1)
         bar = Bar("bar4")
         bar.set_value(e.percent)
-        bar.widget.set_size_request(200, -1)
+        bar.widget.set_size_request(120, -1)
         bar.widget.set_halign(Gtk.Align.START)
         margins(bar.widget, top=6, bottom=4)
         grid.attach(self._band_cell("PROGRESS", f"{fmt1(e.percent)}%", "to a finished port", True, False, bar.widget),
@@ -1120,7 +1559,8 @@ class MainWindow(Gtk.ApplicationWindow):
         return card
 
     def _build_body(self, e: Effort) -> Gtk.Widget:
-        grid = box(False, 32)
+        narrow = bool(getattr(self, "_narrow_body", False))
+        grid = box(not narrow, 24)
         margins(grid, top=2)
         left = box(True, 0)
         left.set_hexpand(True)
@@ -1137,8 +1577,11 @@ class MainWindow(Gtk.ApplicationWindow):
         left.append(pros)
         grid.append(left)
         side = self._build_side_card()
-        side.set_size_request(300, -1)
+        side.set_size_request(-1 if narrow else 280, -1)
         side.set_valign(Gtk.Align.START)
+        if narrow:
+            side.set_hexpand(True)
+            side.set_margin_top(16)
         grid.append(side)
         return grid
 
@@ -1915,6 +2358,8 @@ class MainWindow(Gtk.ApplicationWindow):
         flag_env = launcher.build_env(self.flags)
 
         state.runs += 1
+        state.last_run_utc = utc_iso(utc_now())
+        self._note_run(effort.id)
         self.running = True
         self.launch_owner = effort
         board.set_playing(effort.id, effort.name, "/".join(effort.gpu or []))

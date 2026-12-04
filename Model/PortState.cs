@@ -10,6 +10,15 @@ public sealed class Settings
     public string Theme { get; set; } = "dark";
     public string? SelectedPort { get; set; }
 
+    /// <summary>The one port pinned to the Play screen; null when the user has not starred one.</summary>
+    public string? FavoritePort { get; set; }
+
+    /// <summary>Port ids, newest first. The Play screen shows the first one and its caret the next two.</summary>
+    public List<string> RecentPorts { get; set; } = new();
+
+    /// <summary>play, ports or settings: the tab shown when the window opens.</summary>
+    public string LastTab { get; set; } = "play";
+
     /// <summary>Minutes between automatic checks; 0 means only when you press Refresh.</summary>
     public int CheckIntervalMinutes { get; set; } = 60;
 
@@ -112,6 +121,9 @@ public sealed class PortState
 
     /// <summary>How many times this port has been started from the launcher.</summary>
     public int Runs { get; set; }
+
+    /// <summary>When the launcher last started this port; null when it never has.</summary>
+    public DateTime? LastRunUtc { get; set; }
 
     /// <summary>The "you have run this three times, review it?" question was asked, either way.</summary>
     public bool ReviewAsked { get; set; }
