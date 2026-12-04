@@ -867,10 +867,13 @@ public partial class MainWindow : Window
         _ = LoadHistoryAsync();
 
         var recent = _settings.RecentPorts ?? new List<string>();
-        _playRow = recent.Select(RowById).FirstOrDefault(r => r is not null)
-                   ?? PortList.SelectedItem as PortRow
-                   ?? _rows.FirstOrDefault(r => r.IsInstalled)
-                   ?? _rows.FirstOrDefault();
+        var lastPlayed = recent.Select(RowById).FirstOrDefault(r => r is not null);
+        _playRow = lastPlayed
+                   ?? _rows.Where(r => r.IsInstalled)
+                       .OrderByDescending(r => r.Effort.Fit)
+                       .ThenByDescending(r => r.Effort.Percent)
+                       .FirstOrDefault()
+                   ?? _rows.OrderByDescending(r => r.Effort.Fit).FirstOrDefault();
 
         if (_playRow is null)
         {
@@ -912,7 +915,7 @@ public partial class MainWindow : Window
 
         PlayStatFit.Text = e.Fit > 0 ? e.Fit + " / 100" : "\u2014";
         PlayStatBoard.Text = e.BoardVerdict > 0 ? $"{e.BoardVerdict:0.0} / 5" : "\u2014";
-        PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value.ToLocalTime());
+        PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value);
         PlayStatRuns.Text = state.Runs.ToString();
 
         var fav = string.IsNullOrWhiteSpace(_settings.FavoritePort) ? null : RowById(_settings.FavoritePort!);
@@ -1014,6 +1017,11 @@ public partial class MainWindow : Window
             {
                 var row = RowById(id);
                 if (row is null) return;
+                if (!MatchesFilter(row))
+                {
+                    SearchBox.Text = "";
+                    FilterAll.IsChecked = true;
+                }
                 PortList.SelectedItem = row;
                 SelectTab("ports");
             };
@@ -1115,7 +1123,7 @@ public partial class MainWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = (state.IsReady ? "installed" : "not installed")
-                       + (state.LastRunUtc is null ? "" : "   \u00b7   " + Ago(state.LastRunUtc.Value.ToLocalTime())),
+                       + (state.LastRunUtc is null ? "" : "   \u00b7   " + Ago(state.LastRunUtc.Value)),
                 Style = (Style)FindResource("Meta"),
                 FontSize = 10.5
             });

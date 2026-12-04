@@ -485,6 +485,13 @@ class MainWindow(Gtk.ApplicationWindow):
         row = self._play_row_by(pid)
         if row is None:
             return
+        if self.search_box.get_text():
+            self.search_box.set_text("")
+        self.filter_key = "all"
+        first = self.filter_switch.get_first_child()
+        if first is not None:
+            first.set_active(True)
+        self._apply_filter()
         self.port_list.select_row(row.row)
         self.stack.set_visible_child_name("ports")
 
@@ -546,7 +553,9 @@ class MainWindow(Gtk.ApplicationWindow):
         recent = list(self.settings.recent_ports or [])
         primary = self._play_row_by(recent[0]) if recent else None
         if primary is None:
-            primary = self.row or next((r for r in self.rows if r.installed), None) or (self.rows[0] if self.rows else None)
+            installed = [r for r in self.rows if r.installed]
+            pool = installed or self.rows
+            primary = max(pool, key=lambda r: (r.effort.fit, r.effort.percent), default=None)
         if primary is None:
             self._load_history()
             self.play_eyebrow.set_text("NO PORTS YET")

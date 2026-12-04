@@ -86,7 +86,11 @@ def _run(settings, pid: str) -> int:
         return 1
     game = paths.game_dir(settings, pid)
     flags = flag_scanner.merge(recipe.flags, port_store.load_flag_cache(settings, pid))
-    argv = launcher.build_argv(recipe, flags, game, install_engine.find_game_exe(game))
+    try:
+        argv = launcher.build_argv(recipe, flags, game, install_engine.find_game_exe(game))
+    except RuntimeError as ex:
+        print(str(ex), file=sys.stderr)
+        return 1
     flag_env = launcher.build_env(flags)
     work = (install_engine.resolve_path(settings, pid, recipe.run.working_dir)
             or state.work_dir or paths.port_dir(settings, pid))
@@ -145,7 +149,8 @@ def _shortcut(settings, pid: str, custom: Optional[str]) -> int:
         print(f"No recipe for '{pid}' in this build. Try --list.", file=sys.stderr)
         return 1
     state = port_store.load_state(settings, pid)
-    if not state.is_ready:
+    exe = state.exe or install_engine.resolve_path(settings, pid, recipe_store.load(pid).run.exe)
+    if not state.is_ready or not exe or not os.path.isfile(exe):
         print(f"{pid} is not installed. Run --install {pid} first.", file=sys.stderr)
         return 1
 
