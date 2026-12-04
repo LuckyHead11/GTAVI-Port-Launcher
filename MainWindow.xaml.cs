@@ -81,7 +81,6 @@ public partial class MainWindow : Window
 
     /// <summary>The card's live line: who is in this port right now.</summary>
     private TextBlock? _live;
-    private bool _sourcesReady;
 
     /// <summary>Ports this launcher no longer supports. They are never removed from a PC.</summary>
     private static readonly (string Id, string Name)[] RetiredPorts =
@@ -108,7 +107,6 @@ public partial class MainWindow : Window
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
 
-        ApplySources();
         SourceInitialized += (_, _) => ApplyWindowTheme();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
@@ -1201,6 +1199,7 @@ public partial class MainWindow : Window
                 if (_effort is not null) BuildDetail();
             };
             page.CheckNow = async () => await LoadPortsAsync(true, notify: true);
+            page.SourcesChanged = () => _ = LoadPortsAsync(true, notify: false);
             page.GpuChanged = () =>
             {
                 ApplySelectedGpu();
@@ -1527,26 +1526,6 @@ public partial class MainWindow : Window
                 parts.Add("no reviews yet");
             _live.Text = string.Join("   ·   ", parts);
         });
-    }
-
-    /// <summary>Puts the settings into the three source switches without raising a reload.</summary>
-    private void ApplySources()
-    {
-        _sourcesReady = false;
-        SourceBuildWatch.IsChecked = _settings.SourceBuildWatch;
-        SourcePortWatch.IsChecked = _settings.SourcePortWatch;
-        SourceHails.IsChecked = _settings.HailsSources;
-        _sourcesReady = true;
-    }
-
-    private void Source_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!_sourcesReady) return;
-        _settings.SourceBuildWatch = SourceBuildWatch.IsChecked == true;
-        _settings.SourcePortWatch = SourcePortWatch.IsChecked == true;
-        _settings.HailsSources = SourceHails.IsChecked == true;
-        PortStore.SaveSettings(_settings);
-        _ = LoadPortsAsync(true, notify: false);
     }
 
     private UIElement BuildLinuxOnlyNotice()

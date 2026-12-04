@@ -225,19 +225,6 @@ class MainWindow(Gtk.ApplicationWindow):
         table.append(filters)
 
         # where the list comes from: Build Watch first, then the tracker, then the untested ladder
-        sources = box(False, 10)
-        sources.set_size_request(-1, 30)
-        margins(sources, left=14, right=10)
-        sources.append(margins(label("SOURCES", "colhead"), right=4))
-        self.src_buildwatch = check("Build Watch", self.settings.source_buildwatch, self._source_changed)
-        self.src_portwatch = check("PortWatch", self.settings.source_portwatch, self._source_changed)
-        self.src_hails = check("vi.hails.app", self.settings.hails_sources, self._source_changed)
-        self.src_buildwatch.set_tooltip_text("buildwatch.online — read first, with the scores it measured")
-        self.src_portwatch.set_tooltip_text("portwatch-vi.xyz — used for ports Build Watch does not carry")
-        self.src_hails.set_tooltip_text("Unverified ports. These are the only rows with a warning.")
-        for widget in (self.src_buildwatch, self.src_portwatch, self.src_hails):
-            sources.append(widget)
-        table.append(sources)
 
         heads = box(False, 0)
         heads.set_size_request(-1, 26)
@@ -701,6 +688,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
             win.protons_changed = protons_changed
             win.check_now = lambda finished: self.load_ports(True, True, finished)
+            win.sources_changed = lambda: self.load_ports(True, False)
             win.changed = self._settings_changed
             outer = win.get_child()
             if outer is not None:
@@ -1221,13 +1209,6 @@ class MainWindow(Gtk.ApplicationWindow):
         last = parse_utc(self.settings.last_check_utc)
         self.check_text.set_text("not checked yet" if last is None else "checked " + ago(last))
         self.check_text.add_css_class("muted")
-
-    def _source_changed(self, *_args) -> None:
-        self.settings.source_buildwatch = self.src_buildwatch.get_active()
-        self.settings.source_portwatch = self.src_portwatch.get_active()
-        self.settings.hails_sources = self.src_hails.get_active()
-        port_store.save_settings(self.settings)
-        self.load_ports(True, notify=False)
 
     def _refresh_clicked(self) -> None:
         self.refresh_button.set_sensitive(False)

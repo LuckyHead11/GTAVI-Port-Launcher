@@ -34,6 +34,7 @@ class SettingsWindow(Gtk.Window):
         self.check_now: Optional[Callable[[Callable[[], None]], None]] = None
         self.protons_changed: Optional[Callable[[list], None]] = None
         self.changed: Optional[Callable[[], None]] = None
+        self.sources_changed: Optional[Callable[[], None]] = None
         self.protons = protons
         self._ready = False
 
@@ -205,8 +206,22 @@ class SettingsWindow(Gtk.Window):
 
         # port sources
         section("PORT SOURCES")
+
+        def source(attr):
+            def cb(on):
+                setattr(self.settings, attr, bool(on))
+                save()
+                if self.sources_changed is not None:
+                    self.sources_changed()
+            return cb
+
+        content.append(check("Build Watch (read first)", settings.source_buildwatch,
+                             source("source_buildwatch")))
+        note("buildwatch.online: the source the launcher reads first, and whose numbers win.")
+        content.append(check("PortWatch, for ports Build Watch does not carry", settings.source_portwatch,
+                             source("source_portwatch")))
         content.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
-                             flag("hails_sources")))
+                             source("hails_sources")))
         note("Read from that site's own plain-text ladder when the launcher starts. Ports PortWatch "
              "already carries are not repeated, and the ones added this way are marked as not tested "
              "to work.")

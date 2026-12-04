@@ -30,6 +30,9 @@ public partial class SettingsWindow : Window
     /// <summary>Raised when the card chosen for the fit score changes, so the board can re-score.</summary>
     public Action? GpuChanged { get; set; }
 
+    /// <summary>Raised when a port source is switched, so the list is read again.</summary>
+    public Action? SourcesChanged { get; set; }
+
     public SettingsWindow(Settings settings, Rig rig, GameFolderScan? scan,
                           Action<string> setGameFolder, Action<string> setPortsFolder)
     {
@@ -49,6 +52,8 @@ public partial class SettingsWindow : Window
         StartCheck.IsChecked = settings.CheckOnStart;
         ShareCheck.IsChecked = settings.ShareData == true;
         HailsCheck.IsChecked = settings.HailsSources;
+        BuildWatchCheck.IsChecked = settings.SourceBuildWatch;
+        PortWatchCheck.IsChecked = settings.SourcePortWatch;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
         AutoApp.IsChecked = settings.AutoUpdateApp;
         MinimiseCheck.IsChecked = settings.MinimiseOnLaunch;
@@ -282,11 +287,14 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void Hails_Changed(object sender, RoutedEventArgs e)
+    private void Sources_Changed(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
+        _settings.SourceBuildWatch = BuildWatchCheck.IsChecked == true;
+        _settings.SourcePortWatch = PortWatchCheck.IsChecked == true;
         _settings.HailsSources = HailsCheck.IsChecked == true;
         PortStore.SaveSettings(_settings);
+        SourcesChanged?.Invoke();
     }
 
     private void Theme_Checked(object sender, RoutedEventArgs e)    {

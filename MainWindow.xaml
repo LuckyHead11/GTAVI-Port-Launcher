@@ -250,7 +250,6 @@
               <RowDefinition Height="34"/>
               <RowDefinition Height="36"/>
               <RowDefinition Height="26"/>
-              <RowDefinition Height="28"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -293,19 +292,6 @@
               </Border>
             </StackPanel>
 
-            <StackPanel x:Name="SourcesRow" Grid.Row="4" Orientation="Horizontal" Margin="14,4,14,0" VerticalAlignment="Center">
-              <TextBlock Text="SOURCES" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-              <CheckBox x:Name="SourceBuildWatch" Style="{StaticResource Check}" Content="Build Watch" FontSize="11"
-                        VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
-                        ToolTip="buildwatch.online — the source the launcher reads first, with scores it measured itself"/>
-              <CheckBox x:Name="SourcePortWatch" Style="{StaticResource Check}" Content="PortWatch" FontSize="11"
-                        Margin="14,0,0,0" VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
-                        ToolTip="portwatch-vi.xyz — the tracker, used for ports Build Watch does not carry"/>
-              <CheckBox x:Name="SourceHails" Style="{StaticResource Check}" Content="vi.hails.app" FontSize="11"
-                        Margin="14,0,0,0" VerticalAlignment="Center" Checked="Source_Changed" Unchecked="Source_Changed"
-                        ToolTip="Unverified ports from vi.hails.app. These are the only rows that carry a warning."/>
-            </StackPanel>
-
             <StackPanel x:Name="SortRow" Grid.Row="3" Orientation="Horizontal" Margin="14,6,14,0" VerticalAlignment="Center">
               <TextBlock Text="SORT" Style="{StaticResource ColHead}" VerticalAlignment="Center" Margin="0,0,7,0"/>
               <Button x:Name="FitHead" Style="{StaticResource SortHead}" Content="FIT"
@@ -322,7 +308,7 @@
                          VerticalAlignment="Center" Margin="12,0,0,0"/>
             </StackPanel>
 
-            <ListBox x:Name="PortList" Grid.Row="5" Style="{StaticResource PortList}"
+            <ListBox x:Name="PortList" Grid.Row="4" Style="{StaticResource PortList}"
                      ItemContainerStyle="{StaticResource PortRow}"
                      SelectionChanged="PortList_SelectionChanged">
               <ListBox.ItemTemplate>
