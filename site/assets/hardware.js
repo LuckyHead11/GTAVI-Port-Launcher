@@ -214,7 +214,7 @@ function renderCards(rows) {
     line.append(el("td", "num rank", String(index + 1).padStart(2, "0")));
     const name = el("td", "name");
     name.append(el("span", "", row.name), meter(row.machines, mostMachines));
-    const verdict = el("td", "num verdict " + verdictTone(row.verdict),
+    const verdict = el("td", "num rating " + verdictTone(row.verdict),
       row.verdict ? row.verdict.toFixed(1) : "—");
     line.append(name,
       el("td", "num", String(row.machines || 0)),
@@ -250,7 +250,7 @@ function renderCpus(rows) {
     line.append(name,
       el("td", "num", String(row.machines || 0)),
       el("td", "num", String(row.ports || 0)),
-      el("td", "num verdict " + verdictTone(row.verdict),
+      el("td", "num rating " + verdictTone(row.verdict),
         row.verdict ? row.verdict.toFixed(1) : "—"));
     body.append(line);
   }

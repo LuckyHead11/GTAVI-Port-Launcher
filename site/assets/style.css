@@ -232,10 +232,10 @@ table.hw-data { width: 100%; border-collapse: collapse; font-size: 12px; }
 .hw-data .meter { display: inline-block; width: 64px; height: 4px; margin-left: 10px; border-radius: 2px; background: #242A31; overflow: hidden; vertical-align: middle; }
 .hw-data .meter i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--grad); transition: width 0.7s cubic-bezier(.2,.8,.2,1); }
 .hw-data td.mono { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hw-data td.verdict { font-weight: 600; }
-.hw-data td.verdict.good { color: var(--green); }
-.hw-data td.verdict.mid { color: var(--amber); }
-.hw-data td.verdict.low { color: #E08A8A; }
+.hw-data td.rating { font-weight: 600; }
+.hw-data td.rating.good { color: var(--green); }
+.hw-data td.rating.mid { color: var(--amber); }
+.hw-data td.rating.low { color: #E08A8A; }
 .hw-data tr.top td.rank { color: var(--amber); }
 
 /* the same bar, for the rank lists */
