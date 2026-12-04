@@ -129,20 +129,27 @@
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel>
                   <TextBlock Text="VICE BOARD · LAST 48 HOURS" Style="{StaticResource ColHead}"/>
                   <TextBlock x:Name="ActivityLine" Text="reading the board…" Style="{StaticResource Meta}"
                              FontSize="10.5" HorizontalAlignment="Right"/>
                 </DockPanel>
-                <Canvas x:Name="ActivityChart" Grid.Row="1" Height="92" Margin="0,10,0,0"
+                <Canvas x:Name="ActivityChart" Grid.Row="1" Height="104" Margin="0,10,0,0"
                         Background="Transparent" SizeChanged="ActivityChart_SizeChanged" ClipToBounds="True"/>
-                <StackPanel x:Name="TrendingList" Grid.Row="2" Margin="0,10,0,0"/>
               </Grid>
             </Border>
 
-            <Border x:Name="FavoriteCard" Grid.Column="1" VerticalAlignment="Stretch" Margin="12,0,0,0"
+            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+              <Border Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                      CornerRadius="12" Padding="14,12">
+                <StackPanel>
+                  <TextBlock Text="TRENDING · LAST 24 HOURS" Style="{StaticResource ColHead}"/>
+                  <StackPanel x:Name="TrendingList" Margin="0,8,0,0"/>
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="FavoriteCard" VerticalAlignment="Stretch" Margin="0,12,0,0"
                     Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="16">
               <StackPanel VerticalAlignment="Center">
@@ -178,6 +185,7 @@
                         Margin="0,13,0,0" HorizontalAlignment="Stretch" Click="FavPlay_Click"/>
               </StackPanel>
             </Border>
+            </StackPanel>
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">

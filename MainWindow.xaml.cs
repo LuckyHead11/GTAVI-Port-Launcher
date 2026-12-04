@@ -103,7 +103,7 @@ public partial class MainWindow : Window
         // The first filter chip raises Checked while InitializeComponent is still setting fields.
         _uiReady = true;
         UpdateSortHeads();
-        ShowTab(_settings.LastTab == "settings" ? "play" : _settings.LastTab);
+        SelectTab(_settings.LastTab == "ports" ? "ports" : "play");
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
@@ -885,7 +885,6 @@ public partial class MainWindow : Window
             PlayCaretButton.IsEnabled = false;
             PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatRuns.Text = "\u2014";
             FavoriteCard.Visibility = Visibility.Collapsed;
-            FavColumn.Width = new GridLength(0);
             return;
         }
 
@@ -897,7 +896,7 @@ public partial class MainWindow : Window
 
         PlayEyebrow.Text = string.Equals(recent.FirstOrDefault(), e.Id, StringComparison.OrdinalIgnoreCase)
             ? "LAST PLAYED"
-            : _playRow.IsInstalled ? "READY TO PLAY" : "BEST FIT ON THIS PC";
+            : _playRow.IsInstalled ? "READY TO PLAY" : "RECOMMENDED FOR YOUR PC";
         PlayTitle.Text = e.Name;
 
         var facts = new List<string>();
@@ -922,13 +921,11 @@ public partial class MainWindow : Window
         if (fav is null || ReferenceEquals(fav, _playRow))
         {
             FavoriteCard.Visibility = Visibility.Collapsed;
-            FavColumn.Width = new GridLength(0);
         }
         else
         {
             var favState = PortStore.LoadState(_settings, fav.Effort.Id);
             FavoriteCard.Visibility = Visibility.Visible;
-            FavColumn.Width = new GridLength(300);
             FavTitle.Text = fav.Effort.Name;
             FavMeta.Text = (favState.IsReady ? "Installed" : "Not installed")
                            + (fav.Effort.BoardVerdict > 0 ? $"   \u00b7   {fav.Effort.BoardVerdict:0.0} on the board" : "");
@@ -984,15 +981,6 @@ public partial class MainWindow : Window
             });
             return;
         }
-
-        var head = new TextBlock
-        {
-            Text = "TRENDING · LAST 24 HOURS",
-            Style = (Style)FindResource("ColHead"),
-            FontSize = 8.5,
-            Margin = new Thickness(0, 0, 0, 6)
-        };
-        TrendingList.Children.Add(head);
 
         foreach (var trend in trends)
         {

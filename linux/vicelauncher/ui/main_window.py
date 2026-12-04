@@ -383,9 +383,15 @@ class MainWindow(Gtk.ApplicationWindow):
         self.activity_area.set_content_height(92)
         self.activity_area.set_draw_func(self._draw_activity)
         chart.append(margins(self.activity_area, top=10))
-        self.trending_box = box(True, 2)
-        chart.append(margins(self.trending_box, top=10))
         mid.append(chart)
+
+        right = box(True, 12)
+        trend_card = box(True, 0, "chartcard")
+        trend_card.set_size_request(280, -1)
+        trend_card.append(label("TRENDING \u00b7 LAST 24 HOURS", "colhead"))
+        self.trending_box = box(True, 2)
+        trend_card.append(margins(self.trending_box, top=8))
+        right.append(trend_card)
 
         self.fav_card = box(True, 0, "favcard")
         self.fav_card.set_size_request(280, -1)
@@ -407,7 +413,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.fav_card.append(margins(fstats, top=13))
         self.fav_play = PrimaryButton("Play", self._play_favorite)
         self.fav_card.append(margins(self.fav_play.widget, top=13))
-        mid.append(self.fav_card)
+        right.append(self.fav_card)
+        mid.append(right)
         inner.append(margins(mid, top=18))
 
         bottom = box(False, 10)
@@ -475,7 +482,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.trending_box.append(label("No port is gaining players over the last day.", "meta", "tiny"))
             return
 
-        self.trending_box.append(margins(label("TRENDING \u00b7 LAST 24 HOURS", "colhead"), bottom=4))
         for delta, now, name, pid in rising:
             b = Gtk.Button()
             b.add_css_class("ghost")
@@ -578,7 +584,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         last = recent[0] if recent else None
         self.play_eyebrow.set_text("LAST PLAYED" if last == e.id else
-                                   ("READY TO PLAY" if primary.installed else "BEST FIT ON THIS PC"))
+                                   ("READY TO PLAY" if primary.installed else "RECOMMENDED FOR YOUR PC"))
         self.play_title.set_text(e.name)
 
         facts = ["Installed" if state.is_ready else "Not installed"]
