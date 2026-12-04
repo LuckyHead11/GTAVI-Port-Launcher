@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hardware — Vice Board</title>
-<meta name="description" content="Which GPUs, CPUs and memory people run the ports on, which hardware runs the most ports, and how each machine did.">
+<meta name="description" content="Which cards, processors and memory people run the ports on, which hardware reports better frames and verdicts, and how each port does card by card.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
@@ -31,79 +31,107 @@
   <div class="list-head" style="margin-top:26px">
     <div>
       <h1>Hardware</h1>
-      <p class="lede">What the machines running the launchers actually are, and which of them run the most ports.</p>
+      <p class="lede">Every machine that shares with the board, what is in it, and which parts report
+        the better frames and verdicts. Not only the people who leave a review.</p>
     </div>
     <div class="right">
       <a class="btn" href="index.html">Back to the board</a>
     </div>
   </div>
 
-  <div class="statgrid">
-    <div class="panel stat"><span class="k">Launchers reporting hardware</span><span class="v" id="hw-machines">—</span></div>
-    <div class="panel stat"><span class="k">Distinct GPUs</span><span class="v" id="hw-gpus">—</span></div>
-    <div class="panel stat"><span class="k">Distinct CPUs</span><span class="v" id="hw-cpus">—</span></div>
-    <div class="panel stat"><span class="k">Most common RAM</span><span class="v" id="hw-ram-top">—</span></div>
+  <div class="hw-statgrid" id="hw-stats">
+    <div class="hw-stat"><span class="k">Launchers</span><span class="v">—</span></div>
+    <div class="hw-stat"><span class="k">Distinct cards</span><span class="v">—</span></div>
+    <div class="hw-stat"><span class="k">Distinct processors</span><span class="v">—</span></div>
+    <div class="hw-stat"><span class="k">Ports covered</span><span class="v">—</span></div>
+    <div class="hw-stat"><span class="k">Median memory</span><span class="v">—</span></div>
+    <div class="hw-stat"><span class="k">Reviews</span><span class="v">—</span></div>
+  </div>
+
+  <div class="hw-cols hw-top">
+    <section class="panel">
+      <h2>Who is playing</h2>
+      <div class="hw-split" id="hw-split"></div>
+      <div class="hw-legend" id="hw-families"></div>
+    </section>
+    <section class="panel">
+      <h2>What the numbers say</h2>
+      <div class="hw-insights" id="hw-insights"></div>
+      <p class="note" style="margin:12px 0 0">From the reviews that carried a frame rate or a verdict.
+        Small samples so far, so read them as hints rather than benchmarks.</p>
+    </section>
   </div>
 
   <section class="panel" style="margin-top:18px">
-    <h2>What the numbers say</h2>
-    <div class="rank" id="hw-insights"></div>
-    <p class="note" style="margin-top:12px">From the reviews that carried a frame rate or a verdict.
-      Small samples, so read them as hints rather than benchmarks.</p>
+    <div class="hw-table-head">
+      <div>
+        <h2>Card leaderboard</h2>
+        <p class="lede">Every card that reported in, ranked. Click a heading to sort.</p>
+      </div>
+      <input id="hw-search" class="search" type="search" placeholder="Search a card" aria-label="Search a card" autocomplete="off">
+    </div>
+    <div class="hw-scroll">
+      <table class="hw-data" id="hw-cards">
+        <tbody><tr><td class="note">Reading the launchers…</td></tr></tbody>
+      </table>
+    </div>
   </section>
 
   <div class="hw-cols">
     <section class="panel">
-      <h2>GPUs by launchers</h2>
-      <div class="rank" id="hw-gpu"></div>
-      <p class="note" style="margin-top:12px">Hover a row for the ports it ran and the mean verdict of its reviews.</p>
+      <h2>Processors</h2>
+      <div class="hw-scroll">
+        <table class="hw-data" id="hw-cpus">
+          <tbody><tr><td class="note">Reading the launchers…</td></tr></tbody>
+        </table>
+      </div>
     </section>
     <section class="panel">
-      <h2>CPUs by launchers</h2>
-      <div class="rank" id="hw-cpu"></div>
-      <p class="note" style="margin-top:12px">Hover a row for the ports it ran and the mean verdict of its reviews.</p>
+      <h2>Fastest machines</h2>
+      <div class="hw-scroll">
+        <table class="hw-data" id="hw-fast">
+          <tbody><tr><td class="note">Reading the reviews…</td></tr></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
   <div class="hw-cols">
     <section class="panel">
-      <h2>GPUs that ran the most ports</h2>
-      <div class="rank" id="hw-gpu-ports"></div>
+      <h2>Memory</h2>
+      <div class="rank" id="hw-ram"><span class="note">Reading the launchers…</span></div>
     </section>
     <section class="panel">
-      <h2>CPUs that ran the most ports</h2>
-      <div class="rank" id="hw-cpu-ports"></div>
+      <h2>Resolution</h2>
+      <div class="rank" id="hw-res"><span class="note">Reading the reviews…</span></div>
     </section>
   </div>
 
   <section class="panel" style="margin-top:18px">
-    <h2>Memory</h2>
-    <div class="rank" id="hw-ram"></div>
-    <p class="note" style="margin-top:12px">How much RAM the launchers reported.</p>
-  </section>
-
-  <section class="panel" style="margin-top:18px">
-    <h2>Card and processor together</h2>
-    <div class="hw-scroll">
-      <div class="hw-table" id="hw-pairs">
-        <p class="note">Reading the hardware…</p>
+    <div class="hw-table-head">
+      <div>
+        <h2>Port by port</h2>
+        <p class="lede">The machines that ran each port, and the most common parts among them.</p>
       </div>
+    </div>
+    <div class="hw-scroll">
+      <table class="hw-data" id="hw-ports">
+        <tbody><tr><td class="note">Reading the launchers…</td></tr></tbody>
+      </table>
     </div>
   </section>
 
-  <section class="panel" style="margin-top:18px">
-    <h2>Port by port</h2>
-    <div class="hw-scroll">
-      <div class="hw-table" id="hw-ports">
-        <p class="note">Reading the launchers…</p>
-      </div>
-    </div>
+  <section class="panel" style="margin-top:18px" id="hw-distros-panel" hidden>
+    <h2>Linux distributions</h2>
+    <div class="rank" id="hw-distros"></div>
+    <p class="note" style="margin-top:12px">Launchers that ran a port from a Linux distribution, counted
+      once per machine. Windows is not listed.</p>
   </section>
 
   <p class="note" style="margin-top:18px">
-    Counted across every launcher that shares, not only the ones that left a review. A launcher counts
-    once per port it ran. Hardware names are what the launcher sent, so one card or CPU can appear under
-    more than one spelling.
+    Counted across every launcher that shares, whether or not it ever left a review. A launcher counts
+    once per port it ran. Hardware names are what the launcher sent, so one card or processor can appear
+    under more than one spelling.
   </p>
 
 </main>

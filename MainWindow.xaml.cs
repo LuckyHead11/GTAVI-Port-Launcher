@@ -298,7 +298,10 @@ public partial class MainWindow : Window
                 var byId = snapshot.Ports.ToDictionary(p => p.Id, p => p, StringComparer.OrdinalIgnoreCase);
                 foreach (var effort in candidates)
                     if (byId.TryGetValue(effort.Id, out var row))
+                    {
                         effort.BoardReviews = row.Reviews;
+                        effort.BoardVerdict = row.Verdict ?? 0;
+                    }
 
                 // A day the board could not be read is not written down: the arrow keeps comparing
                 // with the last day that was.
@@ -523,7 +526,11 @@ public partial class MainWindow : Window
             "speed" => (a, b) => a.Effort.Fps.CompareTo(b.Effort.Fps),
             "graphics" => (a, b) => a.Effort.Render.CompareTo(b.Effort.Render),
             "progress" => (a, b) => a.Effort.Percent.CompareTo(b.Effort.Percent),
-            "reviews" => (a, b) => a.Effort.BoardReviews.CompareTo(b.Effort.BoardReviews),
+            "reviews" => (a, b) =>
+            {
+                var verdict = a.Effort.BoardVerdict.CompareTo(b.Effort.BoardVerdict);
+                return verdict != 0 ? verdict : a.Effort.BoardReviews.CompareTo(b.Effort.BoardReviews);
+            },
             _ => (a, b) => a.Effort.Fit.CompareTo(b.Effort.Fit)
         };
 

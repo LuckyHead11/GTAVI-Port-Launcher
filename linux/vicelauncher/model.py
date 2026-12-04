@@ -423,6 +423,7 @@ class Effort:
     verified: bool = False          # buildwatch.online has run this build itself
     retired: bool = False           # no longer supported; shown only when it is installed
     board_reviews: int = 0          # reviews the Vice Board carries for this port
+    board_verdict: float = 0        # the board's mean verdict for it, out of five; 0 when none
     trend: int = 0                  # +1 up since yesterday, -1 down, 0 unchanged
 
     @property

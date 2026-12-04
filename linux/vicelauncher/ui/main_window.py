@@ -630,6 +630,7 @@ class MainWindow(Gtk.ApplicationWindow):
             row = by_id.get(r.effort.id)
             if row is not None:
                 r.effort.board_reviews = int(row.get("reviews") or 0)
+                r.effort.board_verdict = float(row.get("verdict") or 0)
 
         # A day the board could not be read is not written down: the arrow keeps comparing with the
         # last day that was.
@@ -649,7 +650,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _apply_sort(self) -> None:
         key = {"speed": lambda r: r.effort.fps, "graphics": lambda r: r.effort.render,
                "progress": lambda r: r.effort.percent,
-               "reviews": lambda r: r.effort.board_reviews}.get(self.sort_key, lambda r: r.effort.fit)
+               "reviews": lambda r: (r.effort.board_verdict, r.effort.board_reviews)}.get(self.sort_key, lambda r: r.effort.fit)
         # A stable sort keeps the tracker order for ties, like List.Sort on the previous order.
         items = sorted(self.rows, key=key, reverse=self.sort_desc)
         for i, r in enumerate(items):

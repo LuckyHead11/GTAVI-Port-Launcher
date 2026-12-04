@@ -53,6 +53,9 @@ public sealed class Effort
     /// <summary>How many reviews the Vice Board carries for this port.</summary>
     public int BoardReviews { get; set; }
 
+    /// <summary>The board's mean verdict for this port, out of five; 0 when it has none.</summary>
+    public double BoardVerdict { get; set; }
+
     /// <summary>+1 when the port moved up since yesterday, -1 down, 0 unchanged or unknown.</summary>
     public int Trend { get; set; }
 

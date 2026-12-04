@@ -177,25 +177,79 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
 
 /* ---------- ranks ---------- */
 
-.statgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
-.stat { padding: 14px 16px; display: grid; gap: 6px; }
-.stat .k { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
-.stat .v { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
 .hw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
 .hw-cols .panel { margin: 0; }
 .hw-scroll { overflow-x: auto; margin-top: 10px; }
-.hw-table { min-width: 560px; display: grid; }
-.hw-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 70px minmax(150px, 1.4fr) minmax(150px, 1.4fr) 70px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
-.hw-row:last-child { border-bottom: 0; }
-.hw-row a { color: var(--text); text-decoration: none; font-weight: 600; }
-.hw-row a:hover { color: #A78BFF; }
-.hw-row .mono { color: #C3C9D1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hw-row .num { text-align: right; font-family: var(--mono); color: var(--muted); }
-.hw-head { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; border-bottom: 1px solid var(--line); }
-.hw-head span.num { text-align: right; }
-@media (max-width: 760px) {
-  .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* hardware page */
+.hw-statgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.hw-stat { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 14px 16px; display: grid; gap: 4px; }
+.hw-stat .k { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.hw-stat .v { font-family: var(--mono); font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.hw-stat .sub { font-size: 11px; color: var(--dim); }
+.hw-stat:first-child { border-color: #7b5cff55; }
+
+.hw-split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #242A31; margin-top: 10px; }
+.hw-split i { display: block; height: 100%; }
+.hw-split .nvidia { background: var(--nvidia); }
+.hw-split .amd { background: var(--amd); }
+.hw-split .intel { background: #4C8DFF; }
+.hw-split .other { background: #6B7280; }
+
+.hw-legend { display: grid; gap: 10px; margin-top: 14px; }
+.hw-legend-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; font-size: 12px; }
+.hw-legend-row .dot { width: 8px; height: 8px; border-radius: 50%; }
+.hw-legend-row .dot.nvidia { background: var(--nvidia); }
+.hw-legend-row .dot.amd { background: var(--amd); }
+.hw-legend-row .dot.intel { background: #4C8DFF; }
+.hw-legend-row .dot.other { background: #6B7280; }
+.hw-legend-row .name { color: #C3C9D1; font-weight: 600; }
+.hw-legend-row .num { font-family: var(--mono); color: var(--muted); font-size: 11.5px; }
+.hw-legend-row .detail { grid-column: 2 / -1; color: var(--dim); font-size: 11px; }
+
+.hw-insights { display: grid; gap: 8px; margin-top: 4px; }
+.insight { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; background: var(--panel-2); border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px 12px; }
+.insight p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #C3C9D1; }
+.insight-n { font-family: var(--mono); font-size: 10px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; text-align: center; padding: 1px 0; }
+
+.hw-table-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.hw-table-head .search { margin-left: auto; }
+
+table.hw-data { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hw-data th { text-align: left; font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hw-data th.sortable { cursor: pointer; user-select: none; }
+.hw-data th.sortable:hover, .hw-data th.sortable:focus-visible { color: var(--text); outline: none; }
+.hw-data th .arrow { margin-left: 4px; color: var(--dim); }
+.hw-data th.num, .hw-data td.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.hw-data td { padding: 9px 6px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.hw-data tbody tr:hover td { background: #1B1F24; }
+.hw-data td.name { color: #D8DCE1; }
+.hw-data td.name a { color: var(--text); text-decoration: none; font-weight: 600; }
+.hw-data td.name a:hover { color: #A78BFF; }
+.hw-data td.strong { color: var(--text); font-weight: 600; }
+.hw-data td.rank { color: var(--dim); font-size: 11px; }
+.hw-data td.small, .hw-data .small { font-size: 11px; color: #AEB6C0; }
+.hw-data .meter { display: inline-block; width: 64px; height: 4px; margin-left: 10px; border-radius: 2px; background: #242A31; overflow: hidden; vertical-align: middle; }
+.hw-data .meter i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--grad); transition: width 0.7s cubic-bezier(.2,.8,.2,1); }
+.hw-data td.mono { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-data td.verdict { font-weight: 600; }
+.hw-data td.verdict.good { color: var(--green); }
+.hw-data td.verdict.mid { color: var(--amber); }
+.hw-data td.verdict.low { color: #E08A8A; }
+.hw-data tr.top td.rank { color: var(--amber); }
+
+/* the same bar, for the rank lists */
+.meter { display: block; height: 4px; border-radius: 2px; background: #242A31; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--grad); transition: width 0.8s cubic-bezier(.2,.8,.2,1); }
+
+@media (max-width: 900px) {
+  .hw-statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hw-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .hw-statgrid { grid-template-columns: minmax(0, 1fr); }
+  .hw-data { min-width: 520px; }
+  .hw-table-head .search { margin-left: 0; width: 100%; }
 }
 .viewrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
 .mini { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-top: 14px; }

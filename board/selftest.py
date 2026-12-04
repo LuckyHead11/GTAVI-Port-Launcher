@@ -121,6 +121,12 @@ def main() -> int:
           hw["machines"] == 1 and hw["gpus"] == 1 and hw["cpus"] == 1, str(hw["machines"]))
     check("and lists the card behind the machines",
           hw["gpu"][0]["name"] == "RTX 5070" and hw["gpu"][0]["machines"] == 1, str(hw["gpu"][:1]))
+    check("the machines are split by OS",
+          hw["os"]["windows"] == 1 and hw["os"]["linux"] == 0, str(hw["os"]))
+    check("the card is filed under its family",
+          hw["families"][0]["name"] == "NVIDIA", str(hw["families"][:1]))
+    check("coverage counts ports against the catalogue",
+          hw["coverage"]["total"] == len(server.catalogue()), str(hw["coverage"]))
 
     later = now + 17 * 60  # eleven minutes after the last heartbeat, which was at +6
     got = server.board(conn, later)

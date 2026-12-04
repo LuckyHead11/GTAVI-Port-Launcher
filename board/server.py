@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "2.1.3"
+VERSION = "2.1.4"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
@@ -668,16 +668,28 @@ def hardware_insights(rows: list) -> list[str]:
     return out
 
 
+def gpu_family(name: str) -> str:
+    upper = (name or "").upper()
+    if "NVIDIA" in upper or "GEFORCE" in upper or "RTX" in upper or upper.startswith("GTX"):
+        return "NVIDIA"
+    if "AMD" in upper or "RADEON" in upper or upper.startswith("RX "):
+        return "AMD"
+    if "INTEL" in upper or " ARC" in upper or upper.startswith("ARC"):
+        return "Intel"
+    return "Other"
+
+
 def hardware(conn: sqlite3.Connection) -> dict:
     """Every sharing launcher's machine: which GPU and CPU run the most ports, and how they did."""
     machines = conn.execute(
-        "SELECT id, cpu, ram_gb, gpu FROM install WHERE gpu <> '' OR cpu <> ''").fetchall()
+        "SELECT id, os, cpu, ram_gb, gpu FROM install WHERE gpu <> '' OR cpu <> ''").fetchall()
 
     machine_ports: dict[str, set[str]] = {}
     for row in conn.execute("SELECT install_id, port FROM install_port"):
         machine_ports.setdefault(row["install_id"], set()).add(row["port"])
 
-    reviews = conn.execute("SELECT port, gpu, cpu, verdict, fps FROM review").fetchall()
+    reviews = conn.execute(
+        "SELECT port, gpu, cpu, verdict, fps, resolution FROM review").fetchall()
 
     def review_stats(field: str) -> dict:
         found: dict[str, dict] = {}
@@ -739,7 +751,77 @@ def hardware(conn: sqlite3.Connection) -> dict:
             pairs.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))[:20]
     ]
 
-    names = {port["id"]: port["name"] for port in catalogue()}
+    os_counts = {"windows": 0, "linux": 0}
+    for machine in machines:
+        if machine["os"] in os_counts:
+            os_counts[machine["os"]] += 1
+
+    # Card families: machines from the heartbeats, verdicts and frames from the reviews.
+    families_found: dict[str, dict] = {}
+    for machine in machines:
+        name = gpu_family(machine["gpu"])
+        families_found.setdefault(name, {"name": name, "machines": 0, "verdict": [], "fps": []})
+        families_found[name]["machines"] += 1
+    for row in reviews:
+        name = gpu_family(row["gpu"])
+        item = families_found.setdefault(name, {"name": name, "machines": 0, "verdict": [], "fps": []})
+        item["verdict"].append(row["verdict"] or 0)
+        if row["fps"] and row["fps"] > 1:
+            item["fps"].append(row["fps"])
+    families = [
+        {
+            "name": item["name"],
+            "machines": item["machines"],
+            "verdict": round(_mean(item["verdict"]), 1) if item["verdict"] else None,
+            "fps": round(_mean(item["fps"]), 1) if item["fps"] else None,
+        }
+        for item in families_found.values()
+    ]
+    families.sort(key=lambda item: (-item["machines"], item["name"]))
+
+    # What resolution the reviews were played at, and how fast that ran.
+    resolutions_found: dict[str, dict] = {}
+    for row in reviews:
+        name = (row["resolution"] or "").strip()
+        if not name:
+            continue
+        item = resolutions_found.setdefault(name, {"name": name, "reviews": 0, "fps": []})
+        item["reviews"] += 1
+        if row["fps"] and row["fps"] > 1:
+            item["fps"].append(row["fps"])
+    resolutions = [
+        {"name": item["name"], "reviews": item["reviews"],
+         "fps": round(_mean(item["fps"]), 1) if item["fps"] else None}
+        for item in resolutions_found.values()
+    ]
+    resolutions.sort(key=lambda item: (-item["reviews"], item["name"]))
+
+    # Machines whose card and processor both come with a frame rate in the review.
+    pair_fps: dict[tuple[str, str], list[int]] = {}
+    for row in reviews:
+        card = (row["gpu"] or "").strip()
+        processor = (row["cpu"] or "").strip()
+        if card and processor and row["fps"] and row["fps"] > 1:
+            pair_fps.setdefault((card, processor), []).append(row["fps"])
+    fastest = [
+        {"gpu": card, "cpu": processor, "fps": round(_mean(fps), 1), "reviews": len(fps)}
+        for (card, processor), fps in pair_fps.items()
+    ]
+    fastest.sort(key=lambda item: (-item["fps"], -item["reviews"]))
+    fastest = fastest[:10]
+
+    distros = [
+        {"name": row["distro"], "machines": row["n"]}
+        for row in conn.execute(
+            "SELECT distro, count(DISTINCT install_id) AS n FROM port_distro"
+            " GROUP BY distro ORDER BY n DESC, distro LIMIT 12")
+    ]
+
+    ram_values = sorted(machine["ram_gb"] for machine in machines if machine["ram_gb"])
+    median_ram = ram_values[len(ram_values) // 2] if ram_values else 0
+
+    catalogue_rows = catalogue()
+    names = {port["id"]: port["name"] for port in catalogue_rows}
     per_port: dict[str, list] = {}
     for row in conn.execute(
             "SELECT ip.port AS port, i.gpu AS gpu, i.cpu AS cpu"
@@ -781,12 +863,19 @@ def hardware(conn: sqlite3.Connection) -> dict:
         "reviews": conn.execute("SELECT count(*) FROM review").fetchone()[0],
         "gpus": len(gpus),
         "cpus": len(cpus),
+        "os": os_counts,
+        "families": families,
+        "median_ram": median_ram,
+        "coverage": {"ports": len(ports), "total": len(catalogue_rows)},
         "gpu": gpus[:20],
         "cpu": cpus[:20],
         "gpu_ports": sorted(gpus, key=lambda x: (-x["ports"], -x["machines"], x["name"]))[:10],
         "cpu_ports": sorted(cpus, key=lambda x: (-x["ports"], -x["machines"], x["name"]))[:10],
         "ram": ram,
         "pairs": pair_rows,
+        "resolutions": resolutions,
+        "fastest": fastest,
+        "distros": distros,
         "insights": hardware_insights(reviews),
         "ports": ports,
     }

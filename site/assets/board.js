@@ -16,7 +16,7 @@ const SORTS = {
   playing: "most people in a port first",
   progress: "furthest along first",
   verdict: "best rated first",
-  reviews: "most reviewed first",
+  reviews: "best rated first",
   name: "by name",
 };
 
@@ -262,7 +262,7 @@ function drawPorts(data) {
     if (STATE.sort === "name") return a.name.localeCompare(b.name);
     if (STATE.sort === "progress") return (b.score || 0) - (a.score || 0) || b.reviews - a.reviews;
     if (STATE.sort === "verdict") return (b.verdict || 0) - (a.verdict || 0) || b.reviews - a.reviews;
-    if (STATE.sort === "reviews") return b.reviews - a.reviews || b.playing - a.playing;
+    if (STATE.sort === "reviews") return (b.verdict || 0) - (a.verdict || 0) || b.reviews - a.reviews;
     return b.playing - a.playing || b.online - a.online || b.reviews - a.reviews;
   });
 
