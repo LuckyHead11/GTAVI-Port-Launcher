@@ -821,6 +821,7 @@ public partial class MainWindow : Window
         RefreshButton.IsEnabled = true;
     }
 
+
     // ---------------------------------------------------------------- tabs
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
@@ -1389,7 +1390,6 @@ public partial class MainWindow : Window
         if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
         if (string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
             DetailPanel.Children.Add(BuildLinuxOnlyNotice());
-        if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
 
         if (e.FromHails)
             DetailPanel.Children.Add(BuildHailsNotice());
@@ -1766,6 +1766,7 @@ public partial class MainWindow : Window
             };
             row.Children.Add(edit);
         }
+
 
         if (shaderNote is null) return row;
 

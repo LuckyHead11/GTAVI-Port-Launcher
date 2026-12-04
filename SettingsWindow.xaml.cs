@@ -62,7 +62,26 @@ public partial class SettingsWindow : Window
         UpdateLastCheck();
 
         _ready = true;
+        NavGeneral.IsChecked = true;
+        ApplySection("general");
     }
+
+    /// <summary>The settings page is one section at a time; the nav only decides which is on screen.</summary>
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (SecGeneral is null) return;
+        ApplySection((sender as FrameworkElement)?.Tag as string ?? "general");
+    }
+
+    private void ApplySection(string key)
+    {
+        SecGeneral.Visibility = key == "general" ? Visibility.Visible : Visibility.Collapsed;
+        SecUpdates.Visibility = key == "updates" ? Visibility.Visible : Visibility.Collapsed;
+        SecRuntime.Visibility = key == "runtime" ? Visibility.Visible : Visibility.Collapsed;
+        SecAdvanced.Visibility = key == "advanced" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsScroll.ScrollToTop();
+    }
+
 
     /// <summary>Round-trip parse, so a Thai or Hijri default calendar cannot change the year.</summary>
     private DateTime? LastCheckUtc()
