@@ -35,7 +35,7 @@ def _ports(settings) -> List[tuple]:
     for entry in runners.all_entries():
         ids.add(entry.id)
     rows = []
-    for pid in sorted(ids):
+    for pid in sorted(pid for pid in ids if not pid.startswith("_")):
         entry = runners.find(pid)
         rows.append((pid, entry.name if entry else pid, port_store.port_exists(settings, pid)))
     return rows

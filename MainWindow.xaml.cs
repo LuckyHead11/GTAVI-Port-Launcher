@@ -881,7 +881,7 @@ public partial class MainWindow : Window
             PlayTitle.Text = "Reading the trackers";
             PlayStatus.Text = "The list appears here as soon as it arrives.";
             PlayHint.Text = "";
-            PlayNowButton.Content = "Play";
+            SetButtonText(PlayNowButton, "Play");
             PlayNowButton.IsEnabled = false;
             PlayCaretButton.IsEnabled = false;
             PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatRuns.Text = "\u2014";
@@ -908,7 +908,7 @@ public partial class MainWindow : Window
         PlayStatus.Text = string.Join("   \u00b7   ", facts);
 
         var canRun = _playRow.IsInstalled;
-        PlayNowButton.Content = e.RepoGone ? "Open project" : canRun ? "Play " + e.Name : "Install " + e.Name;
+        SetButtonText(PlayNowButton, e.RepoGone ? "Open project" : canRun ? "Play " + e.Name : "Install " + e.Name);
         PlayHint.Text = canRun
             ? "Starts with the flags the port's own documentation gives. Settings and saves stay put."
             : "Installs into your ports folder and links the game files, never copies them.";
@@ -933,7 +933,7 @@ public partial class MainWindow : Window
             FavFit.Text = fav.Effort.Fit > 0 ? fav.Effort.Fit.ToString() : "\u2014";
             FavBoard.Text = fav.Effort.BoardVerdict > 0 ? $"{fav.Effort.BoardVerdict:0.0}" : "\u2014";
             FavRuns.Text = favState.Runs.ToString();
-            FavPlayButton.Content = favState.IsReady ? "Play " + fav.Effort.Name : "Install " + fav.Effort.Name;
+            SetButtonText(FavPlayButton, favState.IsReady ? "Play " + fav.Effort.Name : "Install " + fav.Effort.Name);
             FavPlayButton.Tag = fav;
         }
 
@@ -1080,6 +1080,20 @@ public partial class MainWindow : Window
             }
             line.Points.Add(point);
         }
+    }
+
+
+    /// <summary>A button whose label trims instead of stretching the whole Play screen.</summary>
+    private static void SetButtonText(Button button, string text)
+    {
+        button.Content = new TextBlock
+        {
+            Text = text,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
+            MaxWidth = 420
+        };
+        button.ToolTip = text;
     }
 
     private void BuildRecentMenu(string primaryId)
@@ -1582,7 +1596,7 @@ public partial class MainWindow : Window
 
     private UIElement BuildActions()
     {
-        var row = new StackPanel
+        var row = new WrapPanel
         {
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 0, 0, 14)
@@ -1982,7 +1996,7 @@ public partial class MainWindow : Window
             Maximum = 100,
             Value = e.Percent,
             Margin = new Thickness(0, 6, 0, 4),
-            Width = 200,
+            Width = 120,
             HorizontalAlignment = HorizontalAlignment.Left
         };
         // Fills up from zero on its first appearance; later values are set as usual.

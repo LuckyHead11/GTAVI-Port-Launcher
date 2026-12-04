@@ -91,6 +91,7 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
             if (!ids.Contains(entry.Id, StringComparer.OrdinalIgnoreCase)) ids.Add(entry.Id);
 
         return ids
+            .Where(id => !id.StartsWith("_", StringComparison.Ordinal))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
             .Select(id => (id,
@@ -109,7 +110,9 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
             : null;
 
         var state = PortStore.LoadState(settings, id);
-        if (!state.IsReady && !state.CanLaunch)
+        var recipe = RecipeStore.HasRecipe(id) ? RecipeStore.Load(id) : null;
+        var exe = (recipe is null ? null : InstallEngine.ResolvePath(settings, id, recipe.Run.Exe)) ?? state.Exe;
+        if (!state.IsReady || string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
         {
             Console.Error.WriteLine($"{id} is not installed. Run --install {id} first.");
             return 1;

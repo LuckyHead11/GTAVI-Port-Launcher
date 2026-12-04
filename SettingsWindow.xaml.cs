@@ -275,7 +275,8 @@ public partial class SettingsWindow : Window
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(this, ex.Message, "Could not install " + fix,
+                        var owner = Window.GetWindow(this) ?? Application.Current.MainWindow;
+                        MessageBox.Show(owner, ex.Message, "Could not install " + fix,
                             MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                     FillDeps();
