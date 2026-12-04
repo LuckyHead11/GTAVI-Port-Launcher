@@ -230,7 +230,13 @@ class SettingsWindow(Gtk.Window):
         content.append(margins(label(rig.os, "meta"), top=2))
         content.append(margins(label("The fit score on each port comes from this hardware, the port's GPU target and "
                                      "its measured frame rate.", "meta", "small", wrap=True), top=6))
-        content.append(margins(button("Check my setup", "secondary", self._check_setup), top=10))
+        content.append(margins(button("Check again", "secondary", self._fill_deps), top=10))
+
+        gap()
+        section("DEPENDENCIES")
+        self.deps_box = box(True, 2)
+        content.append(self.deps_box)
+        content.append(margins(button("Check again", "secondary", self._fill_deps), top=8))
         content.append(margins(label(f"ViceLauncher {VERSION} (Linux) · {REPO_ROOT}", "meta", "small", wrap=True),
                                top=10))
 
@@ -245,7 +251,27 @@ class SettingsWindow(Gtk.Window):
         self._refresh_folders()
         self._update_last_check()
         self._fill_protons(protons)
+        self._fill_deps()
         self._ready = True
+
+    def _fill_deps(self) -> None:
+        """The dependency doctor: the folders, space and build tools an install needs."""
+        from ..services import setup_check
+        child = self.deps_box.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.deps_box.remove(child)
+            child = nxt
+        for ok, name, detail in setup_check.run(self.settings):
+            row = box(False, 8)
+            row.set_valign(Gtk.Align.START)
+            row.append(label("\u2713" if ok else "\u2715", "success-text" if ok else "danger-text"))
+            text = box(True, 0)
+            text.append(label(name, "semibold"))
+            text.append(label(detail, "meta", "small", wrap=True))
+            text.set_hexpand(True)
+            row.append(text)
+            self.deps_box.append(row)
 
     # ---------------------------------------------------------------------------------- proton
 

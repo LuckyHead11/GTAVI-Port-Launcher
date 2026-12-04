@@ -89,6 +89,54 @@ def update_hint() -> str:
     return "Download the new Linux release archive from GitHub Releases and replace this folder."
 
 
+def can_self_update() -> bool:
+    """Only the AppImage can replace itself in place; packages need root and a package manager."""
+    return bool(os.environ.get("APPIMAGE")) and os.access(os.environ["APPIMAGE"], os.W_OK)
+
+
+def install_appimage(release: AppRelease) -> tuple:
+    """Download, verify and swap the running AppImage. The old file is only replaced on success."""
+    target = os.environ.get("APPIMAGE") or ""
+    if not target or not release.asset_url:
+        return False, "this build cannot update itself"
+    if not (release.asset_name or "").lower().endswith(".appimage"):
+        return False, "the release has no AppImage asset"
+    digest = (release.digest or "").strip().lower()
+    if not digest.startswith("sha256:") or len(digest) != 71:
+        return False, "the release has no sha256 digest to check against"
+
+    import hashlib
+    import tempfile
+    import urllib.request
+
+    expected = digest[len("sha256:"):]
+    folder = os.path.dirname(os.path.abspath(target))
+    fd, temp = tempfile.mkstemp(prefix=".vicelauncher-", suffix=".AppImage", dir=folder)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            request = urllib.request.Request(release.asset_url, headers={"User-Agent": f"ViceLauncher/{VERSION}"})
+            with urllib.request.urlopen(request, timeout=120) as res:
+                while True:
+                    chunk = res.read(1 << 20)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+        got = hashlib.sha256(open(temp, "rb").read()).hexdigest()
+        if got != expected:
+            os.unlink(temp)
+            return False, "the downloaded file did not match its sha256"
+        os.chmod(temp, 0o755)
+        os.replace(temp, target)
+        return True, "installed; it takes effect the next time you open the launcher"
+    except Exception as ex:  # noqa: BLE001
+        try:
+            if os.path.exists(temp):
+                os.unlink(temp)
+        except OSError:
+            pass
+        return False, str(ex)
+
+
 def checkout_clean() -> bool:
     out = run_capture(["git", "status", "--porcelain"], REPO_ROOT)
     return out is not None and out.strip() == ""

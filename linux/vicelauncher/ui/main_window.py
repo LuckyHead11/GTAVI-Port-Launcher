@@ -2001,6 +2001,16 @@ class MainWindow(Gtk.ApplicationWindow):
             self.set_status("Set your GTA VI folder in Settings first.")
             return
 
+        # Blocking pre-flight: a full disk used to fail halfway through a build.
+        need = 15 if "git" in (recipe.source.type or "").lower() else 12
+        free = fs_util.free_gb(paths.workspace(self.settings))
+        if 0 <= free < need:
+            message = (f"Not enough space on the ports drive: about {need} GB is needed and "
+                       f"{free:.1f} GB is free. Free some space, or move the ports folder in Settings.")
+            self.set_status(message)
+            inform(self, "Not enough space", message)
+            return
+
         # Work on a copy of the state: the user may select another port while this runs.
         state = port_store.load_state(self.settings, effort.id)
         state.phase = "Fetching"
@@ -2216,9 +2226,12 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.app_update_button.set_label("Update · " + release.tag)
                 self.app_update_button.set_visible(True)
                 if self.settings.auto_update_app:
-                    self.notifier = self.notifier or Notifier()
-                    self.notifier.notify("ViceLauncher " + release.tag, "A new release is available. "
-                                         + app_updater.update_hint())
+                    if app_updater.can_self_update():
+                        background(lambda: app_updater.install_appimage(release), self._appimage_updated)
+                    else:
+                        self.notifier = self.notifier or Notifier()
+                        self.notifier.notify("ViceLauncher " + release.tag, "A new release is available. "
+                                             + app_updater.update_hint())
             self._update_summary()
             if on_done:
                 on_done()
@@ -2230,6 +2243,18 @@ class MainWindow(Gtk.ApplicationWindow):
             if on_done:
                 on_done()
         background(app_updater.latest, done, failed)
+
+    def _appimage_updated(self, result) -> None:
+        ok, message = result if isinstance(result, tuple) and len(result) == 2 else (False, "update failed")
+        self.notifier = self.notifier or Notifier()
+        if ok:
+            self.app_outdated = False
+            self.app_update_button.set_visible(False)
+            self.notifier.notify("ViceLauncher updated", message[0].upper() + message[1:])
+            self.set_status("App update installed; it takes effect next time you open the launcher.")
+            self._update_summary()
+        else:
+            self.notifier.notify("ViceLauncher update failed", message)
 
     def _app_update_clicked(self) -> None:
         if self.app_release is None:

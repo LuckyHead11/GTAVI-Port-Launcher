@@ -12,6 +12,11 @@ def main(argv=None) -> int:
     from .services import paths
     paths.migrate_local()
 
+    # Headless commands: list, install, update, run. No GTK, no prompts.
+    from .services import cli
+    if cli.wants(argv[1:]):
+        return cli.run(argv[1:])
+
     if "--selftest" in flags:
         from .services import selftest
         return min(255, selftest.run())

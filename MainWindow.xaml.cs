@@ -2647,6 +2647,16 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Blocking, before a long build starts: a full disk used to fail halfway through.
+        var disk = DiskCheck.Check(_settings, recipe);
+        if (!disk.Ok)
+        {
+            StatusText.Text = disk.Message;
+            AppendLog(disk.Message);
+            MessageBox.Show(this, disk.Message, "Not enough space", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         // Work on a copy of the state: the user may select another port while this runs.
         var state = PortStore.LoadState(_settings, effort.Id);
         state.Phase = "Fetching";

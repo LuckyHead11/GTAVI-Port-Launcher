@@ -85,6 +85,10 @@ public static class SetupCheck
             ? "Found"
             : "Not installed yet: the launcher installs it when a port is built from source."));
 
+        items.Add(new("VC++ runtime", Toolchain.HasVcRuntime, Toolchain.HasVcRuntime
+            ? "Found"
+            : "Not installed yet: ports that ship a prebuilt binary need it."));
+
         return items;
     }
 

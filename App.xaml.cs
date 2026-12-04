@@ -78,6 +78,13 @@ public partial class App : Application
         PathService.MigrateLocal();
         RunnerCatalog.Load();
 
+        // Headless commands: no window, no single-instance check, exit code to the caller.
+        if (Cli.Wants(e.Args))
+        {
+            Shutdown(Cli.Run(e.Args));
+            return;
+        }
+
         if (e.Args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase)))
         {
             Shutdown(SelfTest.Run());

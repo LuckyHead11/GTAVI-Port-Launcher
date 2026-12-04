@@ -58,6 +58,7 @@ public partial class SettingsWindow : Window
         RefreshFolders();
         FillGpuPick();
         FillHardware();
+        FillDeps();
         VersionText.Text = "ViceLauncher " + AppUpdater.Current.ToString(3) + " · " + AppContext.BaseDirectory;
         UpdateLastCheck();
 
@@ -203,12 +204,82 @@ public partial class SettingsWindow : Window
             : "never checked";
     }
 
-    private void SetupCheck_Click(object sender, RoutedEventArgs e)
+    private void SetupCheck_Click(object sender, RoutedEventArgs e) => FillDeps();
+
+    /// <summary>The dependency doctor: what an install needs, and a Fix for the parts we can install.</summary>
+    private void FillDeps()
     {
-        var (title, body) = SetupCheck.Describe(SetupCheck.Run(_settings));
-        new ErrorReportWindow("Setup check", body,
-            "What an install needs on this PC, checked just now.", offerIssue: false,
-            externalUrl: null, header: title) { Owner = this }.ShowDialog();
+        DepsPanel.Children.Clear();
+        foreach (var item in SetupCheck.Run(_settings))
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var mark = new TextBlock
+            {
+                Text = item.Ok ? "\u2713" : "\u2715",
+                FontSize = 12,
+                Width = 20,
+                Foreground = (System.Windows.Media.Brush)FindResource(item.Ok ? "SuccessBrush" : "DangerBrush"),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
+            row.Children.Add(mark);
+
+            var text = new StackPanel { Margin = new Thickness(4, 0, 12, 0) };
+            text.Children.Add(new TextBlock { Text = item.Name, FontSize = 12, FontWeight = FontWeights.SemiBold });
+            text.Children.Add(new TextBlock
+            {
+                Text = item.Detail,
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5
+            });
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+
+            var fix = item.Name switch
+            {
+                "git" => "git",
+                "Rust" => "Rust",
+                "VC++ runtime" => "VC++ runtime",
+                _ => null
+            };
+            if (!item.Ok && fix is not null)
+            {
+                var button = new Button
+                {
+                    Style = (Style)FindResource("Secondary"),
+                    Content = "Fix",
+                    Padding = new Thickness(12, 4, 12, 4),
+                    MinWidth = 56,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                button.Click += async (_, _) =>
+                {
+                    button.IsEnabled = false;
+                    button.Content = "Working\u2026";
+                    var log = new Action<string>(_ => { });
+                    try
+                    {
+                        if (fix == "git") await Toolchain.EnsureGitAsync(log, System.Threading.CancellationToken.None);
+                        else if (fix == "Rust") await Toolchain.EnsureRustAsync(log, System.Threading.CancellationToken.None);
+                        else await Toolchain.EnsureVcRuntimeAsync(log, System.Threading.CancellationToken.None);
+                        Toolchain.Refresh();
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, ex.Message, "Could not install " + fix,
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    FillDeps();
+                };
+                Grid.SetColumn(button, 2);
+                row.Children.Add(button);
+            }
+            DepsPanel.Children.Add(row);
+        }
     }
 
     private void Hails_Changed(object sender, RoutedEventArgs e)
